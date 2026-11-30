@@ -1060,8 +1060,7 @@ mod tests {
                 "{field_type} (as = {as_override:?}) must record {kind_marker}: {behaviour}"
             );
 
-            let layout =
-                component.generate_field_layout("amount".to_string(), r#type.clone(), None);
+            let layout = component.generate_field_layout("amount".to_string(), r#type, None);
             let validator = layout.field_base_declarations_tokens.to_string();
             let (expected_validator, unexpected_validator) = if *unsigned_validator {
                 ("validate_unsigned_numeric", "validate_signed_numeric")
