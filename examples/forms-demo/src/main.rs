@@ -1333,7 +1333,7 @@ fn main() {
         gpui_kit::open_window(window_options, cx, |window, cx| {
             cx.new(|cx| FormsDemo::new(window, cx))
         })
-        .expect("failed to open the forms-demo window");
+        .detach_and_log_err(cx);
     });
 }
 
