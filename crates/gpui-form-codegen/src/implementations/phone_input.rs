@@ -9,7 +9,7 @@ impl super::ComponentLayout for PhoneInputComponent {
         field_base_declarations_tokens: &mut TokenStream,
     ) {
         let FieldInformation::<PhoneInputOptions> {
-            options,
+            options: _,
             name,
             r#type: _,
         } = &self.0;
@@ -20,22 +20,16 @@ impl super::ComponentLayout for PhoneInputComponent {
             pub #field_name_ident: ::gpui::Entity<::gpui_kit::component::input::InputState>,
         };
 
-        let validation_logic = match options.region.as_deref() {
-            Some(region) => quote! {
-                .validate(|value, _| {
-                    ::gpui_form::phone::validate_phone_number_for_optional_country(
-                        Some(&value),
-                        ::gpui_form::phone::parse_phone_country_code(#region),
-                        #region,
-                    )
-                })
-            },
-            None => quote! {
-                .validate(|value, _| {
-                    ::gpui_form::phone::validate_optional_phone_number(value, None)
-                        .is_valid_or_empty()
-                })
-            },
+        // InputState::validate is a per-keystroke edit gate in gpui-base
+        // 0.13, so full phonenumber validation must NOT run here: it
+        // rejects partial prefixes (e.g. "+", "4") and reverts every
+        // keystroke. Use the prefix-safe draft character filter instead;
+        // full validation happens at the value layer. region /
+        // country_field are still recorded in PhoneInputBehaviour
+        // (see Components::behaviour_tokens), they just no longer drive
+        // the entity-layer edit gate.
+        let validation_logic = quote! {
+            .validate(|value, _| ::gpui_form::phone::is_valid_phone_input_draft(value))
         };
 
         let field_base_declaration = quote! {
