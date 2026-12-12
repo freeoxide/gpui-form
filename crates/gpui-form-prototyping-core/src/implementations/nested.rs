@@ -106,24 +106,34 @@ impl FieldCodeGenerator for NestedCodeGenerator {
                 Collapsible::new()
                     .open(true)
                     .child(field().label(#label_tokens) #description_chain)
-                    .content(#var_ident.clone())
+                    .content(self.#var_ident.clone())
             }
         } else {
             quote! {
                 v_flex()
                     .gap_2()
                     .child(field().label(#label_tokens) #description_chain)
-                    .child(#var_ident.clone())
+                    .child(self.#var_ident.clone())
             }
         };
 
+        // v_form().child(_) takes impl Into<Field> (gpui-component 0.13
+        // Form::child), so the group container must be wrapped in a
+        // label-less field(); a bare div()/Collapsible does not convert
+        // into Field. The inner field() carries the label/description
+        // (Field itself is an IntoElement, so it is a valid child of
+        // v_flex()/Collapsible).
         quote! {
             .child(
-                div() #disabled_chain
-                    .border_1()
-                    .rounded_md()
-                    .p_2()
-                    .child(#inner),
+                field()
+                    .label_indent(false)
+                    .child(
+                        div() #disabled_chain
+                            .border_1()
+                            .rounded_md()
+                            .p_2()
+                            .child(#inner),
+                    ),
             )
         }
     }
@@ -216,8 +226,17 @@ mod tests {
             "the collapsible hint should wrap the group in an open Collapsible: {rendered}"
         );
         assert!(
-            rendered.contains(".content(address_nested_form.clone())"),
-            "the nested form should be the collapsible content: {rendered}"
+            rendered.contains(".content(self.address_nested_form.clone())"),
+            "the nested form should be the collapsible content via self: {rendered}"
+        );
+        assert!(
+            rendered.contains(".child(field().label_indent(false).child(div()"),
+            "the group must be wrapped in a Field so v_form().child(impl Into<Field>) accepts it: {rendered}"
+        );
+        assert!(
+            !rendered.contains(".content(address_nested_form.clone())")
+                && !rendered.contains("child(address_nested_form.clone())"),
+            "the nested form entity must be reached through self, never a bare local: {rendered}"
         );
 
         let imports = generator.generate_imports(&FIELDS[0]);
@@ -253,6 +272,14 @@ mod tests {
         assert!(
             !rendered.contains("Collapsible") && !rendered.contains(".opacity("),
             "no layout hints should mean no collapsible/disabled rendering: {rendered}"
+        );
+        assert!(
+            rendered.contains(".child(self.address_nested_form.clone())"),
+            "the nested form should be rendered through self in the plain group: {rendered}"
+        );
+        assert!(
+            rendered.contains(".child(field().label_indent(false).child(div()"),
+            "even the plain group must be wrapped in a Field for v_form(): {rendered}"
         );
         assert!(
             generator.generate_imports(&FIELDS[0]).len() == 2

@@ -22,6 +22,7 @@ use ::gpui::{
     IntoElement, ParentElement as _, Render, Styled, Window,
 };
 use ::gpui_kit::component::Disableable as _;
+use ::gpui_kit::base::StyledExt as _;
 use ::gpui_kit::component::separator::Separator;
 use ::gpui_kit::component::form::v_form;
 use ::gpui_kit::component::v_flex;
@@ -230,7 +231,7 @@ impl Render for AddressForm {
                                                 Some(
                                                     errs
                                                         .iter()
-                                                        .map(|v| v.to_string())
+                                                        .map(|v| format!("{v:?}"))
                                                         .collect::<Vec<_>>()
                                                         .join("\n"),
                                                 )
