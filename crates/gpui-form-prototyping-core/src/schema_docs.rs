@@ -2,6 +2,7 @@
 //! renders the [`FormSchema`] document `<Name>FormSchema::schema()` returns
 //! into a Markdown reference table.
 
+use gpui_form_schema::components::CustomRenderHint;
 use gpui_form_schema::registry::{FormSchema, FormSchemaComponent};
 
 /// Render an exported form schema as a Markdown reference document:
@@ -82,6 +83,18 @@ pub fn schema_markdown(schema: &FormSchema) -> String {
         if field.layout.width != gpui_form_schema::layout::LayoutWidth::Full {
             notes.push(format!("width: `{}`", field.layout.width));
         }
+        if let Some(step) = field.layout.step.as_deref() {
+            notes.push(format!("step: `{step}`"));
+        }
+        if field.layout.disabled {
+            notes.push("disabled".to_string());
+        }
+        if field.layout.collapsible {
+            notes.push("collapsible".to_string());
+        }
+        if let Some(columns) = field.layout.columns {
+            notes.push(format!("columns: {columns}"));
+        }
         if let Some(validator) = field.async_validator.as_deref() {
             notes.push(format!("async validator: `{validator}`"));
         }
@@ -97,6 +110,23 @@ pub fn schema_markdown(schema: &FormSchema) -> String {
     }
 
     out
+}
+
+fn labelled(name: &str, parts: &[String]) -> String {
+    if parts.is_empty() {
+        name.to_string()
+    } else {
+        format!("{name} ({})", parts.join(", "))
+    }
+}
+
+fn render_hint_name(hint: &CustomRenderHint) -> &'static str {
+    match hint {
+        CustomRenderHint::Default => "default",
+        CustomRenderHint::ComponentNew => "component_new",
+        CustomRenderHint::Placeholder => "placeholder",
+        CustomRenderHint::Wrapper => "wrapper",
+    }
 }
 
 fn component_label(component: &FormSchemaComponent) -> String {
@@ -116,6 +146,92 @@ fn component_label(component: &FormSchemaComponent) -> String {
             }
             label
         },
+        FormSchemaComponent::DatePicker { min, max } => {
+            let mut parts = Vec::new();
+            if let Some(min) = min.as_deref() {
+                parts.push(format!("min: `{min}`"));
+            }
+            if let Some(max) = max.as_deref() {
+                parts.push(format!("max: `{max}`"));
+            }
+            labelled("date_picker", &parts)
+        },
+        FormSchemaComponent::PhoneInput {
+            country_field,
+            region,
+        } => {
+            let mut parts = Vec::new();
+            if let Some(country_field) = country_field.as_deref() {
+                parts.push(format!("country_field: `{country_field}`"));
+            }
+            if let Some(region) = region.as_deref() {
+                parts.push(format!("region: `{region}`"));
+            }
+            labelled("phone_input", &parts)
+        },
+        FormSchemaComponent::Textarea { min_rows, max_rows } => {
+            let mut parts = Vec::new();
+            if let Some(min_rows) = min_rows {
+                parts.push(format!("min_rows: {min_rows}"));
+            }
+            if let Some(max_rows) = max_rows {
+                parts.push(format!("max_rows: {max_rows}"));
+            }
+            labelled("textarea", &parts)
+        },
+        FormSchemaComponent::Radio { horizontal } => {
+            format!(
+                "radio ({})",
+                if *horizontal {
+                    "horizontal"
+                } else {
+                    "vertical"
+                }
+            )
+        },
+        FormSchemaComponent::Slider { min, max, step } => {
+            let mut parts = Vec::new();
+            if let Some(min) = min.as_deref() {
+                parts.push(format!("min: `{min}`"));
+            }
+            if let Some(max) = max.as_deref() {
+                parts.push(format!("max: `{max}`"));
+            }
+            if let Some(step) = step.as_deref() {
+                parts.push(format!("step: `{step}`"));
+            }
+            labelled("slider", &parts)
+        },
+        FormSchemaComponent::Custom {
+            display_name,
+            clearable,
+            suggested_imports,
+            render_hint,
+            wrapper,
+        } => {
+            let mut parts = Vec::new();
+            if let Some(display_name) = display_name.as_deref() {
+                parts.push(format!("display_name: `{display_name}`"));
+            }
+            if *clearable {
+                parts.push("clearable".to_string());
+            }
+            if !render_hint.is_default() {
+                parts.push(format!("render_hint: `{}`", render_hint_name(render_hint)));
+            }
+            if let Some(wrapper) = wrapper.as_deref() {
+                parts.push(format!("wrapper: `{wrapper}`"));
+            }
+            if !suggested_imports.is_empty() {
+                let imports = suggested_imports
+                    .iter()
+                    .map(|import| format!("`{import}`"))
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                parts.push(format!("suggested_imports: {imports}"));
+            }
+            labelled("custom", &parts)
+        },
         other => other.kind().component_name().to_string(),
     }
 }
@@ -127,7 +243,7 @@ fn yes_no(value: bool) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use gpui_form_schema::components::{ComponentKind, NumberInputKind};
+    use gpui_form_schema::components::{ComponentKind, CustomRenderHint, NumberInputKind};
     use gpui_form_schema::layout::LayoutWidth;
     use gpui_form_schema::registry::{FormSchemaComponent, FormSchemaField, FormSchemaLayout};
 
@@ -158,6 +274,10 @@ mod tests {
                         description: None,
                         placeholder: Some("you@example.com".to_string()),
                         width: LayoutWidth::Half,
+                        step: Some("Contact".to_string()),
+                        disabled: true,
+                        collapsible: true,
+                        columns: Some(2),
                     },
                     async_validator: Some("checks::email_taken".to_string()),
                     depends_on: Some("subscribe".to_string()),
@@ -212,6 +332,28 @@ mod tests {
         }
     }
 
+    fn field_with_component(name: &str, component: FormSchemaComponent) -> FormSchemaField {
+        FormSchemaField {
+            name: name.to_string(),
+            component,
+            value_type: "String".to_string(),
+            source_value_type: "String".to_string(),
+            optional: false,
+            wraps_in_option: false,
+            validations: Vec::new(),
+            default_expr: None,
+            from_expr: None,
+            into_expr: None,
+            custom_shape: None,
+            custom_component: None,
+            custom_value_binding: false,
+            layout: FormSchemaLayout::default(),
+            async_validator: None,
+            depends_on: None,
+            required_if: None,
+        }
+    }
+
     #[test]
     fn markdown_documents_fields_layout_and_dependencies() {
         let markdown = schema_markdown(&fixture());
@@ -239,8 +381,101 @@ mod tests {
 
         assert!(
             markdown.contains(
-                "- `email` — section: `Contact`; label: `Email address`; placeholder: `you@example.com`; width: `half`; async validator: `checks::email_taken`"
+                "- `email` — section: `Contact`; label: `Email address`; placeholder: `you@example.com`; width: `half`; step: `Contact`; disabled; collapsible; columns: 2; async validator: `checks::email_taken`"
             ),
+            "{markdown}"
+        );
+    }
+
+    #[test]
+    fn markdown_surfaces_component_behaviour_details() {
+        let schema = FormSchema {
+            form: "Details".to_string(),
+            source_path: "src/details.rs".to_string(),
+            koruma_enabled: false,
+            has_skipped_fields: false,
+            fields: vec![
+                field_with_component(
+                    "born",
+                    FormSchemaComponent::DatePicker {
+                        min: Some("2024-01-01".to_string()),
+                        max: Some("2024-12-31".to_string()),
+                    },
+                ),
+                field_with_component(
+                    "phone",
+                    FormSchemaComponent::PhoneInput {
+                        country_field: Some("country".to_string()),
+                        region: Some("US".to_string()),
+                    },
+                ),
+                field_with_component(
+                    "bio",
+                    FormSchemaComponent::Textarea {
+                        min_rows: Some(2),
+                        max_rows: Some(6),
+                    },
+                ),
+                field_with_component("choice", FormSchemaComponent::Radio { horizontal: true }),
+                field_with_component(
+                    "volume",
+                    FormSchemaComponent::Slider {
+                        min: Some("0".to_string()),
+                        max: Some("100".to_string()),
+                        step: Some("1".to_string()),
+                    },
+                ),
+                field_with_component(
+                    "tags",
+                    FormSchemaComponent::Custom {
+                        display_name: Some("Tags".to_string()),
+                        clearable: true,
+                        suggested_imports: vec!["crate::TagsInput".to_string()],
+                        render_hint: CustomRenderHint::Wrapper,
+                        wrapper: Some("crate::TagWrap".to_string()),
+                    },
+                ),
+                field_with_component(
+                    "contacts",
+                    FormSchemaComponent::List {
+                        item: ComponentKind::Nested,
+                        item_struct: Some("Contact".to_string()),
+                        add_label: None,
+                    },
+                ),
+            ],
+        };
+
+        let markdown = schema_markdown(&schema);
+
+        assert!(
+            markdown.contains("| `born` | date_picker (min: `2024-01-01`, max: `2024-12-31`) |"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("| `phone` | phone_input (country_field: `country`, region: `US`) |"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("| `bio` | textarea (min_rows: 2, max_rows: 6) |"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("| `choice` | radio (horizontal) |"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("| `volume` | slider (min: `0`, max: `100`, step: `1`) |"),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains(
+                "custom (display_name: `Tags`, clearable, render_hint: `wrapper`, wrapper: `crate::TagWrap`, suggested_imports: `crate::TagsInput`)"
+            ),
+            "{markdown}"
+        );
+        assert!(
+            markdown.contains("| `contacts` | list of `nested` (`Contact`) |"),
             "{markdown}"
         );
     }

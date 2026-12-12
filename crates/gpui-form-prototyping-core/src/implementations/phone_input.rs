@@ -94,6 +94,7 @@ mod tests {
             true,
             ComponentsBehaviour::PhoneInput(PhoneInputBehaviour {
                 country_field: None,
+                region: None,
             }),
         )];
         const SHAPE: GpuiFormShape = GpuiFormShape::new("Demo", &FIELDS, "src/demo.rs", false);

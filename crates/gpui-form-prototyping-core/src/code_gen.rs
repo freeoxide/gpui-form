@@ -556,11 +556,19 @@ mod tests {
 
     #[test]
     fn parts_return_error_for_malformed_custom_component_paths() {
-        const FIELDS: [FieldVariant; 1] =
-            [
-                FieldVariant::new("tags", "Vec<String>", false, ComponentsBehaviour::Custom)
-                    .with_custom_component("crate::widgets::My Input"),
-            ];
+        const FIELDS: [FieldVariant; 1] = [FieldVariant::new(
+            "tags",
+            "Vec<String>",
+            false,
+            ComponentsBehaviour::Custom(gpui_form_schema::components::CustomComponentBehaviour {
+                display_name: None,
+                clearable: false,
+                suggested_imports: &[],
+                render_hint: gpui_form_schema::components::CustomRenderHint::Default,
+                wrapper: None,
+            }),
+        )
+        .with_custom_component("crate::widgets::My Input")];
         const SHAPE: GpuiFormShape =
             GpuiFormShape::new("Demo", &FIELDS, "examples/some-lib/src/demo.rs", false);
 
@@ -658,7 +666,7 @@ mod tests {
 
     #[test]
     fn imports_emit_hygienic_leading_colon_paths() {
-        const FIELDS: [FieldVariant; 10] = [
+        const FIELDS: [FieldVariant; 13] = [
             FieldVariant::new("enabled", "bool", false, ComponentsBehaviour::Checkbox),
             FieldVariant::new("dark_mode", "bool", false, ComponentsBehaviour::Switch),
             FieldVariant::new("username", "String", false, ComponentsBehaviour::Input),
@@ -680,6 +688,7 @@ mod tests {
                 ComponentsBehaviour::PhoneInput(
                     gpui_form_schema::components::PhoneInputBehaviour {
                         country_field: None,
+                        region: None,
                     },
                 ),
             ),
@@ -724,7 +733,39 @@ mod tests {
                 "born",
                 "Option<String>",
                 false,
-                ComponentsBehaviour::DatePicker,
+                ComponentsBehaviour::DatePicker(
+                    gpui_form_schema::components::DatePickerBehaviour {
+                        min: None,
+                        max: None,
+                    },
+                ),
+            ),
+            FieldVariant::new(
+                "bio",
+                "String",
+                false,
+                ComponentsBehaviour::Textarea(gpui_form_schema::components::TextareaBehaviour {
+                    min_rows: None,
+                    max_rows: None,
+                }),
+            ),
+            FieldVariant::new(
+                "choice",
+                "Choice",
+                false,
+                ComponentsBehaviour::Radio(gpui_form_schema::components::RadioBehaviour {
+                    horizontal: false,
+                }),
+            ),
+            FieldVariant::new(
+                "volume",
+                "f32",
+                false,
+                ComponentsBehaviour::Slider(gpui_form_schema::components::SliderBehaviour {
+                    min: None,
+                    max: None,
+                    step: None,
+                }),
             ),
         ];
         const SHAPE: GpuiFormShape =
@@ -765,13 +806,13 @@ mod tests {
         );
         assert!(
             compact.contains(
-                "use::gpui_kit::component::input::{Input,InputEvent,InputState,NumberInput,NumberInputEvent,StepAction};"
+                "use::gpui_kit::component::input::{Input,InputEvent,InputState,NumberInput,NumberInputEvent,StepAction,Textarea,TextareaState};"
             ),
             "input-family imports should resolve through the component facade: {compact}"
         );
         assert!(
             compact.contains(
-                "use::gpui_kit::component::select::{SearchableVec,Select,SelectEvent,SelectState};"
+                "use::gpui_kit::component::select::{SearchableVec,Select,SelectEvent,SelectItem,SelectState};"
             ),
             "select imports (searchable included) should resolve through the component facade: {compact}"
         );
@@ -792,6 +833,18 @@ mod tests {
                 "use::gpui_form::runtime::file_picker::{FilePicker,FilePickerEvent,FilePickerState};"
             ),
             "file-picker imports should be anchored to the extern crate: {compact}"
+        );
+        assert!(
+            compact.contains("use::gpui_kit::component::radio::{Radio,RadioGroup};"),
+            "radio imports should resolve through the component facade: {compact}"
+        );
+        assert!(
+            compact.contains("use::gpui_kit::component::slider::{Slider,SliderEvent,SliderState};"),
+            "slider imports should resolve through the component facade: {compact}"
+        );
+        assert!(
+            compact.contains("use::strum::IntoEnumIteratoras_;"),
+            "radio iteration should import the strum trait anonymously: {compact}"
         );
         assert!(
             !compact.contains("usegpui"),
