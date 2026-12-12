@@ -1,0 +1,5 @@
+error: `#[koruma(nested)]` on field `phone` cannot be combined with `phone_input` on the same field because koruma prohibits mixing `#[koruma(nested)]` with field validators
+  --> tests/ui/koruma_nested_with_phone_input_rejected.rs:14:5
+   |
+14 |     phone: Option<Inner>,
+   |     ^^^^^

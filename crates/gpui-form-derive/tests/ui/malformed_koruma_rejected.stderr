@@ -1,0 +1,5 @@
+error: validator syntax requires a builder chain such as `RequiredValidation::<Option<_>>::builder()` or `RangeValidation::<_>::builder().min(value).max(value)`; constructor-style validator args like `Validator(field = value)` and bare validators like `Validator` were removed
+ --> tests/ui/malformed_koruma_rejected.rs:7:14
+  |
+7 |     #[koruma(TotallyBogus 12345 @@@)]
+  |              ^^^^^^^^^^^^

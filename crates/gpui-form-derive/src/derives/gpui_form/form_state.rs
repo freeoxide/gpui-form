@@ -1,11 +1,361 @@
 use proc_macro2::TokenStream;
-use quote::{format_ident, quote};
+use quote::{ToTokens as _, format_ident, quote};
+use std::collections::HashSet;
 use syn::DeriveInput;
+use syn::parse::Parser as _;
 
 use crate::derives::gpui_form::errors::participates_in_field_errors;
 use crate::derives::gpui_form::structs::{FieldComposition, FieldOptionality, SerdeStructAttrs};
-use crate::derives::gpui_form::value_holder::form_field_type_tokens;
 
+use crate::derives::gpui_form::value_holder::{
+    effective_list_item_type, form_base_type, form_field_type_tokens, should_wrap,
+};
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum PatchAdapterKind {
+    Serialize,
+    Deserialize,
+}
+
+/// Stable key for a generic parameter: the bare name for type/const
+/// parameters and the quoted name for lifetimes.
+fn generic_param_key(param: &syn::GenericParam) -> String {
+    match param {
+        syn::GenericParam::Type(param) => param.ident.to_string(),
+        syn::GenericParam::Const(param) => param.ident.to_string(),
+        syn::GenericParam::Lifetime(param) => format!("'{}", param.lifetime.ident),
+    }
+}
+
+fn generic_param_keys(generics: &syn::Generics) -> HashSet<String> {
+    generics.params.iter().map(generic_param_key).collect()
+}
+
+/// Identifiers and lifetime names appearing in a token stream. A quote
+/// punct followed by an ident is a lifetime and is consumed as such, so
+/// its name never also registers as a plain identifier.
+fn collect_token_refs(tokens: &TokenStream) -> (HashSet<String>, HashSet<String>) {
+    fn walk(
+        stream: proc_macro2::TokenStream,
+        idents: &mut HashSet<String>,
+        lifetimes: &mut HashSet<String>,
+    ) {
+        let mut iter = stream.into_iter();
+        while let Some(tree) = iter.next() {
+            match tree {
+                proc_macro2::TokenTree::Group(group) => walk(group.stream(), idents, lifetimes),
+                proc_macro2::TokenTree::Ident(ident) => {
+                    idents.insert(ident.to_string());
+                },
+                proc_macro2::TokenTree::Punct(punct) if punct.as_char() == '\'' => {
+                    if let Some(proc_macro2::TokenTree::Ident(ident)) = iter.next() {
+                        lifetimes.insert(ident.to_string());
+                    }
+                },
+                _ => {},
+            }
+        }
+    }
+    let mut idents = HashSet::new();
+    let mut lifetimes = HashSet::new();
+    walk(tokens.clone(), &mut idents, &mut lifetimes);
+    (idents, lifetimes)
+}
+
+/// Subset of `all_keys` (form generic parameter keys) referenced by a
+/// token stream: plain identifiers for type/const parameters and quoted
+/// names for lifetimes.
+fn referenced_param_keys(tokens: &TokenStream, all_keys: &HashSet<String>) -> HashSet<String> {
+    let (idents, lifetimes) = collect_token_refs(tokens);
+    let mut referenced = HashSet::new();
+    for key in all_keys {
+        if let Some(lifetime) = key.strip_prefix('\'') {
+            if lifetimes.contains(lifetime) {
+                referenced.insert(key.clone());
+            }
+        } else if idents.contains(key) {
+            referenced.insert(key.clone());
+        }
+    }
+    referenced
+}
+
+/// Whether any bound string mentions a form generic parameter (the
+/// string content is tokenized, so identifiers and lifetimes inside it
+/// are visible).
+fn bound_strings_reference_params(strings: &[String], all_keys: &HashSet<String>) -> bool {
+    strings.iter().any(|string| {
+        let Ok(tokens) = string.parse::<TokenStream>() else {
+            return false;
+        };
+        !referenced_param_keys(&tokens, all_keys).is_empty()
+    })
+}
+
+/// Whether every form parameter referenced by `tokens` is in `available`.
+fn refs_subset_of(
+    tokens: &TokenStream,
+    all_keys: &HashSet<String>,
+    available: &HashSet<String>,
+) -> bool {
+    referenced_param_keys(tokens, all_keys).is_subset(available)
+}
+
+/// Parse user bound strings into where predicates, keeping only
+/// predicates whose referenced form parameters are all available, and
+/// dropping exact duplicates of `existing` (by token text) plus bounds
+/// already present inline on the kept parameter a predicate bounds.
+/// `inline_bounds` maps a kept type parameter name to the token text of
+/// its inline bounds.
+fn parse_bound_predicates(
+    strings: &[String],
+    all_keys: &HashSet<String>,
+    available: &HashSet<String>,
+    existing: &[syn::WherePredicate],
+    inline_bounds: &std::collections::HashMap<String, HashSet<String>>,
+) -> Vec<syn::WherePredicate> {
+    let mut seen: HashSet<String> = existing
+        .iter()
+        .map(|predicate| predicate.to_token_stream().to_string())
+        .collect();
+    let mut predicates = Vec::new();
+    for string in strings {
+        let parsed: Vec<syn::WherePredicate> = match syn::punctuated::Punctuated::<
+            syn::WherePredicate,
+            syn::token::Comma,
+        >::parse_terminated
+            .parse_str(string)
+        {
+            Ok(list) => list.into_iter().collect(),
+            Err(_) => match syn::parse_str::<syn::WherePredicate>(string) {
+                Ok(predicate) => vec![predicate],
+                Err(_) => continue,
+            },
+        };
+        for predicate in parsed {
+            if !refs_subset_of(&predicate.to_token_stream(), all_keys, available) {
+                continue;
+            }
+            let predicate = strip_inline_duplicate_bounds(predicate, inline_bounds);
+            let Some(predicate) = predicate else { continue };
+            let text = predicate.to_token_stream().to_string();
+            if seen.insert(text) {
+                predicates.push(predicate);
+            }
+        }
+    }
+    predicates
+}
+
+/// Rebuild a punctuated sequence keeping only values `keep` accepts.
+fn filter_punctuated<T, P>(
+    input: &syn::punctuated::Punctuated<T, P>,
+    keep: impl Fn(&T) -> bool,
+) -> syn::punctuated::Punctuated<T, P>
+where
+    T: Clone,
+    P: Default,
+{
+    let mut out = syn::punctuated::Punctuated::new();
+    for value in input {
+        if keep(value) {
+            out.push(value.clone());
+        }
+    }
+    out
+}
+
+/// Drop bounds of a type predicate that merely repeat the inline bounds
+/// of the (single-ident) parameter it bounds, so an adapter never
+/// carries duplicate bounds.
+fn strip_inline_duplicate_bounds(
+    predicate: syn::WherePredicate,
+    inline_bounds: &std::collections::HashMap<String, HashSet<String>>,
+) -> Option<syn::WherePredicate> {
+    match predicate {
+        syn::WherePredicate::Type(mut predicate_type) => {
+            let syn::Type::Path(type_path) = &predicate_type.bounded_ty else {
+                return Some(syn::WherePredicate::Type(predicate_type));
+            };
+            if type_path.qself.is_some() || type_path.path.segments.len() != 1 {
+                return Some(syn::WherePredicate::Type(predicate_type));
+            }
+            let name = type_path.path.segments[0].ident.to_string();
+            let Some(inline) = inline_bounds.get(&name) else {
+                return Some(syn::WherePredicate::Type(predicate_type));
+            };
+            let filtered = filter_punctuated(&predicate_type.bounds, |bound| {
+                !inline.contains(&bound.to_token_stream().to_string())
+            });
+            predicate_type.bounds = filtered;
+            if predicate_type.bounds.is_empty() {
+                None
+            } else {
+                Some(syn::WherePredicate::Type(predicate_type))
+            }
+        },
+        other => Some(other),
+    }
+}
+
+/// Generics for a generated patch serde adapter: only the form generic
+/// parameters actually referenced by `holder_type` (so serde can infer
+/// every parameter from the field value or deserializer it passes),
+/// merged with the serde trait parameter. Where predicates and inline
+/// bounds referencing a dropped parameter are filtered out, and user
+/// `bound` predicates for this direction (`extra_bound_strings`, from
+/// struct- and field-level `#[gpui_form(serde(bound = ...))]`) whose
+/// parameters are all kept are appended to the where clause. Returns
+/// the serde parameter ident along with the angle-bracketed generics
+/// and where clause tokens.
+fn patch_adapter_generics(
+    original_generics: &syn::Generics,
+    kind: PatchAdapterKind,
+    holder_type: &TokenStream,
+    extra_bound_strings: &[String],
+) -> (syn::Ident, TokenStream, TokenStream) {
+    let (preferred, fallback) = match kind {
+        PatchAdapterKind::Serialize => ("S", "__gpui_form_serializer"),
+        PatchAdapterKind::Deserialize => ("D", "__gpui_form_deserializer"),
+    };
+    let has_type_param = |name: &str| {
+        original_generics
+            .params
+            .iter()
+            .any(|param| matches!(param, syn::GenericParam::Type(param) if param.ident == name))
+    };
+    let param_ident = if !has_type_param(preferred) {
+        format_ident!("{preferred}")
+    } else if !has_type_param(fallback) {
+        format_ident!("{fallback}")
+    } else {
+        format_ident!("{fallback}_type")
+    };
+
+    let all_keys = generic_param_keys(original_generics);
+    let kept_keys = referenced_param_keys(holder_type, &all_keys);
+    let mut available_keys = kept_keys.clone();
+    if matches!(kind, PatchAdapterKind::Deserialize) {
+        available_keys.insert("'de".to_string());
+    }
+
+    // Keep only parameters referenced by holder_type. Within a kept
+    // parameter, drop inline bounds (and any default; function
+    // parameters cannot carry defaults) that reference a dropped form
+    // parameter, so such a bound can never resurrect an uninferable
+    // parameter in the adapter signature.
+    let mut inline_bounds: std::collections::HashMap<String, HashSet<String>> =
+        std::collections::HashMap::new();
+    let mut kept_params: Vec<syn::GenericParam> = Vec::new();
+    for param in &original_generics.params {
+        let key = generic_param_key(param);
+        if !kept_keys.contains(&key) {
+            continue;
+        }
+        let mut param = param.clone();
+        match &mut param {
+            syn::GenericParam::Type(type_param) => {
+                let filtered = filter_punctuated(&type_param.bounds, |bound| {
+                    refs_subset_of(&bound.to_token_stream(), &all_keys, &available_keys)
+                });
+                type_param.bounds = filtered;
+                type_param.eq_token = None;
+                type_param.default = None;
+                inline_bounds.insert(
+                    type_param.ident.to_string(),
+                    type_param
+                        .bounds
+                        .iter()
+                        .map(|bound| bound.to_token_stream().to_string())
+                        .collect(),
+                );
+            },
+            syn::GenericParam::Lifetime(lifetime_param) => {
+                let filtered = filter_punctuated(&lifetime_param.bounds, |bound| {
+                    let bound_key = format!("'{}", bound.ident);
+                    !all_keys.contains(&bound_key) || available_keys.contains(&bound_key)
+                });
+                lifetime_param.bounds = filtered;
+            },
+            syn::GenericParam::Const(_) => {},
+        }
+        kept_params.push(param);
+    }
+
+    let mut generics = original_generics.clone();
+    generics.params = kept_params.into_iter().collect();
+    generics.where_clause = None;
+    if kind == PatchAdapterKind::Deserialize {
+        let has_de = generics.params.iter().any(|param| {
+            matches!(param, syn::GenericParam::Lifetime(param) if param.lifetime.ident == "de")
+        });
+        if !has_de {
+            generics.params.insert(
+                0,
+                syn::GenericParam::Lifetime(syn::LifetimeParam {
+                    attrs: Vec::new(),
+                    lifetime: syn::Lifetime::new("'de", proc_macro2::Span::call_site()),
+                    colon_token: None,
+                    bounds: syn::punctuated::Punctuated::new(),
+                }),
+            );
+        }
+    }
+    generics
+        .params
+        .push(syn::GenericParam::Type(syn::TypeParam {
+            attrs: Vec::new(),
+            ident: param_ident.clone(),
+            colon_token: None,
+            bounds: syn::punctuated::Punctuated::new(),
+            eq_token: None,
+            default: None,
+        }));
+
+    // Form where predicates survive only when every form parameter
+    // they mention is kept (or is the deserialize lifetime), followed
+    // by the user bound predicates for this direction.
+    let mut predicates: Vec<syn::WherePredicate> = Vec::new();
+    if let Some(original_where) = &original_generics.where_clause {
+        for predicate in &original_where.predicates {
+            if refs_subset_of(&predicate.to_token_stream(), &all_keys, &available_keys) {
+                predicates.push(predicate.clone());
+            }
+        }
+    }
+    predicates.extend(parse_bound_predicates(
+        extra_bound_strings,
+        &all_keys,
+        &available_keys,
+        &predicates,
+        &inline_bounds,
+    ));
+
+    let predicate: syn::WherePredicate = match kind {
+        PatchAdapterKind::Serialize => {
+            syn::parse_quote!(#param_ident: ::serde::ser::Serializer)
+        },
+        PatchAdapterKind::Deserialize => {
+            syn::parse_quote!(#param_ident: ::serde::Deserializer<'de>)
+        },
+    };
+    predicates.push(predicate);
+    let where_clause = generics
+        .where_clause
+        .get_or_insert_with(|| syn::WhereClause {
+            where_token: syn::token::Where {
+                span: proc_macro2::Span::call_site(),
+            },
+            predicates: syn::punctuated::Punctuated::new(),
+        });
+    where_clause.predicates.extend(predicates);
+
+    let (impl_generics, _ty_generics, where_clause) = generics.split_for_impl();
+    let where_tokens = where_clause
+        .map(|where_clause| quote! { #where_clause })
+        .unwrap_or_default();
+    (param_ident, quote! { #impl_generics }, where_tokens)
+}
 /// Generates `<Name>FormState` and `<Name>FormPatch` for one form, spliced into
 /// the derive output. `enable_validation` gates the koruma validation cache and
 /// its methods; callers pass the holder's `needs_koruma_derive` gate, non-generic only.
@@ -203,6 +553,7 @@ pub fn generate_form_state(
         .iter()
         .filter_map(|f| match &f.composition {
             FieldComposition::List { holder_item, .. } => {
+                let holder_item = effective_list_item_type(f, holder_item);
                 let field_name = &f.field_name;
                 let field_name_str = field_name.to_string();
                 let add_name = format_ident!("add_{}", field_name);
@@ -225,10 +576,11 @@ pub fn generate_form_state(
                             }
                         }
 
-                        /// Insert one item at `index`, remapping per-item touched paths. No-op (no remap) when the optional list is `None`.
+                        /// Insert one item at `index` (creating the list if the field was `None`), remapping per-item touched paths only when a list already existed.
                         pub fn #insert_name(&mut self, index: usize, value: #holder_item) {
-                            if self.state.current().#field_name.is_some() {
-                                self.current_mut().#insert_name(index, value);
+                            let had_list = self.state.current().#field_name.is_some();
+                            self.current_mut().#insert_name(index, value);
+                            if had_list {
                                 self.touched.on_list_insert(#field_name_str, index);
                             }
                         }
@@ -380,6 +732,132 @@ pub fn generate_form_state(
         })
         .collect();
 
+    let double_option_helper_ident =
+        format_ident!("__gpui_form_patch_de_double_option_{}", original_ident);
+    let mut patch_helper_tokens: Vec<TokenStream> = Vec::new();
+    let mut patch_needs_double_helper = false;
+    if cfg!(feature = "serde") {
+        for f in &non_skipped {
+            let Some(serde_attrs) = &f.serde else {
+                if should_wrap(f) {
+                    patch_needs_double_helper = true;
+                }
+                continue;
+            };
+            let skip = serde_attrs.has("skip");
+            let skip_serializing = skip || serde_attrs.has("skip_serializing");
+            let skip_deserializing = skip || serde_attrs.has("skip_deserializing");
+            let with_path = serde_attrs.lit_str_value("with");
+            let serialize_with = serde_attrs.lit_str_value("serialize_with");
+            let deserialize_with = serde_attrs.lit_str_value("deserialize_with");
+            let holder_type = form_field_type_tokens(f);
+            let mut serialize_bound_strings = struct_serde
+                .map(|attrs| attrs.bound_strings_for(true))
+                .unwrap_or_default();
+            serialize_bound_strings.extend(serde_attrs.bound_strings_for(true));
+            let mut deserialize_bound_strings = struct_serde
+                .map(|attrs| attrs.bound_strings_for(false))
+                .unwrap_or_default();
+            deserialize_bound_strings.extend(serde_attrs.bound_strings_for(false));
+            if !skip_serializing
+                && let Some(ser_str) = serialize_with
+                    .or_else(|| with_path.clone().map(|path| format!("{path}::serialize")))
+                && let Ok(ser_path) = syn::parse_str::<syn::Path>(&ser_str)
+            {
+                let adapter_ident = format_ident!(
+                    "__gpui_form_patch_serialize_{}_{}",
+                    original_ident,
+                    f.field_name
+                );
+                let (serializer_ident, adapter_generics, adapter_where) = patch_adapter_generics(
+                    &original_input.generics,
+                    PatchAdapterKind::Serialize,
+                    &holder_type,
+                    &serialize_bound_strings,
+                );
+                patch_helper_tokens.push(quote! {
+                    #[doc(hidden)]
+                    #[allow(dead_code, non_snake_case, non_camel_case_types)]
+                    fn #adapter_ident #adapter_generics(
+                        value: &::core::option::Option<#holder_type>,
+                        serializer: #serializer_ident,
+                    ) -> ::core::result::Result<#serializer_ident::Ok, #serializer_ident::Error>
+                    #adapter_where
+                    {
+                        match value {
+                            ::core::option::Option::Some(v) => #ser_path(v, serializer),
+                            ::core::option::Option::None => serializer.serialize_none(),
+                        }
+                    }
+                });
+            }
+            if !skip_deserializing
+                && let Some(de_str) = deserialize_with
+                    .clone()
+                    .or_else(|| with_path.clone().map(|path| format!("{path}::deserialize")))
+                && let Ok(de_path) = syn::parse_str::<syn::Path>(&de_str)
+            {
+                let adapter_ident = format_ident!(
+                    "__gpui_form_patch_deserialize_{}_{}",
+                    original_ident,
+                    f.field_name
+                );
+                let (deserializer_ident, adapter_generics, adapter_where) = patch_adapter_generics(
+                    &original_input.generics,
+                    PatchAdapterKind::Deserialize,
+                    &holder_type,
+                    &deserialize_bound_strings,
+                );
+                patch_helper_tokens.push(quote! {
+                    #[doc(hidden)]
+                    #[allow(dead_code, non_snake_case, non_camel_case_types)]
+                    fn #adapter_ident #adapter_generics(
+                        deserializer: #deserializer_ident,
+                    ) -> ::core::result::Result<
+                        ::core::option::Option<#holder_type>,
+                        #deserializer_ident::Error,
+                    >
+                    #adapter_where
+                    {
+                        #de_path(deserializer).map(::core::option::Option::Some)
+                    }
+                });
+            }
+            if !skip_deserializing
+                && deserialize_with.is_none()
+                && with_path.is_none()
+                && should_wrap(f)
+            {
+                patch_needs_double_helper = true;
+            }
+        }
+    }
+    let double_option_helper_tokens = if cfg!(feature = "serde") && patch_needs_double_helper {
+        let helper_ident = &double_option_helper_ident;
+        quote! {
+            #[doc(hidden)]
+            #[allow(dead_code, non_snake_case)]
+            fn #helper_ident<'de, D, T>(
+                deserializer: D,
+            ) -> ::core::result::Result<
+                ::core::option::Option<::core::option::Option<T>>,
+                D::Error,
+            >
+            where
+                D: ::serde::Deserializer<'de>,
+                T: ::serde::Deserialize<'de>,
+            {
+                ::serde::Deserialize::deserialize(deserializer).map(::core::option::Option::Some)
+            }
+        }
+    } else {
+        TokenStream::new()
+    };
+
+    let form_param_keys = generic_param_keys(&original_input.generics);
+    let struct_has_deserialize_bound =
+        struct_serde.is_some_and(|attrs| !attrs.bound_strings_for(false).is_empty());
+
     let patch_struct_fields: Vec<TokenStream> = non_skipped
         .iter()
         .map(|f| {
@@ -391,9 +869,121 @@ pub fn generate_form_state(
                     .as_ref()
                     .map(|s| s.patch_segments())
                     .unwrap_or_default();
-                segments.push(quote! { skip_serializing_if = "Option::is_none" });
-                segments.push(quote! { default });
-                quote! { #[serde(#(#segments),*)] }
+                let has_segment = |key: &str| f.serde.as_ref().is_some_and(|attrs| attrs.has(key));
+                let serde_skip = has_segment("skip");
+                let skip_serializing = serde_skip || has_segment("skip_serializing");
+                let skip_deserializing = serde_skip || has_segment("skip_deserializing");
+                let has_custom_serialize = has_segment("serialize_with") || has_segment("with");
+                let has_custom_deserialize = has_segment("deserialize_with") || has_segment("with");
+                if has_custom_serialize && !skip_serializing {
+                    let adapter_name = format_ident!(
+                        "__gpui_form_patch_serialize_{}_{}",
+                        original_ident,
+                        f.field_name
+                    )
+                    .to_string();
+                    segments.push(quote! { serialize_with = #adapter_name });
+                }
+                if has_custom_deserialize && !skip_deserializing {
+                    let adapter_name = format_ident!(
+                        "__gpui_form_patch_deserialize_{}_{}",
+                        original_ident,
+                        f.field_name
+                    )
+                    .to_string();
+                    segments.push(quote! { deserialize_with = #adapter_name });
+                } else if !skip_deserializing && should_wrap(f) {
+                    let helper_name = double_option_helper_ident.to_string();
+                    segments.push(quote! { deserialize_with = #helper_name });
+                }
+                // Field-level deserialize bound for the double-option
+                // helper: serde suppresses inferred bounds for
+                // deserialize_with fields, so a wrapped field whose
+                // base type mentions a form parameter needs this bound
+                // on the field itself (never struct-wide, which would
+                // suppress inference for plain generic fields). Skipped
+                // only when the user already supplied a *deserialize*
+                // bound (field or struct, plain or split) that the
+                // patch mirrors; a serialize-only bound does not
+                // satisfy the helper. A user field bound is mirrored
+                // verbatim when the field has a custom serde adapter
+                // or mentions a form parameter. When a mirrored field
+                // bound is serialize-only and the generated deserialize
+                // bound is needed, merge both into a single bound(...)
+                // segment (serde rejects duplicate field bounds);
+                // otherwise the generated deserialize-only bound can
+                // sit alongside a struct-level serialize-only bound.
+                let field_has_bound = f.serde.as_ref().is_some_and(|attrs| attrs.has_bound());
+                let field_has_deserialize_bound = f
+                    .serde
+                    .as_ref()
+                    .is_some_and(|attrs| !attrs.bound_strings_for(false).is_empty());
+                let field_bound_refs_params = f.serde.as_ref().is_some_and(|attrs| {
+                    let mut strings = attrs.bound_strings_for(true);
+                    strings.extend(attrs.bound_strings_for(false));
+                    bound_strings_reference_params(&strings, &form_param_keys)
+                });
+                let mirror_field_bound = field_has_bound
+                    && (has_custom_serialize
+                        || has_custom_deserialize
+                        || field_bound_refs_params);
+                let generated_deserialize_bound: Option<String> = if !has_custom_deserialize
+                    && !field_has_deserialize_bound
+                    && !struct_has_deserialize_bound
+                    && !skip_deserializing
+                    && should_wrap(f)
+                {
+                    let base_type = form_base_type(f);
+                    let base_tokens = quote! { #base_type };
+                    if !referenced_param_keys(&base_tokens, &form_param_keys).is_empty() {
+                        Some(format!("{}: ::serde::Deserialize<'de>", base_tokens))
+                    } else {
+                        None
+                    }
+                } else {
+                    None
+                };
+                if mirror_field_bound
+                    && let Some(deserialize_bound) = &generated_deserialize_bound
+                {
+                    // Serialize-only here: no deserialize bound above.
+                    let deserialize_bound = deserialize_bound.as_str();
+                    let serialize_bound_strings = f
+                        .serde
+                        .as_ref()
+                        .map(|attrs| attrs.bound_strings_for(true))
+                        .unwrap_or_default();
+                    if serialize_bound_strings.is_empty() {
+                        segments.push(quote! { bound(deserialize = #deserialize_bound) });
+                    } else {
+                        let serialize_bound = serialize_bound_strings.join(", ");
+                        segments.push(
+                            quote! { bound(serialize = #serialize_bound, deserialize = #deserialize_bound) },
+                        );
+                    }
+                } else {
+                    if mirror_field_bound
+                        && let Some(bound_token) =
+                            f.serde.as_ref().and_then(|attrs| attrs.bound_token())
+                    {
+                        segments.push(bound_token);
+                    }
+                    if let Some(deserialize_bound) = &generated_deserialize_bound {
+                        let deserialize_bound = deserialize_bound.as_str();
+                        segments.push(quote! { bound(deserialize = #deserialize_bound) });
+                    }
+                }
+                if !serde_skip && !skip_serializing {
+                    segments.push(quote! { skip_serializing_if = "Option::is_none" });
+                }
+                if !serde_skip {
+                    segments.push(quote! { default });
+                }
+                if segments.is_empty() {
+                    TokenStream::new()
+                } else {
+                    quote! { #[serde(#(#segments),*)] }
+                }
             } else {
                 TokenStream::new()
             };
@@ -405,6 +995,7 @@ pub fn generate_form_state(
 
     let known_field_names: Vec<String> = non_skipped
         .iter()
+        .filter(|f| !f.composition.is_flat())
         .map(|f| f.field_name.to_string())
         .collect();
     let known_multi_guard = if known_field_names.is_empty() {
@@ -420,11 +1011,14 @@ pub fn generate_form_state(
     };
 
     quote! {
+        #double_option_helper_tokens
+        #(#patch_helper_tokens)*
+
         /// Per-form patch: changed holder-typed field values between two holders (`Option` per field; `Some(None)` = changed to cleared; skipped fields absent).
         #[allow(clippy::derive_partial_eq_without_eq)]
         #[derive(#(#patch_derives),*)]
         #patch_struct_serde_attr
-        pub struct #patch_ident #generics {
+        pub struct #patch_ident #generics #where_clause {
             #(#patch_struct_fields),*
         }
 
@@ -455,7 +1049,7 @@ pub fn generate_form_state(
         }
 
         #state_struct_doc
-        pub struct #state_ident #generics {
+        pub struct #state_ident #generics #where_clause {
             state: ::gpui_form::core::FormState<#holder_ident #ty_generics>,
             touched: ::gpui_form::core::TouchedFields,
             #validation_field

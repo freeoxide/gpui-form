@@ -8,7 +8,7 @@ use crate::derives::gpui_form::koruma::validator_attr_to_tokens;
 use crate::derives::gpui_form::structs::{
     ComponentField, FieldComposition, FieldOptionality, PhoneCountryRule, SerdeStructAttrs,
 };
-use crate::derives::gpui_form::utils::extract_option_inner_type;
+use crate::derives::gpui_form::utils::{extract_option_inner_type, extract_vec_inner_type};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 enum FieldStorage {
@@ -59,8 +59,20 @@ pub(crate) fn form_base_type(field: &FieldOptionality) -> Type {
             holder_item,
             is_nested: true,
             ..
-        } => syn::parse_quote!(Vec<#holder_item>),
-        FieldComposition::List { .. } => field.inner_type.clone(),
+        } => {
+            if let Some(override_type) = &field.override_type {
+                extract_option_inner_type(override_type).1
+            } else {
+                syn::parse_quote!(Vec<#holder_item>)
+            }
+        },
+        FieldComposition::List { .. } => {
+            if let Some(override_type) = &field.override_type {
+                extract_option_inner_type(override_type).1
+            } else {
+                field.inner_type.clone()
+            }
+        },
         FieldComposition::Flat => {
             if let Some(override_type) = &field.override_type {
                 extract_option_inner_type(override_type).1
@@ -69,6 +81,18 @@ pub(crate) fn form_base_type(field: &FieldOptionality) -> Type {
             }
         },
     }
+}
+
+/// Effective holder item type for a list field: when `type = Vec<Override>`
+/// overrides the list type, the item is extracted from the overridden Vec.
+pub(crate) fn effective_list_item_type(field: &FieldOptionality, fallback: &Type) -> Type {
+    if let Some(override_type) = &field.override_type {
+        let base = extract_option_inner_type(override_type).1;
+        if let Some(inner) = extract_vec_inner_type(&base) {
+            return inner;
+        }
+    }
+    fallback.clone()
 }
 
 pub(crate) fn form_field_type_tokens(field: &FieldOptionality) -> TokenStream {
@@ -123,7 +147,10 @@ fn needs_into_conversion(field: &FieldOptionality) -> bool {
 /// Whole-field source-to-holder conversion: elementwise `From::from` for
 /// nested lists, the single-value conversion everywhere else.
 fn whole_from_conversion(field: &FieldOptionality, access: TokenStream) -> TokenStream {
-    if field.composition.is_nested_list() && field.from_expr.is_none() {
+    if (field.composition.is_nested_list()
+        || (field.composition.is_list() && field.override_type.is_some()))
+        && field.from_expr.is_none()
+    {
         let element = apply_from_conversion(field, quote! { value });
         if field.was_optional {
             quote! { #access.map(|value| value.into_iter().map(|value| #element).collect()) }
@@ -138,7 +165,10 @@ fn whole_from_conversion(field: &FieldOptionality, access: TokenStream) -> Token
 /// Whole-field holder-to-source conversion (mirror of
 /// [`whole_from_conversion`]).
 fn whole_into_conversion(field: &FieldOptionality, access: TokenStream) -> TokenStream {
-    if field.composition.is_nested_list() && field.into_expr.is_none() {
+    if (field.composition.is_nested_list()
+        || (field.composition.is_list() && field.override_type.is_some()))
+        && field.into_expr.is_none()
+    {
         let element = apply_into_conversion(field, quote! { value });
         if field.was_optional {
             quote! { #access.map(|value| value.into_iter().map(|value| #element).collect()) }
@@ -269,15 +299,49 @@ fn default_expr_for_original(expr: &syn::Expr) -> TokenStream {
     }
 }
 
-fn generate_default_impl(fields: &[FieldOptionality], struct_name: &syn::Ident) -> TokenStream {
+fn unwrap_some_call(expr: &syn::Expr) -> &syn::Expr {
+    match unwrap_expr(expr) {
+        syn::Expr::Call(call)
+            if call.args.len() == 1
+                && matches!(&*call.func, syn::Expr::Path(path) if path.path.get_ident().is_some_and(|ident| ident == "Some")) =>
+        {
+            &call.args[0]
+        },
+        _ => expr,
+    }
+}
+
+fn inner_type_is_option(ty: &syn::Type) -> bool {
+    matches!(ty, syn::Type::Path(type_path) if type_path.path.segments.last().is_some_and(|segment| segment.ident == "Option"))
+}
+
+fn generate_default_impl(
+    original_input: &DeriveInput,
+    fields: &[FieldOptionality],
+    struct_name: &syn::Ident,
+) -> TokenStream {
+    let (impl_generics, ty_generics, where_clause) = original_input.generics.split_for_impl();
     let default_fields: Vec<TokenStream> = fields
         .iter()
         .filter(|f| !f.skip)
         .map(|f| {
             let field_name = &f.field_name;
             if let Some(default_expr) = &f.default_expr {
-                let default_original = default_expr_for_original(default_expr);
-                let default_value = if f.composition.is_nested_list() && f.from_expr.is_none() {
+                // An originally-optional field may spell its default in
+                // source terms as Some(inner); the holder wraps the inner
+                // value itself, so unwrap one Some layer (unless the
+                // inner type is itself Option<_>). The bare inner form
+                // keeps working unchanged.
+                let effective_expr = if f.was_optional && !inner_type_is_option(&f.inner_type) {
+                    unwrap_some_call(default_expr)
+                } else {
+                    default_expr
+                };
+                let default_original = default_expr_for_original(effective_expr);
+                let default_value = if (f.composition.is_nested_list()
+                    || (f.composition.is_list() && f.override_type.is_some()))
+                    && f.from_expr.is_none()
+                {
                     let element = apply_from_conversion(f, quote! { value });
                     quote! { (#default_original).into_iter().map(|value| #element).collect() }
                 } else {
@@ -305,7 +369,7 @@ fn generate_default_impl(fields: &[FieldOptionality], struct_name: &syn::Ident) 
         .collect();
 
     quote! {
-        impl ::core::default::Default for #struct_name {
+        impl #impl_generics ::core::default::Default for #struct_name #ty_generics #where_clause {
             fn default() -> Self {
                 Self {
                     #(#default_fields),*
@@ -480,6 +544,7 @@ fn generate_present_fields_json_entry(field: &FieldOptionality) -> TokenStream {
     match field_storage(field) {
         FieldStorage::OriginallyOptional => optional_value_present_json(field),
         FieldStorage::Nested if field.was_optional => optional_value_present_json(field),
+        FieldStorage::List if field.was_optional => optional_value_present_json(field),
         FieldStorage::WrappedOption => {
             if needs_into_conversion(field) {
                 let converted = apply_into_conversion(field, quote! { value });
@@ -565,7 +630,7 @@ pub fn generate_value_holder(
             let has_existing_validations = !f.validation.field_validators.is_empty()
                 || !f.validation.element_validators.is_empty();
             let has_newtype = f.validation.is_newtype;
-            let has_nested = f.composition.is_nested();
+            let has_nested = f.composition.is_nested() || f.validation.is_nested;
             let has_required_if = f.required_if.is_some();
             let has_nested_list = f.composition.is_nested_list() && f.validation.is_nested;
             let has_phone_country = f.phone_country.is_some();
@@ -588,14 +653,24 @@ pub fn generate_value_holder(
 
                 if let Some(rule) = &f.required_if {
                     let validator = &rule.validator;
-                    let when = rule.condition.when_argument_tokens(&rule.sibling);
+                    let sibling_default = fields
+                        .iter()
+                        .find(|sibling| !sibling.skip && sibling.field_name == rule.sibling)
+                        .and_then(sibling_default_holder_tokens);
+                    let when = rule
+                        .condition
+                        .when_argument_tokens(&rule.sibling, sibling_default);
                     koruma_items.push(quote! {
                         #validator::<Option<_>>::builder().when(#when)
                     });
                 }
 
                 if let Some(rule) = &f.phone_country {
-                    koruma_items.push(phone_validator_builder_tokens(rule));
+                    koruma_items.push(phone_validator_builder_tokens(
+                        rule,
+                        fields,
+                        f.needs_required_validation(),
+                    ));
                 }
 
                 let existing_validations: Vec<TokenStream> = f
@@ -724,6 +799,7 @@ pub fn generate_value_holder(
     let conversion_error_ident = format_ident!("{}ConversionError", wrapped_ident);
     let conversion_error_type = generate_conversion_error_type(&conversion_error_ident);
     let (impl_generics, ty_generics, where_clause) = original_input.generics.split_for_impl();
+    let generics = &original_input.generics;
 
     let field_definitions: Vec<TokenStream> = fields
         .iter()
@@ -762,6 +838,7 @@ pub fn generate_value_holder(
                 let swap_name = format_ident!("swap_{}", field_name);
                 let items_name = format_ident!("{}_items", field_name);
                 let items_mut_name = format_ident!("{}_items_mut", field_name);
+                let item = effective_list_item_type(f, item);
                 if f.was_optional {
                     Some(quote! {
                         /// Append one item, creating the list if the field was `None`.
@@ -788,10 +865,12 @@ pub fn generate_value_holder(
 
                         /// Move the item at `from` to `to` (no-op when `from == to` or the field is `None`).
                         pub fn #move_name(&mut self, from: usize, to: usize) {
-                            if from == to {
-                                return;
-                            }
                             if let ::core::option::Option::Some(items) = self.#field_name.as_mut() {
+                                assert!(from < items.len(), "move index `from` ({from}) out of bounds for length {}", items.len());
+                                assert!(to < items.len(), "move index `to` ({to}) out of bounds for length {}", items.len());
+                                if from == to {
+                                    return;
+                                }
                                 let item = items.remove(from);
                                 items.insert(to, item);
                             }
@@ -834,6 +913,8 @@ pub fn generate_value_holder(
 
                         /// Move the item at `from` to `to` (no-op when `from == to`).
                         pub fn #move_name(&mut self, from: usize, to: usize) {
+                            assert!(from < self.#field_name.len(), "move index `from` ({from}) out of bounds for length {}", self.#field_name.len());
+                            assert!(to < self.#field_name.len(), "move index `to` ({to}) out of bounds for length {}", self.#field_name.len());
                             if from == to {
                                 return;
                             }
@@ -1013,7 +1094,7 @@ pub fn generate_value_holder(
         #derive_output
         #builder_attr
         #struct_serde_attr
-        pub struct #wrapped_ident #ty_generics #where_clause {
+        pub struct #wrapped_ident #generics #where_clause {
             #(#field_definitions),*
         }
 
@@ -1037,7 +1118,7 @@ pub fn generate_value_holder(
     };
 
     if has_custom_defaults {
-        let default_impl = generate_default_impl(fields, &wrapped_ident);
+        let default_impl = generate_default_impl(original_input, fields, &wrapped_ident);
         tokens = quote! {
             #tokens
             #default_impl
@@ -1061,26 +1142,76 @@ pub fn validation_issue_key_for_kind(kind: &str) -> String {
     format!("validation.{}", stem.to_snake_case())
 }
 
-fn phone_validator_builder_tokens(rule: &PhoneCountryRule) -> TokenStream {
+fn sibling_default_holder_tokens(field: &FieldOptionality) -> Option<TokenStream> {
+    // Only wrapped non-optional fields encode "value equals default" as
+    // holder `None`; for originally-optional fields `None` is a genuine
+    // absence and must never be substituted with the declared default.
+    if !should_wrap(field) || field.was_optional {
+        return None;
+    }
+    field
+        .default_expr
+        .as_ref()
+        .map(|expr| apply_from_conversion(field, default_expr_for_original(expr)))
+}
+
+fn phone_validator_builder_tokens(
+    rule: &PhoneCountryRule,
+    fields: &[FieldOptionality],
+    reject_blank: bool,
+) -> TokenStream {
     let validator = rule.validator();
     match rule {
         PhoneCountryRule::Sibling {
             field,
             sibling_wrapped: true,
             ..
-        } => quote! {
-            #validator::<_>::builder()
-                .maybe_country(
-                    self.#field
-                        .as_ref()
-                        .map(::gpui_form::phone::PhoneCountry::phone_country_id)
-                )
-                .label(
-                    self.#field
-                        .as_ref()
-                        .map(::gpui_form::phone::PhoneCountry::phone_country_label)
-                        .unwrap_or_default()
-                )
+        } => {
+            let sibling_default = fields
+                .iter()
+                .find(|candidate| !candidate.skip && candidate.field_name == *field)
+                .and_then(sibling_default_holder_tokens);
+            if let Some(default) = sibling_default {
+                let default_country = default.clone();
+                quote! {
+                    #validator::<_>::builder()
+                        .reject_blank(#reject_blank)
+                        .maybe_country({
+                            match self.#field.as_ref() {
+                                ::core::option::Option::Some(value) => ::core::option::Option::Some(
+                                    ::gpui_form::phone::PhoneCountry::phone_country_id(value)
+                                ),
+                                ::core::option::Option::None => ::core::option::Option::Some(
+                                    ::gpui_form::phone::PhoneCountry::phone_country_id(&(#default_country))
+                                ),
+                            }
+                        })
+                        .label({
+                            match self.#field.as_ref() {
+                                ::core::option::Option::Some(value) =>
+                                    ::gpui_form::phone::PhoneCountry::phone_country_label(value),
+                                ::core::option::Option::None =>
+                                    ::gpui_form::phone::PhoneCountry::phone_country_label(&(#default)),
+                            }
+                        })
+                }
+            } else {
+                quote! {
+                    #validator::<_>::builder()
+                        .reject_blank(#reject_blank)
+                        .maybe_country(
+                            self.#field
+                                .as_ref()
+                                .map(::gpui_form::phone::PhoneCountry::phone_country_id)
+                        )
+                        .label(
+                            self.#field
+                                .as_ref()
+                                .map(::gpui_form::phone::PhoneCountry::phone_country_label)
+                                .unwrap_or_default()
+                        )
+                }
+            }
         },
         PhoneCountryRule::Sibling {
             field,
@@ -1088,6 +1219,7 @@ fn phone_validator_builder_tokens(rule: &PhoneCountryRule) -> TokenStream {
             ..
         } => quote! {
             #validator::<_>::builder()
+                .reject_blank(#reject_blank)
                 .maybe_country(::core::option::Option::Some(
                     ::gpui_form::phone::PhoneCountry::phone_country_id(&self.#field)
                 ))
@@ -1095,8 +1227,15 @@ fn phone_validator_builder_tokens(rule: &PhoneCountryRule) -> TokenStream {
         },
         PhoneCountryRule::StaticRegion { region, .. } => quote! {
             #validator::<_>::builder()
+                .reject_blank(#reject_blank)
                 .maybe_country(::gpui_form::phone::parse_phone_country_code(#region))
                 .label(::std::string::String::from(#region))
+        },
+        PhoneCountryRule::Global { .. } => quote! {
+            #validator::<_>::builder()
+                .reject_blank(#reject_blank)
+                .maybe_country(::core::option::Option::None)
+                .label(::std::string::String::new())
         },
     }
 }
@@ -1115,6 +1254,8 @@ fn generate_phone_country_validator(validator: &syn::Ident) -> TokenStream {
             country: ::core::option::Option<::gpui_form::phone::country::Id>,
             /// User-facing country label for error messages.
             label: ::std::string::String,
+            /// Reject blank-but-present values (required `String` phones).
+            reject_blank: bool,
             /// Presence-only slot; never captured — the validated value
             /// arrives as `validate`'s argument.
             #[koruma(value, skip_capture)]
@@ -1125,16 +1266,35 @@ fn generate_phone_country_validator(validator: &syn::Ident) -> TokenStream {
             for #validator<T>
         {
             fn validate(&self, value: &::core::option::Option<T>) -> bool {
-                ::gpui_form::phone::validate_phone_number_for_optional_country(
-                    value.as_ref(),
-                    self.country,
-                    &self.label,
-                )
+                match value {
+                    ::core::option::Option::None => true,
+                    ::core::option::Option::Some(raw) => {
+                        if self.reject_blank
+                            && <T as ::core::convert::AsRef<str>>::as_ref(raw)
+                                .trim()
+                                .is_empty()
+                        {
+                            return false;
+                        }
+                        ::gpui_form::phone::validate_phone_number_for_optional_country(
+                            ::core::option::Option::Some(raw),
+                            self.country,
+                            &self.label,
+                        )
+                    },
+                }
             }
         }
 
         impl<T: ::core::convert::AsRef<str>> ::koruma::Validate<T> for #validator<T> {
             fn validate(&self, value: &T) -> bool {
+                if self.reject_blank
+                    && <T as ::core::convert::AsRef<str>>::as_ref(value)
+                        .trim()
+                        .is_empty()
+                {
+                    return false;
+                }
                 ::gpui_form::phone::validate_phone_number_for_optional_country(
                     Some(value),
                     self.country,

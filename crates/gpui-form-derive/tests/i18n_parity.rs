@@ -24,6 +24,8 @@ const KEYS: &[&str] = &[
     "validation.prefix",
     "validation.suffix",
     "validation.invalid",
+    "validation.slug",
+    "validation.uuid",
 ];
 
 #[test]

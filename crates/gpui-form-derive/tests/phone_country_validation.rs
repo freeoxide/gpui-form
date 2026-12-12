@@ -403,3 +403,219 @@ fn custom_plain_country_validates_through_phone_country_trait() {
         .expect("phone must carry the phone_number key");
     assert_eq!(error.issue_keys(), vec!["validation.phone_number"]);
 }
+
+#[derive(GpuiForm)]
+#[gpui_form(koruma)]
+struct BarePhone {
+    #[gpui_form(component(phone_input))]
+    phone: String,
+}
+
+#[derive(GpuiForm)]
+#[gpui_form(koruma)]
+struct RequiredIfDefaultFlag {
+    #[gpui_form(component(input), default = true)]
+    flag: bool,
+
+    #[gpui_form(component(input), required_if = flag)]
+    name: Option<String>,
+}
+
+#[test]
+fn required_phone_rejects_blank_present_values() {
+    for blank in ["", "   "] {
+        let holder = dynamic(Id::US, Some(blank));
+        assert!(holder.validate().is_err(), "blank {blank:?} must fail");
+        let errors = holder.validate_fields();
+        let error = errors
+            .error_for(&DynamicCountryFormPath::phone())
+            .expect("blank required phone must fail with the phone key");
+        assert_eq!(error.issue_keys(), vec!["validation.phone_number"]);
+
+        let static_blank = StaticRegionFormValueHolder {
+            phone: Some(blank.to_string()),
+        };
+        assert!(static_blank.validate().is_err());
+        let errors = static_blank.validate_fields();
+        let error = errors
+            .error_for(&StaticRegionFormPath::phone())
+            .expect("blank static-region phone must fail");
+        assert_eq!(error.issue_keys(), vec!["validation.phone_number"]);
+
+        let bare_blank = BarePhoneFormValueHolder {
+            phone: Some(blank.to_string()),
+        };
+        assert!(bare_blank.validate().is_err());
+        let errors = bare_blank.validate_fields();
+        let error = errors
+            .error_for(&BarePhoneFormPath::phone())
+            .expect("blank bare phone must fail");
+        assert_eq!(error.issue_keys(), vec!["validation.phone_number"]);
+    }
+}
+
+#[test]
+fn bare_phone_input_with_koruma_validates_globally() {
+    let invalid = BarePhoneFormValueHolder {
+        phone: Some("not-a-phone".to_string()),
+    };
+    assert!(invalid.validate().is_err());
+    let errors = invalid.validate_fields();
+    let error = errors
+        .error_for(&BarePhoneFormPath::phone())
+        .expect("bare phone must carry the phone_number key");
+    assert_eq!(error.issue_keys(), vec!["validation.phone_number"]);
+
+    let valid = BarePhoneFormValueHolder {
+        phone: Some("+1 415 550 2222".to_string()),
+    };
+    assert!(valid.validate().is_ok());
+}
+
+#[test]
+fn optional_phone_still_accepts_absent_and_blank() {
+    let absent = OptionalCountryFormValueHolder {
+        country: Some(Id::US),
+        phone: None,
+    };
+    assert!(absent.validate().is_ok(), "optional absent phone passes");
+
+    let blank = OptionalCountryFormValueHolder {
+        country: Some(Id::US),
+        phone: Some(String::new()),
+    };
+    assert!(blank.validate().is_ok(), "optional blank phone passes");
+    assert!(blank.validate_fields().is_empty());
+}
+
+#[test]
+fn dynamic_country_default_sibling_falls_back_when_encoded_as_none() {
+    // `country == default (Id::US)` encodes as `None` in the wrapped holder;
+    // phone validation must fall back to that default, not to global rules.
+    let fr_number_under_default_us = DynamicCountryFormValueHolder::from(DynamicCountry {
+        country: Id::US,
+        phone: "+33 1 42 68 53 00".to_string(),
+    });
+    assert!(
+        fr_number_under_default_us.country.is_none(),
+        "default-equal country encodes as None"
+    );
+    assert!(fr_number_under_default_us.validate().is_err());
+    let errors = fr_number_under_default_us.validate_fields();
+    let error = errors
+        .error_for(&DynamicCountryFormPath::phone())
+        .expect("FR number under the US default must fail");
+    assert_eq!(error.issue_keys(), vec!["validation.phone_number"]);
+
+    let us_number_under_default_us = DynamicCountryFormValueHolder::from(DynamicCountry {
+        country: Id::US,
+        phone: "415 555 2671".to_string(),
+    });
+    assert!(us_number_under_default_us.validate().is_ok());
+}
+
+#[test]
+fn required_if_wrapped_defaulted_controller_falls_back_to_default() {
+    // `flag == true` (the default) encodes as `None` in the wrapped holder;
+    // required_if must still see the controller as true.
+    let absent = RequiredIfDefaultFlagFormValueHolder::from(RequiredIfDefaultFlag {
+        flag: true,
+        name: None,
+    });
+    assert!(absent.flag.is_none(), "flag at its default encodes as None");
+    assert!(
+        absent.validate().is_err(),
+        "required_if must fire via the default"
+    );
+    let errors = absent.validate_fields();
+    let error = errors
+        .error_for(&RequiredIfDefaultFlagFormPath::name())
+        .expect("name is required when the defaulted flag is true");
+    assert_eq!(error.issue_keys(), vec!["validation.required"]);
+
+    let present = RequiredIfDefaultFlagFormValueHolder::from(RequiredIfDefaultFlag {
+        flag: true,
+        name: Some("ada".to_string()),
+    });
+    assert!(present.validate().is_ok());
+
+    let off = RequiredIfDefaultFlagFormValueHolder::from(RequiredIfDefaultFlag {
+        flag: false,
+        name: None,
+    });
+    assert!(off.flag.is_some(), "non-default flag stays present");
+    assert!(
+        off.validate().is_ok(),
+        "flag false does not require the name"
+    );
+}
+
+#[derive(GpuiForm)]
+#[gpui_form(koruma)]
+struct OptionalDefaultCountryPhone {
+    #[gpui_form(component(input), default = Some(Id::US))]
+    country: Option<Id>,
+
+    #[gpui_form(component(phone_input(country = country)))]
+    phone: Option<String>,
+}
+
+#[test]
+fn optional_default_country_none_falls_back_to_global_phone_validation() {
+    // Originally-optional country: holder None is genuine absence (the
+    // source value), not the wrapped default-equal encoding, so phone
+    // validation must fall back to global rules instead of the default US.
+    let holder = OptionalDefaultCountryPhoneFormValueHolder::from(OptionalDefaultCountryPhone {
+        country: None,
+        phone: Some("+33 1 42 68 53 00".to_string()),
+    });
+    assert!(holder.country.is_none());
+    assert!(
+        holder.validate().is_ok(),
+        "absent country uses global validation; errors={:?}",
+        holder.validate_fields()
+    );
+
+    // A present country still drives phone validation as before.
+    let us_with_fr_number =
+        OptionalDefaultCountryPhoneFormValueHolder::from(OptionalDefaultCountryPhone {
+            country: Some(Id::US),
+            phone: Some("+33 1 42 68 53 00".to_string()),
+        });
+    assert!(us_with_fr_number.validate().is_err());
+}
+
+#[derive(GpuiForm)]
+#[gpui_form(koruma)]
+struct OptionalDefaultCountryRequired {
+    #[gpui_form(component(input), default = Some(Id::US))]
+    country: Option<Id>,
+
+    #[gpui_form(component(input), required_if = country)]
+    name: Option<String>,
+}
+
+#[test]
+fn optional_default_country_none_does_not_trigger_required_if() {
+    let absent =
+        OptionalDefaultCountryRequiredFormValueHolder::from(OptionalDefaultCountryRequired {
+            country: None,
+            name: None,
+        });
+    assert!(absent.country.is_none());
+    assert!(
+        absent.validate().is_ok(),
+        "genuinely absent country must not require name; errors={:?}",
+        absent.validate_fields()
+    );
+
+    let present =
+        OptionalDefaultCountryRequiredFormValueHolder::from(OptionalDefaultCountryRequired {
+            country: Some(Id::US),
+            name: None,
+        });
+    assert!(
+        present.validate().is_err(),
+        "a set country still requires name"
+    );
+}
