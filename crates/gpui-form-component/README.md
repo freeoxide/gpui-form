@@ -134,8 +134,12 @@ Selectable bounds are available three ways on both `DatePickerState` and
 `DateRangePickerState` (0.11.0 builder names kept): consuming builders
 `.min_date(date)` / `.max_date(date)`, getters `min_date_bound()` /
 `max_date_bound()`, and runtime setters `set_min_date(date, cx)` /
-`set_max_date(date, cx)` that store the bound and `cx.notify()` (bounds are
-passed to the calendar element each frame, so notify is the sync path).
+`set_max_date(date, cx)` that store the bound, `cx.notify()`, and sync it
+into the underlying `CalendarState` (`sync_bounds`): bound years expand the
+calendar year range so they stay reachable in the year picker, `year_page`
+is updated to the page containing the selected year, and a pending range
+start that falls outside the newly tightened bounds is invalidated
+(committed ranges are left unchanged).
 Generated `component(date_picker(min = ..., max = ...))` fields chain the
 builders automatically — ISO literals via the const helper
 `civil_date(year, month, day) -> jiff::civil::Date`

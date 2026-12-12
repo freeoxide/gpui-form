@@ -34,7 +34,7 @@ power the rest of the ecosystem.
   manual `FromMeta::from_list`; segments store `(key, TokenStream)` in
   declaration order so the holder can splice them verbatim and the patch can
   filter to wire keys), and the phone-country rule record
-  (`PhoneCountryRule::{Sibling, StaticRegion}` on `FieldOptionality`)
+  (`PhoneCountryRule::{Sibling, StaticRegion, Global}` on `FieldOptionality`)
 - `src/derives/gpui_form/expansion.rs`: top-level `GpuiForm` expansion
   pipeline; also builds the per-field `FieldLayout` tokens and appends them to
   the emitted `FieldVariant` builder chain via `.with_layout(...)` using the
@@ -66,7 +66,11 @@ power the rest of the ecosystem.
   list constructors, and cross-form `join`)
 - `src/derives/gpui_form/koruma.rs`: Koruma metadata mirroring helpers
 - `src/derives/gpui_form/cfg_attr.rs`: `cfg_attr` flattening before parse-time
-  inspection
+  inspection — a hand-rolled recursive static evaluator (no `syn-cfg-attr`
+  dependency): nested `cfg_attr` conditions combine with AND, `all`/`any`/`not`
+  and the boolean literals `true`/`false` evaluate statically, statically-false
+  wrappers are dropped, and unevaluable predicates (`feature = ...`,
+  `target_os = ...`, …) are kept verbatim for the compiler
 - `src/derives/select_item.rs`: `SelectItem` expansion
 - `src/derives/custom_component_state.rs`: `CustomComponentState` expansion
 
@@ -74,7 +78,8 @@ power the rest of the ecosystem.
 
 1. Parse the input with `syn`.
 1. Flatten `cfg_attr` wrappers so downstream parsing sees effective
-   `#[gpui_form(...)]` data.
+   `#[gpui_form(...)]` data (recursive static evaluation in `cfg_attr.rs`;
+   statically-false conditions drop their attributes, unevaluable ones stay).
 1. Parse struct-level and field-level `#[gpui_form(...)]` data with `darling`.
 1. Parse Koruma field metadata through `koruma-derive-core`.
 1. Resolve each field's composed holder shape (M3 + follow-ups):
@@ -200,16 +205,31 @@ resolve in the consumer crate):
   same splice that carries mirrored koruma attrs); struct tokens land beside
   the holder struct. Paths therefore evaluate against the **holder** field
   type (`Option<T>` when wrapped) — documented as the holder-type trap
-  (`default = "fn"` must return the holder type; `with`/`*_with` fields
-  still require a serde-compatible holder type for the patch, see below).
-- **Patch**: never verbatim. `patch_segments()` filters fields to
-  `rename`/`alias` and `patch_tokens()` filters the struct to
-  `rename_all`/`deny_unknown_fields` (wire-key identity), merged alongside
-  the patch's own tri-state `#[serde(skip_serializing_if = "Option::is_none", default)]`
-  in `form_state.rs`. Copying e.g. a user `skip_serializing_if` onto the
-  patch slot would test the outer `Option<holder_type>`, not the value.
-  Consequently `serde(with/*_with)` fields still require a natively
-  serde-compatible holder field type for `<Name>FormPatch` to compile.
+  (`default = "fn"` must return the holder type; `with`/`*_with` paths are
+  holder-typed on the holder and adapted on the patch, see below).
+- **Patch**: adapted, never verbatim. `patch_segments()` filters fields to
+  `rename`/`alias`/`skip`/`skip_serializing`/`skip_deserializing` and
+  `patch_tokens()` filters the struct to
+  `rename_all`/`deny_unknown_fields`/`bound` (wire-key identity + bounds),
+  merged alongside the patch's own tri-state
+  `#[serde(skip_serializing_if = "Option::is_none", default)]` in
+  `form_state.rs`. Copying e.g. a user `skip_serializing_if` onto the patch
+  slot would test the outer `Option<holder_type>`, not the value, so
+  `default` and user `skip_serializing_if` stay holder-only. Three
+  generated mechanisms keep one wire format across holder and patch:
+  a double-`Option` deserialize helper
+  (`__gpui_form_patch_de_double_option_<Name>`) preserves `Some(None)`
+  (present-null = cleared) distinctly from absent on wrapped fields;
+  `with`/`serialize_with`/`deserialize_with` get generated patch adapters
+  (`__gpui_form_patch_serialize_<Name>_<field>` unwraps the outer `Option`
+  before calling the user function, the deserialize adapter re-wraps with
+  `Some`), so non-`serde` holder types round-trip with the same wire
+  format; and `bound` generation mirrors a field bound when the field has
+  a custom adapter or its bound mentions a form generic parameter, plus a
+  generated field-level `bound(deserialize = "<T>: Deserialize<'de>")` for
+  generic wrapped fields whose base type mentions a form parameter
+  (serde suppresses inferred bounds for `deserialize_with` fields, and a
+  struct-wide bound would wrongly suppress inference for plain fields).
 - **Scope**: generated holder/patch only. The source struct's own serde
   derives are untouched; nothing is recorded in `FieldVariant`/schema export.
 
@@ -285,7 +305,13 @@ into BOTH expansion branches next to the path tokens. It emits:
   the derive crate's `serde` feature the patch also derives
   `Serialize`/`Deserialize` with
   `#[serde(skip_serializing_if = "Option::is_none", default)]` per field
-  (the PATCH tri-state wire format).
+  (the PATCH tri-state wire format: absent = unchanged, `null` =
+  `Some(None)` cleared — preserved on JSON round-trip by the generated
+  double-`Option` deserialize helper). Mirrored `skip*`/`bound` segments and
+  adapted `with`/`*_with` adapters share the holder's wire format (see the
+  serde-passthrough patch bullet); struct/field `bound` mirrors onto the
+  patch struct/fields under the rules described there, including the
+  generated deserialize bound for generic wrapped fields.
 
 Generics note: the facade and patch carry the source struct's generics
 verbatim, diverging from `<Name>FormPath`'s no-generics rule. A path names no
@@ -410,10 +436,14 @@ serde absent/null/value) already expresses cleared-vs-unchanged, so
 
 ### Phone-country enforcement (backlog #18)
 
-`component(phone_input(country = <field>))` and
+`component(phone_input)`, `component(phone_input(country = <field>))`, and
 `component(phone_input(region = "XX"))` desugar in `expansion.rs` into a
 `PhoneCountryRule` (`Sibling { validator, field, sibling_wrapped }` |
-`StaticRegion { validator, region }`) on `FieldOptionality`. Derive-time
+`StaticRegion { validator, region }` | `Global { validator }` for the bare
+form) on `FieldOptionality`. (The entity layer is separate: codegen's
+`PhoneInputComponent` wires `is_valid_phone_input_draft` into
+`InputState::validate` for all three forms, so typing/backspace work before
+any value-layer validation runs.) Derive-time
 checks (spanned errors): the sibling exists among non-skipped fields, is not
 the phone field itself, and is flat (not nested/list) — fixing the old
 silent-typo metadata behaviour. `region` + `country` conflict is rejected in
@@ -438,8 +468,14 @@ impl the trait in core) and custom `PhoneCountry` enums work, wrapped
 `validation_issue_key_for_kind` maps the validator to
 `validation.phone_number`; `errors.rs` mirrors its getter and
 `expansion.rs` records the synthetic rule name in the schema validations
-list. Empty/`None` passes this validator (presence is `RequiredValidation`'s
-job); a `None` optional sibling falls back to global validity.
+list. For an optional field, empty/`None` passes this validator (presence is
+`RequiredValidation`'s job) and a `None` optional sibling falls back to global
+validity; for a required `phone: String` field the same validator rejects
+present-but-blank values (`Some("")`/`Some("   ")`) with
+`validation.phone_number`. A flat `#[koruma(nested)]` on the same field as
+`phone_input` (or `required_if`) is a spanned compile error: koruma prohibits
+mixing `nested` with field validators, so the derive refuses the combination
+instead of emitting an uncompilable mirror.
 
 ### Nested-list validation (`list(item = nested)`, backlog #3 follow-up)
 
@@ -457,7 +493,8 @@ becomes that validator's builder; the captured `actual: Vec<H>` clone per
 
 `errors.rs` gives the slot a dedicated per-item shape (map storage
 `Vec<(usize, ItemFormFieldErrors)>`): `<field>_item_errors(index) ->
-Option<&ItemFormFieldErrors>` and `<field>_failing_items() -> Vec<usize>`,
+Option<&ItemFormFieldErrors>` and
+`<field>_failing_items() -> impl Iterator<Item = (usize, &<Item>FormFieldErrors)> + '_`,
 typed-index `error_for([Name(f), Index(i), ..])` routes to the item variant,
 and the root is pushed in `failing_fields` only for whole-vec failures
 (not duplicated for pure per-item failures). Issue key is
@@ -521,6 +558,11 @@ struct only contains field-level `#[koruma(...)]` attributes.
 The derive layer:
 
 - reads normalized validator metadata from `koruma-derive-core`
+- propagates malformed `#[koruma(...)]` failures as compile errors:
+  `ParseFieldResult::Error` values are collected in `expansion.rs`, combined
+  into one `syn::Error`, and emitted via `to_compile_error()` before any
+  holder is generated (a malformed attr must never silently drop the field's
+  validators)
 - mirrors validators into the holder type
 - preserves shorthand and builder-chain validator forms
 - injects required-value behavior where holder optionality would otherwise lose

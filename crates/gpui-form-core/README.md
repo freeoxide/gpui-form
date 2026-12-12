@@ -106,7 +106,7 @@ assert!(validate_phone_number_for("415 555 2671", &Region::UnitedStates).is_vali
 
 `country::Id` itself implements `PhoneCountry` (`phone_country_id()` returns
 itself; `phone_country_label()` is the variant name), so `Id`-typed country
-fields need no adapter. Two additions support the generated
+fields need no adapter. Three additions support the generated
 `phone_input(region = ...)` / `phone_input(country = <field>)` wiring:
 
 - `parse_phone_country_code(code: &str) -> Option<country::Id>` — trims and
@@ -116,6 +116,23 @@ fields need no adapter. Two additions support the generated
   — `None`/blank passes (presence is a required validator's job), a selected
   country delegates to country-label validation, and `None` falls back to
   global validation.
+- `is_valid_phone_input_draft(raw: &str) -> bool` — the prefix-safe per-keystroke
+  gate for `InputState::validate(...)`: empty input passes, an optional leading
+  `+` (before any digit/formatting), digits, whitespace, and `-`/`(`/`)`/`.`/`/`
+  pass anywhere, letters and everything else are rejected. Every prefix of an
+  accepted draft is itself accepted, so typing and backspacing never revert a
+  partial number. Full validity stays with the validators above.
+
+Country classification order (`validate_phone_number_for_country_label`):
+validity is checked **first**, country match second. A number that is not
+valid anywhere is `InvalidForCountry` — even for shared calling codes
+(`+1` US/CA, `+44` GB/GG/IM/JE, `+61` AU/CX, `+7` RU/KZ) where the parsed
+country id is `None` or the code's main country — so e.g. `"123456"` for `RU`
+or `"123 456 7890"` for `US`/`CA`/`AU` is invalid-for-country, never
+wrong-country. A valid number is accepted when it belongs to the selected
+country or is valid against that country's own metadata under the same
+calling code (e.g. a NANP toll-free number under `CA`); any other valid
+number is `WrongCountry`.
 
 ## Text validation (`text`)
 

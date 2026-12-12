@@ -981,9 +981,11 @@ mod tests {
     use icu_calendar::types::Weekday;
     use icu_locale_core::{Locale, locale};
 
+    use gpui::TestAppContext;
+
     use super::{
-        current_year_page, days_in_month, expand_year_range, first_weekday, format_day_name,
-        format_month_name, weekday_names, year_page_for, year_pages,
+        CalendarState, current_year_page, days_in_month, expand_year_range, first_weekday,
+        format_day_name, format_month_name, weekday_names, year_page_for, year_pages,
     };
 
     fn month_names_for(locale: &Locale) -> Vec<String> {
@@ -1124,6 +1126,48 @@ mod tests {
         // The expanded range really yields a page containing the year.
         let pages = year_pages(expand_year_range((1976, 2076), 1900));
         assert_eq!(pages.first().and_then(|page| page.first()), Some(&1900));
+    }
+
+    #[gpui::test]
+    async fn set_date_moves_year_page_to_the_page_containing_the_selected_year(
+        cx: &mut TestAppContext,
+    ) {
+        let (state, cx) = cx
+            .add_window_view(|window, cx| CalendarState::new(window, cx).year_range((2000, 2060)));
+
+        // A year below the configured range expands the range and lands on
+        // the first page, which now contains 1900.
+        state.update_in(cx, |state, window, cx| {
+            state.set_date(NaiveDate::from_ymd_opt(1900, 1, 15).unwrap(), window, cx);
+        });
+        cx.read(|app| {
+            let state = state.read(app);
+            assert_eq!(state.current_year, 1900);
+            assert_eq!(state.year_page, year_page_for(&state.years, 1900));
+            assert_eq!(state.year_page, 0, "1900 is on the first expanded page");
+            assert!(
+                current_year_page(&state.years, state.year_page).contains(&1900),
+                "the current page must contain the selected year 1900: {:?}",
+                state.years
+            );
+        });
+
+        // A year at/above the exclusive end also expands the range and
+        // moves the page to the (new) last page containing 2060.
+        state.update_in(cx, |state, window, cx| {
+            state.set_date(NaiveDate::from_ymd_opt(2060, 6, 15).unwrap(), window, cx);
+        });
+        cx.read(|app| {
+            let state = state.read(app);
+            assert_eq!(state.current_year, 2060);
+            assert_eq!(state.year_page, year_page_for(&state.years, 2060));
+            assert!(
+                current_year_page(&state.years, state.year_page).contains(&2060),
+                "the current page must contain the selected year 2060: {:?}",
+                state.years
+            );
+            assert_ne!(state.year_page, 0, "2060 must not stay on the 1900 page");
+        });
     }
 
     #[test]

@@ -119,7 +119,7 @@ These component forms are currently supported:
 
 - `#[gpui_form(component(input))]`
 - `#[gpui_form(component(number_input))]`
-- `#[gpui_form(component(number_input(as = f64)))]`
+- `#[gpui_form(component(number_input(as = f64)))]` — `as` takes a bare numeric ident only; quoted (`"f64"`), numeric-literal, and path (`crate::Foo`) forms are rejected
 - `#[gpui_form(component(phone_input))]` (requires the `phone` feature)
 - `#[gpui_form(component(phone_input(country = <field>)))]` (requires the `phone` feature)
 - `#[gpui_form(component(phone_input(region = "US")))]` (requires the `phone` feature)
@@ -177,7 +177,8 @@ Common field-level helpers:
   attaches non-rendering layout/wizard hints. See
   [Layout and Section Hints](#layout-and-section-hints).
 - `#[gpui_form(serde(...))]` passes whitelisted serde attributes through to
-  the generated value holder (and mirrors wire keys onto the patch). Requires
+  the generated value holder (and mirrors/adapts them onto the patch — see
+  [Saving, Restoring, and Dirty Tracking](#saving-restoring-and-dirty-tracking)). Requires
   the `serde` feature. See
   [Saving, Restoring, and Dirty Tracking](#saving-restoring-and-dirty-tracking).
 - `#[gpui_form(depends_on = <field>)]` records a sibling-field dependency as
@@ -200,7 +201,24 @@ freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
 
 ### As a generated form field
 
-`component(phone_input)` renders a text input wired to the phone validator.
+`component(phone_input)` renders a text input with two distinct layers:
+
+- **Entity layer (typing):** the generated `PhoneInputComponent` constructor
+  wires `InputState::validate(...)` to the prefix-safe draft filter
+  `gpui_form::phone::is_valid_phone_input_draft` for *every* form (bare,
+  `country = <field>`, and `region = "..."`). Typing and backspacing work
+  interactively: every prefix of a number is accepted (an optional leading
+  `+`, digits, whitespace, and `-`, `(`, `)`, `.`, `/`), empty input is
+  accepted, and letters or a misplaced `+` are rejected per keystroke.
+  Full parser-backed validity is deliberately *not* run here — it would
+  reject partial prefixes and revert every keystroke. The `region` /
+  `country` binding does not drive this gate (the entity cannot read the
+  holder sibling); it is recorded as schema metadata
+  (`PhoneInputBehaviour::{country_field, region}`) and enforced at the
+  value layer below.
+- **Value layer (validation):** when koruma is enabled on the struct (see
+  below), all three forms enforce the complete number.
+
 Use the bare form for a globally valid number, `phone_input(country =
 <field>)` to bind a phone field to a sibling country field, and
 `phone_input(region = "US")` for a static ISO region (exactly two ASCII
@@ -219,7 +237,24 @@ enum Region {
     France,
 }
 
+impl gpui_form::phone::PhoneCountry for Region {
+    fn phone_country_id(&self) -> gpui_form::phone::country::Id {
+        match self {
+            Self::UnitedStates => gpui_form::phone::country::US,
+            Self::France => gpui_form::phone::country::FR,
+        }
+    }
+
+    fn phone_country_label(&self) -> String {
+        match self {
+            Self::UnitedStates => "United States".to_string(),
+            Self::France => "France".to_string(),
+        }
+    }
+}
+
 #[derive(Clone, Debug, Default, GpuiForm)]
+#[gpui_form(koruma)]
 struct Contact {
     #[gpui_form(component(select))]
     region: Region,
@@ -239,34 +274,38 @@ struct Contact {
 }
 ```
 
-The phone value is stored as `Option<String>` in the generated value holder
-(the same storage as `component(input)`), and the generated input control
-accepts empty input so a partially typed field is not flagged mid-entry. With
-`region = "..."`, the entity validator enforces the region strictly
-(`validate_phone_number_for_optional_country(Some(&value),
-parse_phone_country_code(region), region)`): empty input passes, a valid
-region number passes, and a wrong-country number (e.g. a US `+1...` number
-for `region = "FR"`) fails — 100% consistent with koruma value-layer validation.
-With `country = <field>`, the entity layer stays global (it cannot read the
-holder sibling); country enforcement for that form happens at the koruma
-value layer (below).
+An `Option<String>` phone field is stored as `Option<String>` in the generated
+value holder (the same storage as `component(input)`); a required
+`phone: String` field is held as `Option<String>` too (present-but-empty is
+`Some("")`). The generated input accepts empty input so a partially typed
+field is not flagged mid-entry at the entity layer.
 
 **Value-layer enforcement (koruma):** when koruma validation is enabled on
 the struct (struct-level `#[gpui_form(koruma)]` or any mirrored
-`#[koruma(...)]` field), `country = <field>` and `region = "..."` also
+`#[koruma(...)]` field), **all three forms** — bare `phone_input`,
+`phone_input(country = <field>)`, and `phone_input(region = "...")` —
 generate a `<Name>FormPhoneCountryValidation` validator on the holder field,
 so `holder.validate()` / `validate_fields()` reject a number parsed for the
-wrong country (issue key `validation.phone_number`). Without koruma the
-attribute is recorded as schema metadata (`PhoneInputBehaviour::{country_field,
-region}`) and enforced only at the entity layer. The sibling must exist, be
+wrong country (issue key `validation.phone_number`); the bare form validates
+globally. A required `phone: String` field also rejects blank present values
+(`Some("")` / `Some("   ")`) with the same key. Without koruma there is no
+value-layer phone validator: the binding is recorded as schema metadata
+(`PhoneInputBehaviour::{country_field, region}`) only, and the entity layer
+keeps just the prefix-safe draft gate. (Corollary: a flat
+`#[koruma(nested)]` marker cannot be combined with `phone_input` — or with
+`required_if` — on the same field; the derive rejects the mix because koruma
+prohibits mixing `nested` with field validators.) The sibling must exist, be
 non-skipped, flat (not nested/list), and different from the phone field
 (checked at derive time); its type must implement `PhoneCountry` — delegating
 through `phone_country_id()` / `phone_country_label()`. `phonenumber::country::Id`
 itself implements `PhoneCountry` in `gpui-form-core`, so an
 `Option<country::Id>` (or plain `country::Id`) sibling works directly; a custom
 country enum implements the trait once (see below). A `None` optional sibling
-falls back to global validity, and empty input passes this validator
-(requiredness stays with `RequiredValidation`).
+falls back to global validity, and empty input passes this validator on an
+optional field (presence is `RequiredValidation`'s job there; a required
+`String` field's present-but-blank `Some("")`/`Some("   ")` is rejected by the
+phone validator itself, as noted above). Without any koruma route the same
+fields carry no value-layer phone check at all.
 
 ### As headless helpers
 
@@ -308,6 +347,12 @@ let valid = validate_phone_number("415 555 2671", Some(country::US));
 assert_eq!(valid.country(), Some(country::US));
 assert_eq!(valid.e164(), Some("+14155552671"));
 ```
+
+For per-keystroke `InputState::validate(...)` gating, use
+`gpui_form::phone::is_valid_phone_input_draft` instead of the full validators:
+it is prefix-safe (every prefix of an accepted draft is accepted), accepts
+empty input, and rejects letters — the gate the generated `phone_input`
+entity layer uses.
 
 Use `validate_phone_number` when a field should accept any valid global number.
 Use `validate_phone_number_for_country_label` when the parsed country must match
@@ -809,19 +854,28 @@ Boundaries — read these before reaching for a key:
   (`Option<T>` when wrapped), not the source type: `default = "fn"` must
   return the holder type, and `skip_serializing_if = "Option::is_none"`
   is only correct on wrapped/optional holder fields. `getter` is not
-  supported (serde only permits it with `remote`, which is not supported
-  here) and is rejected. Fields using `serde(with = ...)` /
-  `serialize_with` / `deserialize_with` still require a natively
-  serde-compatible holder field type, because the always-emitted
-  `<Name>FormPatch` derives `Serialize`/`Deserialize` over the holder
-  type (`with` functions are holder-scoped and never leak onto the patch).
-- **Patch wire-key mirroring only.** `<Name>FormPatch` copies just the
-  wire identity across — field `rename`/`alias` and struct
-  `rename_all`/`deny_unknown_fields` — alongside its own tri-state
-  `#[serde(skip_serializing_if = "Option::is_none", default)]`. Everything
-  else (`default`, `skip*`, `*_with`, `bound`, your
-  `skip_serializing_if`) stays holder-only, because on the patch it would be
-  tested against the outer `Option<holder_type>` slot, not your value.
+  accepted either: serde only permits it with `remote`, which is not
+  supported here, so it is rejected. `with` / `serialize_with` /
+  `deserialize_with` are evaluated against the holder field type on the
+  holder, and adapted onto the patch (see below), so they can name
+  non-`serde` holder types while keeping the same wire format.
+- **Patch mirroring and adaptation.** `<Name>FormPatch` mirrors wire
+  identity — field `rename`/`alias`, field `skip`/`skip_serializing`/
+  `skip_deserializing`, struct `rename_all`/`deny_unknown_fields`, and
+  struct/field `bound` (a field bound mirrors when the field uses a custom
+  `with` adapter or its bound mentions a form generic parameter; the derive
+  also generates the deserialize bound a generic wrapped field needs). It
+  keeps its own tri-state attrs `skip_serializing_if = "Option::is_none"`
+  plus `default`, and a generated double-`Option` deserialize helper, so
+  `Some(None)` (cleared) survives a JSON round-trip distinctly from absent
+  (`None`, unchanged) and a present value. Your `with`/`*_with` functions
+  are adapted rather than copied verbatim: generated patch adapters unwrap
+  the outer `Option<holder_type>` slot before calling your function (and
+  wrap its result on deserialize), so holder and patch share one wire
+  format. Only `default` and your own `skip_serializing_if` stay
+  holder-only: on the patch they would be tested against the outer
+  `Option<holder_type>` slot, not your value (the patch's `default` means
+  "absent = unchanged").
 - **Rejected keys.** `flatten`, `transparent`, `crate`, field-level
   `rename_all`/`rename_all_fields`-style struct controls, and any other
   non-whitelisted key are compile errors explaining the holder-only boundary:
@@ -877,8 +931,10 @@ assert!(!state.is_dirty() && !state.is_any_touched());
 
 With the derive crate's `serde` feature on, `<Name>FormPatch` also derives
 `Serialize`/`Deserialize` with `skip_serializing_if = "Option::is_none"` per
-field, so the wire format is the PATCH tri-state: absent = unchanged, `null` =
-cleared, value = set.
+field (plus mirrored wire keys, `skip*`, `bound`, and adapted `with`/`*_with`
+adapters — see the serde-passthrough boundaries above), so the wire format is
+the PATCH tri-state and `Some(None)` round-trips through JSON: absent =
+unchanged, `null` = cleared, value = set.
 
 The patch is also the "partial holder" workflow: filtering it by the touched
 set gives a save-only-touched-fields payload without a separate generated
@@ -1286,7 +1342,8 @@ let items: &[ContactFormValueHolder] = holder.contacts_items();
 // Per-item nested errors (typed-index error_for routes to the item slot):
 let errors = holder.validate_fields();
 let item_errors = errors.contacts_item_errors(0); // Option<&ContactFormFieldErrors>
-let failing: Vec<usize> = errors.contacts_failing_items();
+let failing: Vec<(usize, &ContactFormFieldErrors)> =
+    errors.contacts_failing_items().collect();
 let e = errors.error_for(&TeamFormPath::contacts(0)); // Some only if item 0 failed
 ```
 
@@ -1698,7 +1755,9 @@ The bounds are recorded in the schema as `DatePickerBehaviour { min, max }`
 names — `DatePickerState::min_date(..)` / `max_date(..)` (likewise
 `DateRangePickerState`) — with `min_date_bound()` / `max_date_bound()`
 getters and `set_min_date(date, cx)` / `set_max_date(date, cx)` setters that
-update the stored bound and notify.
+update the stored bound, sync it into the calendar popover state (expanding
+the year-picker range so bound years are reachable and invalidating a
+pending range start that falls outside the new bounds), and notify.
 
 ```rs
 use gpui_form::date_picker::{DatePickerState, DateRangePickerState};

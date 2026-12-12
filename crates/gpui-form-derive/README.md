@@ -38,7 +38,7 @@ Supported component forms:
 
 - `#[gpui_form(component(input))]`
 - `#[gpui_form(component(number_input))]`
-- `#[gpui_form(component(number_input(as = f64)))]`
+- `#[gpui_form(component(number_input(as = f64)))]` — `as` takes a bare numeric ident only; quoted, numeric-literal, and path (`crate::Foo`) forms are rejected
 - `#[gpui_form(component(phone_input))]` (requires the `gpui-form` `phone` feature)
 - `#[gpui_form(component(phone_input(country = <field>)))]` (requires the `gpui-form` `phone` feature)
 - `#[gpui_form(component(phone_input(region = "US")))]` (requires the `gpui-form` `phone` feature)
@@ -95,10 +95,13 @@ Supporting field attributes:
 - `#[gpui_form(columns = N)]` — grid column hint (`N >= 1`; `0` is a compile error)
 - `#[gpui_form(serde(...))]` — whitelisted serde passthrough to the generated
   holder (field: rename/split-rename/repeatable alias/default/skip*/skip_serializing_if/
-  with/*_with/getter/bound; struct: rename_all/deny_unknown_fields/bound). Requires
+  with/*_with/bound — `getter` is rejected; struct: rename_all/deny_unknown_fields/bound). Requires
   this crate's `serde` feature; rejected on `skip` fields and fields without
   `component(...)`; `flatten`/`transparent`/`crate` are compile errors. The patch
-  mirrors only wire keys (`rename`/`alias`, `rename_all`/`deny_unknown_fields`)
+  mirrors wire keys (`rename`/`alias`, `rename_all`/`deny_unknown_fields`), `skip*`,
+  and struct/field `bound`, adapts `with`/`*_with` onto its slots, and preserves
+  the `Some(None)` tri-state through JSON round-trips (only `default` and your own
+  `skip_serializing_if` stay holder-only)
 - `#[gpui_form(depends_on = <field>)]` — records a sibling-field dependency as
   schema metadata (reset-on-parent-change consumers read it; the derive emits
   no event wiring)
@@ -188,15 +191,22 @@ Behavior notes:
 
 Behavior notes for the newer surfaces:
 
-- `phone_input(country = <field>)` / `phone_input(region = "US")`: with koruma
-  enabled on the struct, the derive emits one
+- `phone_input`, `phone_input(country = <field>)`, and
+  `phone_input(region = "US")`: the generated entity always uses the
+  prefix-safe draft gate `gpui_form::phone::is_valid_phone_input_draft` (typing/
+  backspacing work; letters rejected). With koruma enabled on the struct
+  (`#[gpui_form(koruma)]` or any field `#[koruma(...)]`), all three forms emit one
   `<Name>FormPhoneCountryValidation<T>` per form delegating to
   `gpui_form::phone::validate_phone_number_for_optional_country` (issue key
-  `validation.phone_number`). The sibling is existence/flat/self/skipped-checked
-  and must implement `PhoneCountry` (`phone_country_id()` / `phone_country_label()`);
+  `validation.phone_number`); bare `phone_input` validates globally, and a required
+  `phone: String` field rejects blank present values (`Some("")`/`Some("   ")`).
+  The sibling is existence/flat/self/skipped-checked and must implement
+  `PhoneCountry` (`phone_country_id()` / `phone_country_label()`);
   `phonenumber::country::Id` implements it directly, so `country::Id` siblings
   work. Static regions use `parse_phone_country_code(region)`. Without koruma
-  the binding is metadata/entity-layer only.
+  there is no value-layer phone validator — the binding is metadata plus the
+  entity draft gate only. A flat `#[koruma(nested)]` cannot be combined with
+  `phone_input` (or `required_if`) on the same field; the derive rejects the mix.
 - `list(item = nested)`: holder conversions are elementwise; raw
   `#[koruma(nested)]` is stripped from the Vec field and replaced by a generated
   `<Name>FormNestedListValidation` over the whole `Vec<ItemHolder>`, driving
@@ -313,9 +323,10 @@ Scope notes: the holder with `#[gpui_form(skip)]` fields round-trips through
 serde on its own, but cannot fully reconstruct the source struct via
 `into_original` (skipped values are absent from the holder). Per-field/struct
 serde passthrough is `#[gpui_form(serde(...))]` (see Supporting field
-attributes above and the root README §Serde passthrough): holder-only, with
-only wire keys mirrored onto `<Name>FormPatch` ("holder-only" in the error
-messages is the boundary).
+attributes above and the root README §Serde passthrough): keys land on the
+holder, and `<Name>FormPatch` mirrors wire keys/`skip*`/`bound`, adapts
+`with`/`*_with`, and round-trips the `Some(None)` tri-state ("holder-only" in
+the error messages names the holder-type trap for paths like `default`/`with`).
 
 ## Most Users Should Use Instead
 

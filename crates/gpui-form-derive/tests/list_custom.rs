@@ -36,7 +36,7 @@ fn custom_list_item_exports_schema_metadata() {
         }
     );
     assert_eq!(tags.custom_shape.as_deref(), Some("TagShape"));
-    assert_eq!(tags.custom_component.as_deref(), Some("crate :: TagInput"));
+    assert_eq!(tags.custom_component.as_deref(), Some("crate::TagInput"));
 }
 
 pub struct FancyShape;

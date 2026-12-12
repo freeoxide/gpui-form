@@ -745,6 +745,9 @@ mod tests {
             ("+44 12345", country::GB),
             ("123 456 7890", country::AU),
             ("123456", country::AU),
+            ("123456", country::RU),
+            ("+7 123 456 7890", country::RU),
+            ("123 456 7890", country::KZ),
         ] {
             let result = validate_phone_number_for_country(raw, selected);
             assert!(

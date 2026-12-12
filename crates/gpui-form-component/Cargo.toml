@@ -35,7 +35,7 @@ serde = { workspace = true }
 [dev-dependencies]
 criterion = { workspace = true }
 gpui = { workspace = true, features = ["test-support"] }
-gpui-form = { package = "freeoxide-gpui-form", path = "../gpui-form" }
+gpui-form = { package = "freeoxide-gpui-form", path = "../gpui-form", features = ["phone"] }
 gpui-form-component-derive = { package = "freeoxide-gpui-form-component-derive", path = "../gpui-form-component-derive" }
 serde_json = { workspace = true }
 unic-langid = { workspace = true }
