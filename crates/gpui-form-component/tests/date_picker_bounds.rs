@@ -4,6 +4,7 @@ use gpui::{
 use gpui_form_component::date_picker::{
     DatePicker, DatePickerState, DateRangePicker, DateRangePickerState, civil_date,
 };
+use gpui_kit::component::Disableable as _;
 use jiff::civil::date;
 
 struct DatePickerView {
@@ -13,6 +14,27 @@ struct DatePickerView {
 impl Render for DatePickerView {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         DatePicker::new(&self.state)
+    }
+}
+
+struct SingleMonthDatePickerView {
+    state: Entity<DatePickerState>,
+}
+
+impl Render for SingleMonthDatePickerView {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        DatePicker::new(&self.state).number_of_months(1)
+    }
+}
+
+struct ToggleableDatePickerView {
+    state: Entity<DatePickerState>,
+    disabled: bool,
+}
+
+impl Render for ToggleableDatePickerView {
+    fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
+        DatePicker::new(&self.state).disabled(self.disabled)
     }
 }
 
@@ -315,4 +337,164 @@ async fn runtime_set_min_max_while_open_disables_previously_enabled_days(cx: &mu
         Some(date(2025, 1, 15)),
         "in-bounds day still selects after runtime bounds"
     );
+}
+
+#[gpui::test]
+async fn runtime_tightened_min_date_invalidates_pending_range_start(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+
+    let (view, cx) = cx.add_window_view(seeded_date_range_picker);
+    draw_frame(cx);
+
+    let input = cx
+        .debug_bounds("gpfd-date-range-picker-input")
+        .expect("the date range picker input must be in the frame")
+        .center();
+    cx.simulate_click(input, Modifiers::none());
+    draw_frame(cx);
+
+    // Click an in-bounds start: pending only, picker value unchanged.
+    let start = day_bounds(cx, "gpfd-day-2025-01-06");
+    cx.simulate_click(start, Modifiers::none());
+    assert_eq!(
+        picker_range(cx, &view),
+        (Some(date(2025, 1, 10)), None),
+        "the range stays uncommitted until complete"
+    );
+
+    // Tighten the minimum past the pending start at runtime.
+    let picker_state = cx.read(|app| view.read(app).state.clone());
+    picker_state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(date(2025, 1, 10), cx);
+    });
+    draw_frame(cx);
+
+    // Completing against the stale pending start must not commit
+    // (2025-01-06, 2025-01-15); the click starts a fresh pending range.
+    let end = day_bounds(cx, "gpfd-day-2025-01-15");
+    cx.simulate_click(end, Modifiers::none());
+    assert_eq!(
+        picker_range(cx, &view),
+        (Some(date(2025, 1, 10)), None),
+        "a pending start outside tightened bounds must not complete a range"
+    );
+
+    // The next click completes the fresh range cleanly.
+    let end = day_bounds(cx, "gpfd-day-2025-01-18");
+    cx.simulate_click(end, Modifiers::none());
+    assert_eq!(
+        picker_range(cx, &view),
+        (Some(date(2025, 1, 15)), Some(date(2025, 1, 18))),
+        "the fresh pending start must complete and commit the range"
+    );
+}
+
+#[gpui::test]
+async fn min_date_year_is_reachable_in_year_picker(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+
+    fn seeded_1900(
+        window: &mut Window,
+        cx: &mut Context<SingleMonthDatePickerView>,
+    ) -> SingleMonthDatePickerView {
+        let state = cx.new(|cx| DatePickerState::new(window, cx).min_date(date(1900, 1, 1)));
+        state.update(cx, |state, cx| {
+            state.set_date(date(2025, 1, 10), window, cx);
+        });
+        SingleMonthDatePickerView { state }
+    }
+    let (view, cx) = cx.add_window_view(seeded_1900);
+    draw_frame(cx);
+
+    let input = cx
+        .debug_bounds("gpfd-date-picker-input")
+        .expect("the date picker input must be in the frame")
+        .center();
+    cx.simulate_click(input, Modifiers::none());
+    draw_frame(cx);
+
+    let year_button = cx
+        .debug_bounds("gpfd-calendar-year-button")
+        .expect("the year picker button must be in the frame")
+        .center();
+    cx.simulate_click(year_button, Modifiers::none());
+    draw_frame(cx);
+
+    // Page backwards until 1900 appears; it is reachable only because the
+    // min bound expanded the calendar year range.
+    let mut found = false;
+    for _ in 0..30 {
+        if cx.debug_bounds("gpfd-year-1900").is_some() {
+            found = true;
+            break;
+        }
+        let prev = cx
+            .debug_bounds("gpfd-calendar-prev")
+            .expect("the previous-page button must be in the frame")
+            .center();
+        cx.simulate_click(prev, Modifiers::none());
+        draw_frame(cx);
+    }
+    assert!(found, "year 1900 must be reachable in the year picker");
+
+    let year_1900 = cx
+        .debug_bounds("gpfd-year-1900")
+        .expect("year 1900 cell")
+        .center();
+    cx.simulate_click(year_1900, Modifiers::none());
+    draw_frame(cx);
+    day_bounds(cx, "gpfd-day-1900-01-15");
+    assert_eq!(
+        cx.read(|app| view.read(app).state.read(app).date()),
+        Some(date(2025, 1, 10)),
+        "navigating years must not change the selected date"
+    );
+}
+
+#[gpui::test]
+async fn disabled_picker_does_not_render_open_popup(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+
+    fn seeded_enabled(
+        window: &mut Window,
+        cx: &mut Context<ToggleableDatePickerView>,
+    ) -> ToggleableDatePickerView {
+        let state = cx.new(|cx| {
+            DatePickerState::new(window, cx)
+                .min_date(date(2025, 1, 5))
+                .max_date(date(2025, 1, 20))
+        });
+        state.update(cx, |state, cx| {
+            state.set_date(date(2025, 1, 10), window, cx);
+        });
+        ToggleableDatePickerView {
+            state,
+            disabled: false,
+        }
+    }
+    let (view, cx) = cx.add_window_view(seeded_enabled);
+    draw_frame(cx);
+
+    let input = cx
+        .debug_bounds("gpfd-date-picker-input")
+        .expect("the date picker input must be in the frame")
+        .center();
+    cx.simulate_click(input, Modifiers::none());
+    draw_frame(cx);
+    day_bounds(cx, "gpfd-day-2025-01-15");
+
+    view.update_in(cx, |view, _window, _cx| {
+        view.disabled = true;
+    });
+    draw_frame(cx);
+    assert!(
+        cx.debug_bounds("gpfd-day-2025-01-15").is_none(),
+        "a disabled picker must not render an interactive open popup"
+    );
+
+    view.update_in(cx, |view, _window, _cx| {
+        view.disabled = false;
+    });
+    draw_frame(cx);
+    day_bounds(cx, "gpfd-day-2025-01-15");
 }
