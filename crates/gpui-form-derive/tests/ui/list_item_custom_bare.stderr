@@ -1,0 +1,5 @@
+error: list(item = custom) requires arguments: specify list(item = custom(shape = ...))
+ --> tests/ui/list_item_custom_bare.rs:5:27
+  |
+5 |     #[gpui_form(component(list(item = custom)))]
+  |                           ^^^^

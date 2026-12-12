@@ -1,0 +1,5 @@
+error: date_picker min bound `2030-01-01` is after max bound `2020-01-01`: min must be on or before max
+ --> tests/ui/date_picker_min_after_max.rs:5:65
+  |
+5 |     #[gpui_form(component(date_picker(min = "2030-01-01", max = "2020-01-01")))]
+  |                                                                 ^^^^^^^^^^^^

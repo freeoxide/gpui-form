@@ -59,15 +59,46 @@ fn list_item_rejects_unknown_kinds() {
 }
 
 #[test]
-fn list_item_rejects_custom_components() {
+fn list_item_accepts_custom_components_with_a_shape() {
     let tests = trybuild::TestCases::new();
-    tests.compile_fail("tests/ui/list_item_custom_rejected.rs");
+    tests.pass("tests/ui/list_item_custom_pass.rs");
 }
 
 #[test]
-fn list_item_rejects_nested_item_forms_in_v1() {
+fn list_item_rejects_bare_custom_without_a_shape() {
     let tests = trybuild::TestCases::new();
-    tests.compile_fail("tests/ui/list_item_nested_not_yet.rs");
+    tests.compile_fail("tests/ui/list_item_custom_bare.rs");
+}
+
+#[test]
+fn list_item_accepts_nested_item_forms() {
+    let tests = trybuild::TestCases::new();
+    tests.pass("tests/ui/list_item_nested_pass.rs");
+}
+
+#[test]
+fn serde_flatten_is_rejected_with_holder_scope_guidance() {
+    let tests = trybuild::TestCases::new();
+    tests.compile_fail("tests/ui/serde_flatten_rejected.rs");
+}
+
+#[test]
+fn serde_on_a_skip_field_is_rejected() {
+    let tests = trybuild::TestCases::new();
+    tests.compile_fail("tests/ui/serde_on_skip_rejected.rs");
+}
+
+#[test]
+fn phone_input_country_must_name_a_sibling_field() {
+    let tests = trybuild::TestCases::new();
+    tests.compile_fail("tests/ui/phone_country_unknown.rs");
+}
+
+#[test]
+fn date_picker_rejects_malformed_and_inverted_bounds() {
+    let tests = trybuild::TestCases::new();
+    tests.compile_fail("tests/ui/date_picker_bad_date.rs");
+    tests.compile_fail("tests/ui/date_picker_min_after_max.rs");
 }
 
 #[test]

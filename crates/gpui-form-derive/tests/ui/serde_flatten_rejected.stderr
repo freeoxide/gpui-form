@@ -1,0 +1,5 @@
+error: `flatten` is not supported in `#[gpui_form(serde(...))]`: only the whitelisted holder-scoped keys are accepted, because the attribute applies to the generated value holder only (flatten/transparent/crate-style struct controls would change the holder shape the derive owns)
+ --> tests/ui/serde_flatten_rejected.rs:5:35
+  |
+5 |     #[gpui_form(component(input), serde(flatten))]
+  |                                   ^^^^^

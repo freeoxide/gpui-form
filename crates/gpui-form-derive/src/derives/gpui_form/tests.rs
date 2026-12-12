@@ -133,6 +133,11 @@ mod gpui_form_tests {
             ("PatternValidation", "validation.pattern"),
             ("PrefixValidation", "validation.prefix"),
             ("SuffixValidation", "validation.suffix"),
+            (
+                "SignupFormFormPhoneCountryValidation",
+                "validation.phone_number",
+            ),
+            ("SignupFormFormNestedListValidation", "validation.invalid"),
         ];
 
         for (kind, key) in expected {
@@ -1270,8 +1275,11 @@ mod gpui_form_tests {
             "list fields keep a root path constructor: {list}"
         );
         assert!(
-            !list.contains("reorder") && !list.contains("swap_"),
-            "v1 must not emit reorder operations: {list}"
+            list.contains("pubfninsert_tags(&mutself,index:usize,value:String)")
+                && list.contains("pubfnmove_tags(&mutself,from:usize,to:usize)")
+                && list.contains("pubfnswap_tags(&mutself,a:usize,b:usize)")
+                && list.contains("pubfntags_items_mut(&mutself)"),
+            "list holders gain insert/move/swap/items_mut reorder operations: {list}"
         );
     }
 
@@ -1403,6 +1411,268 @@ mod gpui_form_tests {
         assert!(
             message.contains("requires the field type to be Vec<T>"),
             "non-Vec list fields error at expansion time: {message}"
+        );
+    }
+
+    #[test]
+    fn layout_step_disabled_collapsible_columns_emit_chain() {
+        let tokens = quote! {
+            #[derive(GpuiForm)]
+            struct Wizard {
+                #[gpui_form(
+                    component(input),
+                    step = "Account",
+                    disabled,
+                    collapsible,
+                    columns = 2
+                )]
+                name: String,
+            }
+        };
+        let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+        let expanded = expansion::expand_gpui_form(
+            derive_input,
+            structs::GpuiFormOptions {
+                generate_shape: true,
+            },
+        );
+        let compact = compact_tokenish(&expanded.to_string());
+        assert!(
+            compact.contains(".with_step(Some(\"Account\"))"),
+            "step hint not emitted: {compact}"
+        );
+        assert!(
+            compact.contains(".with_disabled(true)"),
+            "disabled hint not emitted: {compact}"
+        );
+        assert!(
+            compact.contains(".with_collapsible(true)"),
+            "collapsible hint not emitted: {compact}"
+        );
+        assert!(
+            compact.contains(".with_columns(Some(2u8))"),
+            "columns hint not emitted: {compact}"
+        );
+    }
+
+    #[test]
+    fn layout_columns_zero_is_rejected() {
+        let tokens = quote! {
+            #[derive(GpuiForm)]
+            struct Wizard {
+                #[gpui_form(component(input), columns = 0)]
+                name: String,
+            }
+        };
+        let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+        let expanded = expansion::expand_gpui_form(
+            derive_input,
+            structs::GpuiFormOptions {
+                generate_shape: true,
+            },
+        );
+        let message = expanded.to_string();
+        assert!(
+            message.contains("columns must be at least 1"),
+            "columns = 0 must fail with a clear message: {message}"
+        );
+    }
+
+    #[cfg(not(feature = "serde"))]
+    #[test]
+    fn serde_attr_without_the_serde_feature_is_a_clear_error() {
+        let expand = |tokens: proc_macro2::TokenStream| {
+            let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+            expansion::expand_gpui_form(
+                derive_input,
+                structs::GpuiFormOptions {
+                    generate_shape: true,
+                },
+            )
+            .to_string()
+        };
+        let field_level = expand(quote! {
+            #[derive(GpuiForm)]
+            struct P {
+                #[gpui_form(component(input), serde(rename = "user_name"))]
+                name: String,
+            }
+        });
+        assert!(
+            field_level.contains("requires enabling the `serde` feature"),
+            "field-level serde without the feature must explain the gate: {field_level}"
+        );
+        let struct_level = expand(quote! {
+            #[derive(GpuiForm)]
+            #[gpui_form(serde(rename_all = "camelCase"))]
+            struct Q {
+                #[gpui_form(component(input))]
+                name: String,
+            }
+        });
+        assert!(
+            struct_level.contains("requires enabling the `serde` feature"),
+            "struct-level serde without the feature must explain the gate: {struct_level}"
+        );
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn serde_attrs_emit_on_holder_and_wire_keys_only_on_patch() {
+        let tokens = quote! {
+            #[derive(GpuiForm)]
+            #[gpui_form(serde(rename_all = "camelCase", deny_unknown_fields))]
+            struct P {
+                #[gpui_form(
+                    component(input),
+                    serde(
+                        rename = "user_name",
+                        alias = "handle",
+                        default = "default_name",
+                        skip_serializing_if = "Option::is_none",
+                        bound = "String: Clone"
+                    )
+                )]
+                name: String,
+            }
+        };
+        let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+        let expanded = expansion::expand_gpui_form(
+            derive_input,
+            structs::GpuiFormOptions {
+                generate_shape: true,
+            },
+        );
+        let compact = compact_tokens(&expanded.to_string());
+        assert!(
+            compact.contains(
+                "#[serde(rename_all=\"camelCase\",deny_unknown_fields)]pubstructPFormValueHolder"
+            ),
+            "struct serde emits on the holder: {compact}"
+        );
+        assert!(
+            compact.contains("rename=\"user_name\"")
+                && compact.contains("alias=\"handle\"")
+                && compact.contains("default=\"default_name\"")
+                && compact.contains("skip_serializing_if=\"Option::is_none\"")
+                && compact.contains("bound=\"String:Clone\""),
+            "field serde segments emit on the holder field: {compact}"
+        );
+        assert!(
+            compact.contains("#[serde(rename=\"user_name\",alias=\"handle\",skip_serializing_if=\"Option::is_none\",default)]pubname:Option<Option<String>>"),
+            "patch field merges rename/alias alongside the tri-state attrs only: {compact}"
+        );
+        assert!(
+            compact.contains(
+                "#[serde(rename_all=\"camelCase\",deny_unknown_fields)]pubstructPFormPatch"
+            ),
+            "patch struct mirrors rename_all + deny_unknown_fields: {compact}"
+        );
+    }
+
+    #[test]
+    fn phone_country_sibling_references_are_validated() {
+        let expand = |tokens: proc_macro2::TokenStream| {
+            let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+            expansion::expand_gpui_form(
+                derive_input,
+                structs::GpuiFormOptions {
+                    generate_shape: true,
+                },
+            )
+            .to_string()
+        };
+        let unknown = expand(quote! {
+            #[derive(GpuiForm)]
+            struct P {
+                #[gpui_form(component(phone_input(country = typo)))]
+                phone: String,
+            }
+        });
+        assert!(
+            unknown.contains("must name a non-skipped field of this struct"),
+            "unknown phone country sibling must fail: {unknown}"
+        );
+        let self_ref = expand(quote! {
+            #[derive(GpuiForm)]
+            struct Q {
+                #[gpui_form(component(phone_input(country = phone)))]
+                phone: String,
+            }
+        });
+        assert!(
+            self_ref.contains("must name a different field"),
+            "self phone country sibling must fail: {self_ref}"
+        );
+        let skipped = expand(quote! {
+            #[derive(GpuiForm)]
+            struct R {
+                #[gpui_form(skip)]
+                country: String,
+                #[gpui_form(component(phone_input(country = country)))]
+                phone: String,
+            }
+        });
+        assert!(
+            skipped.contains("must name a non-skipped field of this struct"),
+            "skipped phone country sibling must fail: {skipped}"
+        );
+        let nested_sibling = expand(quote! {
+            #[derive(GpuiForm)]
+            struct S {
+                #[gpui_form(component(nested))]
+                country: Address,
+                #[gpui_form(component(phone_input(country = country)))]
+                phone: String,
+            }
+        });
+        assert!(
+            nested_sibling.contains("must be a flat field"),
+            "nested phone country sibling must fail: {nested_sibling}"
+        );
+    }
+
+    #[test]
+    fn nested_list_expansion_emits_elementwise_conversion_and_validator() {
+        let tokens = quote! {
+            #[derive(GpuiForm, koruma::Koruma)]
+            struct Team {
+                #[gpui_form(component(list(item = nested)))]
+                #[koruma(nested)]
+                contacts: Vec<Contact>,
+            }
+        };
+        let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+        let expanded = expansion::expand_gpui_form(
+            derive_input,
+            structs::GpuiFormOptions {
+                generate_shape: true,
+            },
+        );
+        let compact = compact_tokens(&expanded.to_string());
+        assert!(
+            compact.contains("pubcontacts:Vec<ContactFormValueHolder>"),
+            "holder stores Vec of nested holders: {compact}"
+        );
+        assert!(
+            compact
+                .contains(".into_iter().map(|value|::core::convert::From::from(value)).collect()"),
+            "conversions map elementwise: {compact}"
+        );
+        assert!(
+            compact.contains("TeamFormNestedListValidation"),
+            "nested-list validator is emitted: {compact}"
+        );
+        assert!(
+            !compact.contains("#[koruma(nested)]pubcontacts"),
+            "raw nested marker is stripped from the Vec holder field: {compact}"
+        );
+        assert!(
+            compact.contains("pubfninsert_contacts")
+                && compact.contains("pubfnmove_contacts")
+                && compact.contains("pubfnswap_contacts")
+                && compact.contains("pubfncontacts_items_mut"),
+            "holder reorder ops are emitted: {compact}"
         );
     }
 }
