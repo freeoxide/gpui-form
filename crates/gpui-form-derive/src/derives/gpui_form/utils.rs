@@ -134,15 +134,23 @@ pub fn extract_vec_inner_type(ty: &Type) -> Option<Type> {
 }
 
 /// Resolves a nested form's generated value holder by the shared naming
-/// convention: `some_lib::Address` -> `AddressFormValueHolder`. `None` for
-/// non-path types (the caller turns that into a derive error).
+/// convention: `some_lib::Address` -> `some_lib::AddressFormValueHolder`
+/// (the module prefix is preserved). `None` for non-path types (the
+/// caller turns that into a derive error).
 pub fn nested_form_holder_type(base: &Type) -> Option<Type> {
     let Type::Path(type_path) = base else {
         return None;
     };
-    let last_segment = type_path.path.segments.last()?;
-    let holder_ident = quote::format_ident!("{}FormValueHolder", last_segment.ident);
-    Some(syn::parse_quote!(#holder_ident))
+    let mut segments = type_path.path.segments.clone();
+    let last_segment = segments.last_mut()?;
+    last_segment.ident = quote::format_ident!("{}FormValueHolder", last_segment.ident);
+    Some(syn::Type::Path(syn::TypePath {
+        qself: type_path.qself.clone(),
+        path: syn::Path {
+            leading_colon: type_path.path.leading_colon,
+            segments,
+        },
+    }))
 }
 
 #[cfg(test)]

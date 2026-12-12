@@ -7,9 +7,9 @@ struct Contact {
 }
 
 #[derive(GpuiForm)]
-struct PostEditor {
+struct Team {
     #[gpui_form(component(list(item = nested)))]
-    contacts: Vec<Contact>,
+    contacts: Vec<Option<Contact>>,
 }
 
 fn main() {}

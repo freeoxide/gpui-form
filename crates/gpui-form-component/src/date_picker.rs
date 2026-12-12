@@ -130,18 +130,44 @@ impl DatePickerState {
         self.update_date(date.into(), false, window, cx);
     }
 
-    /// Set the earliest selectable date; earlier calendar days render
-    /// disabled and reject clicks. Default: no lower bound.
+    /// Builder form of [`Self::set_min_date`]: set the earliest selectable
+    /// date; earlier calendar days render disabled and reject clicks.
+    /// Default: no lower bound.
     pub fn min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.min_date = date.into();
         self
     }
 
-    /// Set the latest selectable date; later calendar days render disabled
-    /// and reject clicks. Default: no upper bound.
+    /// Builder form of [`Self::set_max_date`]: set the latest selectable
+    /// date; later calendar days render disabled and reject clicks.
+    /// Default: no upper bound.
     pub fn max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.max_date = date.into();
         self
+    }
+
+    /// The earliest selectable date, if a lower bound is set.
+    pub fn min_date_bound(&self) -> Option<JiffDate> {
+        self.min_date
+    }
+
+    /// The latest selectable date, if an upper bound is set.
+    pub fn max_date_bound(&self) -> Option<JiffDate> {
+        self.max_date
+    }
+
+    /// Runtime setter for the lower bound: updates the stored bound and
+    /// re-renders so the calendar disables out-of-bounds days.
+    pub fn set_min_date(&mut self, min_date: impl Into<Option<JiffDate>>, cx: &mut Context<Self>) {
+        self.min_date = min_date.into();
+        cx.notify();
+    }
+
+    /// Runtime setter for the upper bound: updates the stored bound and
+    /// re-renders so the calendar disables out-of-bounds days.
+    pub fn set_max_date(&mut self, max_date: impl Into<Option<JiffDate>>, cx: &mut Context<Self>) {
+        self.max_date = max_date.into();
+        cx.notify();
     }
 
     /// Override the locale used for display formatting.
@@ -262,18 +288,44 @@ impl DateRangePickerState {
         self.update_range(start_date.into(), end_date.into(), false, window, cx);
     }
 
-    /// Set the earliest selectable date; earlier calendar days render
-    /// disabled and reject clicks. Default: no lower bound.
+    /// Builder form of [`Self::set_min_date`]: set the earliest selectable
+    /// date; earlier calendar days render disabled and reject clicks.
+    /// Default: no lower bound.
     pub fn min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.min_date = date.into();
         self
     }
 
-    /// Set the latest selectable date; later calendar days render disabled
-    /// and reject clicks. Default: no upper bound.
+    /// Builder form of [`Self::set_max_date`]: set the latest selectable
+    /// date; later calendar days render disabled and reject clicks.
+    /// Default: no upper bound.
     pub fn max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.max_date = date.into();
         self
+    }
+
+    /// The earliest selectable date, if a lower bound is set.
+    pub fn min_date_bound(&self) -> Option<JiffDate> {
+        self.min_date
+    }
+
+    /// The latest selectable date, if an upper bound is set.
+    pub fn max_date_bound(&self) -> Option<JiffDate> {
+        self.max_date
+    }
+
+    /// Runtime setter for the lower bound: updates the stored bound and
+    /// re-renders so the calendar disables out-of-bounds days.
+    pub fn set_min_date(&mut self, min_date: impl Into<Option<JiffDate>>, cx: &mut Context<Self>) {
+        self.min_date = min_date.into();
+        cx.notify();
+    }
+
+    /// Runtime setter for the upper bound: updates the stored bound and
+    /// re-renders so the calendar disables out-of-bounds days.
+    pub fn set_max_date(&mut self, max_date: impl Into<Option<JiffDate>>, cx: &mut Context<Self>) {
+        self.max_date = max_date.into();
+        cx.notify();
     }
 
     /// Override the locale used for display formatting.
@@ -774,6 +826,19 @@ impl RenderOnce for DateRangePicker {
                 )
             })
     }
+}
+
+/// Construct a civil date without depending on `jiff` directly, for
+/// macro-generated bounds: `::gpui_form::runtime::date_picker::civil_date(...)`.
+///
+/// # Panics
+///
+/// Panics (or fails const evaluation) on an invalid calendar date such
+/// as `civil_date(2023, 2, 29)`. When called from codegen the date is
+/// validated at macro time (`DateBound` ISO parsing), so generated
+/// bounds are always valid; direct callers must pass a real calendar date.
+pub const fn civil_date(year: i16, month: i8, day: i8) -> JiffDate {
+    jiff::civil::date(year, month, day)
 }
 
 /// Parse a selected date into a form field value using its `FromStr` implementation.

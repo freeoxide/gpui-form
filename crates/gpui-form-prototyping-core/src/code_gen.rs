@@ -172,11 +172,6 @@ impl<'a> FormShapeAdapter<'a> {
         let mut prev_section: Option<&'static str> = None;
         for field in &generated_fields {
             let current_section = field._resolved.layout().section;
-            if field._resolved.raw().is_nested() || field._resolved.raw().is_list() {
-                prev_section = current_section;
-                render_children_items.push(field.render_child.clone());
-                continue;
-            }
             if current_section.is_some() && current_section != prev_section {
                 let heading = current_section.unwrap_or_default();
                 render_children_items.push(quote! {
@@ -234,8 +229,13 @@ impl<'a> FormShapeAdapter<'a> {
         let field_path_items: Vec<TokenStream> = generated_fields
             .iter()
             .map(|field| {
-                let field_ident = field._resolved.field_ident();
-                quote! { #form_path_ident::#field_ident().to_string() }
+                let ctor_ident =
+                    if field._resolved.raw().is_nested() || field._resolved.raw().is_list() {
+                        format_ident!("{}_root", field._resolved.field_name())
+                    } else {
+                        field._resolved.field_ident().clone()
+                    };
+                quote! { #form_path_ident::#ctor_ident().to_string() }
             })
             .collect();
 
@@ -556,11 +556,19 @@ mod tests {
 
     #[test]
     fn parts_return_error_for_malformed_custom_component_paths() {
-        const FIELDS: [FieldVariant; 1] =
-            [
-                FieldVariant::new("tags", "Vec<String>", false, ComponentsBehaviour::Custom)
-                    .with_custom_component("crate::widgets::My Input"),
-            ];
+        const FIELDS: [FieldVariant; 1] = [FieldVariant::new(
+            "tags",
+            "Vec<String>",
+            false,
+            ComponentsBehaviour::Custom(gpui_form_schema::components::CustomComponentBehaviour {
+                display_name: None,
+                clearable: false,
+                suggested_imports: &[],
+                render_hint: gpui_form_schema::components::CustomRenderHint::Default,
+                wrapper: None,
+            }),
+        )
+        .with_custom_component("crate::widgets::My Input")];
         const SHAPE: GpuiFormShape =
             GpuiFormShape::new("Demo", &FIELDS, "examples/some-lib/src/demo.rs", false);
 
@@ -658,7 +666,7 @@ mod tests {
 
     #[test]
     fn imports_emit_hygienic_leading_colon_paths() {
-        const FIELDS: [FieldVariant; 10] = [
+        const FIELDS: [FieldVariant; 13] = [
             FieldVariant::new("enabled", "bool", false, ComponentsBehaviour::Checkbox),
             FieldVariant::new("dark_mode", "bool", false, ComponentsBehaviour::Switch),
             FieldVariant::new("username", "String", false, ComponentsBehaviour::Input),
@@ -680,6 +688,7 @@ mod tests {
                 ComponentsBehaviour::PhoneInput(
                     gpui_form_schema::components::PhoneInputBehaviour {
                         country_field: None,
+                        region: None,
                     },
                 ),
             ),
@@ -724,7 +733,39 @@ mod tests {
                 "born",
                 "Option<String>",
                 false,
-                ComponentsBehaviour::DatePicker,
+                ComponentsBehaviour::DatePicker(
+                    gpui_form_schema::components::DatePickerBehaviour {
+                        min: None,
+                        max: None,
+                    },
+                ),
+            ),
+            FieldVariant::new(
+                "bio",
+                "String",
+                false,
+                ComponentsBehaviour::Textarea(gpui_form_schema::components::TextareaBehaviour {
+                    min_rows: None,
+                    max_rows: None,
+                }),
+            ),
+            FieldVariant::new(
+                "choice",
+                "Choice",
+                false,
+                ComponentsBehaviour::Radio(gpui_form_schema::components::RadioBehaviour {
+                    horizontal: false,
+                }),
+            ),
+            FieldVariant::new(
+                "volume",
+                "f32",
+                false,
+                ComponentsBehaviour::Slider(gpui_form_schema::components::SliderBehaviour {
+                    min: None,
+                    max: None,
+                    step: None,
+                }),
             ),
         ];
         const SHAPE: GpuiFormShape =
@@ -765,13 +806,13 @@ mod tests {
         );
         assert!(
             compact.contains(
-                "use::gpui_kit::component::input::{Input,InputEvent,InputState,NumberInput,NumberInputEvent,StepAction};"
+                "use::gpui_kit::component::input::{Input,InputEvent,InputState,NumberInput,NumberInputEvent,StepAction,Textarea,TextareaState};"
             ),
             "input-family imports should resolve through the component facade: {compact}"
         );
         assert!(
             compact.contains(
-                "use::gpui_kit::component::select::{SearchableVec,Select,SelectEvent,SelectState};"
+                "use::gpui_kit::component::select::{SearchableVec,Select,SelectEvent,SelectItem,SelectState};"
             ),
             "select imports (searchable included) should resolve through the component facade: {compact}"
         );
@@ -792,6 +833,18 @@ mod tests {
                 "use::gpui_form::runtime::file_picker::{FilePicker,FilePickerEvent,FilePickerState};"
             ),
             "file-picker imports should be anchored to the extern crate: {compact}"
+        );
+        assert!(
+            compact.contains("use::gpui_kit::component::radio::{Radio,RadioGroup};"),
+            "radio imports should resolve through the component facade: {compact}"
+        );
+        assert!(
+            compact.contains("use::gpui_kit::component::slider::{Slider,SliderEvent,SliderState};"),
+            "slider imports should resolve through the component facade: {compact}"
+        );
+        assert!(
+            compact.contains("use::strum::IntoEnumIteratoras_;"),
+            "radio iteration should import the strum trait anonymously: {compact}"
         );
         assert!(
             !compact.contains("usegpui"),
@@ -876,6 +929,85 @@ mod tests {
         assert!(
             compact.contains("field().label(\"Account\")"),
             "section heading should reuse the field() builder: {compact}"
+        );
+    }
+
+    #[test]
+    fn render_children_emits_heading_when_section_starts_with_nested_field() {
+        const LAYOUT_ACCOUNT: FieldLayout = FieldLayout::new().with_section(Some("Account"));
+        const FIELDS: [FieldVariant; 2] = [
+            FieldVariant::new(
+                "address",
+                "Address",
+                false,
+                ComponentsBehaviour::Nested(gpui_form_schema::components::NestedBehaviour {
+                    form_struct: "Address",
+                }),
+            )
+            .with_layout(LAYOUT_ACCOUNT),
+            input_field("username", LAYOUT_ACCOUNT),
+        ];
+        const SHAPE: GpuiFormShape =
+            GpuiFormShape::new("Demo", &FIELDS, "examples/some-lib/src/demo.rs", false);
+        let parts = FormShapeAdapter::new(&SHAPE)
+            .parts()
+            .expect("valid shapes should generate parts");
+        let render = parts.render_children.to_string();
+        assert!(
+            render.matches("Account").count() >= 1,
+            "section heading must be emitted even when section starts with nested field: {render}"
+        );
+        let compact = compact(&parts.debug_child.to_string());
+        assert!(
+            compact.contains("DemoFormPath::address_root().to_string()"),
+            "nested debug path uses *_root ctor: {compact}"
+        );
+        assert!(
+            !compact.contains("DemoFormPath::address().to_string()"),
+            "zero-arg address() is invalid: {compact}"
+        );
+    }
+
+    #[test]
+    fn debug_child_uses_root_ctor_for_nested_and_list_fields() {
+        const FIELDS: [FieldVariant; 3] = [
+            FieldVariant::new(
+                "address",
+                "Address",
+                false,
+                ComponentsBehaviour::Nested(gpui_form_schema::components::NestedBehaviour {
+                    form_struct: "Address",
+                }),
+            ),
+            FieldVariant::new(
+                "tags",
+                "Vec<String>",
+                false,
+                ComponentsBehaviour::List(gpui_form_schema::components::ListBehaviour {
+                    item: gpui_form_schema::components::ComponentKind::Input,
+                    item_struct: None,
+                    add_label: None,
+                }),
+            ),
+            FieldVariant::new("username", "String", false, ComponentsBehaviour::Input),
+        ];
+        const SHAPE: GpuiFormShape =
+            GpuiFormShape::new("Demo", &FIELDS, "examples/some-lib/src/demo.rs", false);
+        let parts = FormShapeAdapter::new(&SHAPE)
+            .parts()
+            .expect("valid shapes should generate parts");
+        let compact = compact(&parts.debug_child.to_string());
+        assert!(
+            compact.contains("DemoFormPath::address_root().to_string()"),
+            "{compact}"
+        );
+        assert!(
+            compact.contains("DemoFormPath::tags_root().to_string()"),
+            "{compact}"
+        );
+        assert!(
+            compact.contains("DemoFormPath::username().to_string()"),
+            "{compact}"
         );
     }
 

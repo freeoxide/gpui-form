@@ -1,7 +1,7 @@
 use ::some_lib::structs::post::*;
 use ::gpui::{Subscription, div};
 use ::gpui::prelude::FluentBuilder as _;
-use ::gpui_kit::component::{ActiveTheme as _, h_flex};
+use ::gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use ::gpui_kit::component::button::Button;
 use ::gpui_kit::component::form::field;
 use ::gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -13,6 +13,8 @@ use crate::address::AddressForm;
 /// - post_editor.tags_label
 /// - post_editor.tags_item_label
 /// - post_editor.tags_remove
+/// - post_editor.tags_move_up
+/// - post_editor.tags_move_down
 /// - post_editor.address_label
 #[allow(dead_code)]
 pub const POST_EDITOR_I18N_KEYS: &[&str] = &[
@@ -21,6 +23,8 @@ pub const POST_EDITOR_I18N_KEYS: &[&str] = &[
     "post_editor.tags_label",
     "post_editor.tags_item_label",
     "post_editor.tags_remove",
+    "post_editor.tags_move_up",
+    "post_editor.tags_move_down",
     "post_editor.address_label",
 ];
 use ::gpui::{
@@ -30,7 +34,6 @@ use ::gpui::{
 use ::gpui_kit::component::Disableable as _;
 use ::gpui_kit::component::separator::Separator;
 use ::gpui_kit::component::form::v_form;
-use ::gpui_kit::component::v_flex;
 use ::some_lib::structs::form_action::FormAction;
 const CONTEXT: &str = "PostEditorForm";
 fn localize(cx: &impl ::std::borrow::Borrow<App>, key: &str) -> String {
@@ -69,12 +72,14 @@ impl PostEditorForm {
         }
     }
     /// Repeatable-row control for this list field: one row per current
-    /// item (Remove button each) plus an Add button appending a default
-    /// item. Generated scaffold; edit freely.
+    /// item (Move Up / Move Down / Remove buttons each) plus an Add
+    /// button appending a default item. Generated scaffold; edit freely.
     fn tags_list_control(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut rows = ::std::vec::Vec::new();
         for (index, item) in self.current_data.tags_items().iter().enumerate() {
             let remove_id = format!("{}-{}", "tags-remove", index);
+            let move_up_id = format!("{}-{}", "tags-move-up", index);
+            let move_down_id = format!("{}-{}", "tags-move-down", index);
             rows.push(
                 h_flex()
                     .justify_between()
@@ -91,25 +96,67 @@ impl PostEditorForm {
                             .child(format!("{:?}", item)),
                     )
                     .child(
-                        Button::new(remove_id)
-                            .label(
-                                {
-                                    let key: &str = "post_editor.tags_remove";
-                                    let translated = ::rust_i18n::t!(key);
-                                    if &*translated == key {
-                                        "Remove".to_string()
-                                    } else {
-                                        translated.into_owned()
-                                    }
-                                }
-                                    .clone(),
+                        h_flex()
+                            .child(
+                                Button::new(move_up_id)
+                                    .label({
+                                        let key: &str = "post_editor.tags_move_up";
+                                        let translated = ::rust_i18n::t!(key);
+                                        if &*translated == key {
+                                            "Move Up".to_string()
+                                        } else {
+                                            translated.into_owned()
+                                        }
+                                    })
+                                    .on_click(
+                                        cx
+                                            .listener(move |this, _, _, cx| {
+                                                if index > 0 {
+                                                    this.current_data.move_tags(index, index - 1);
+                                                }
+                                                cx.notify();
+                                            }),
+                                    ),
                             )
-                            .on_click(
-                                cx
-                                    .listener(move |this, _, _, cx| {
-                                        this.current_data.remove_tags(index);
-                                        cx.notify();
-                                    }),
+                            .child(
+                                Button::new(move_down_id)
+                                    .label({
+                                        let key: &str = "post_editor.tags_move_down";
+                                        let translated = ::rust_i18n::t!(key);
+                                        if &*translated == key {
+                                            "Move Down".to_string()
+                                        } else {
+                                            translated.into_owned()
+                                        }
+                                    })
+                                    .on_click(
+                                        cx
+                                            .listener(move |this, _, _, cx| {
+                                                if index + 1 < this.current_data.tags_items().len() {
+                                                    this.current_data.move_tags(index, index + 1);
+                                                }
+                                                cx.notify();
+                                            }),
+                                    ),
+                            )
+                            .child(
+                                Button::new(remove_id)
+                                    .label({
+                                        let key: &str = "post_editor.tags_remove";
+                                        let translated = ::rust_i18n::t!(key);
+                                        if &*translated == key {
+                                            "Remove".to_string()
+                                        } else {
+                                            translated.into_owned()
+                                        }
+                                    })
+                                    .on_click(
+                                        cx
+                                            .listener(move |this, _, _, cx| {
+                                                this.current_data.remove_tags(index);
+                                                cx.notify();
+                                            }),
+                                    ),
                             ),
                     ),
             );
@@ -118,23 +165,20 @@ impl PostEditorForm {
             .gap_2()
             .child(
                 field()
-                    .label(
-                        {
-                            let key: &str = "post_editor.tags_label";
-                            let translated = ::rust_i18n::t!(key);
-                            if &*translated == key {
-                                "Tags".to_string()
-                            } else {
-                                translated.into_owned()
-                            }
+                    .label({
+                        let key: &str = "post_editor.tags_label";
+                        let translated = ::rust_i18n::t!(key);
+                        if &*translated == key {
+                            "Tags".to_string()
+                        } else {
+                            translated.into_owned()
                         }
-                            .clone(),
-                    ),
+                    }),
             )
             .children(rows)
             .child(
                 Button::new("tags-add")
-                    .label("Add another tag".to_string().clone())
+                    .label("Add another tag".to_string())
                     .on_click(
                         cx
                             .listener(|this, _, _, cx| {
@@ -367,8 +411,8 @@ impl Render for PostEditorForm {
             .child(
                 format!(
                     "field_paths: {}", vec![PostEditorFormPath::title().to_string(),
-                    PostEditorFormPath::tags().to_string(), PostEditorFormPath::address()
-                    .to_string()] .join(", ")
+                    PostEditorFormPath::tags_root().to_string(),
+                    PostEditorFormPath::address_root().to_string()] .join(", ")
                 ),
             )
             .child(format!("value_holder: {:?}", self.current_data))

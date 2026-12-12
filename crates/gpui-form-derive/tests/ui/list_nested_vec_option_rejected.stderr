@@ -1,0 +1,5 @@
+error: `component(list(item = nested))` on field `contacts` requires a plain named struct item type (e.g. Vec<Contact> or Vec<domain::Contact>); found `Option < Contact >` — Vec<Option<T>> and generic item types are not supported
+  --> tests/ui/list_nested_vec_option_rejected.rs:12:15
+   |
+12 |     contacts: Vec<Option<Contact>>,
+   |               ^^^^^^^^^^^^^^^^^^^^

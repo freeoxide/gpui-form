@@ -37,11 +37,12 @@ serde = [ "dep:serde" ]
 
 [dev-dependencies]
 gpui = { workspace = true }
-gpui-form = { default-features = false, package = "freeoxide-gpui-form", path = "../gpui-form" }
+gpui-form = { default-features = false, features = [ "koruma", "phone" ], package = "freeoxide-gpui-form", path = "../gpui-form" }
 gpui-kit = { workspace = true }
 koruma = { workspace = true }
-koruma-collection = { workspace = true }
+koruma-collection = { features = [ "email", "url" ], workspace = true }
 rust-i18n = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
+strum = { workspace = true }
 trybuild = "1.0"

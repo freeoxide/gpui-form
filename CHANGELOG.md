@@ -9,6 +9,52 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- Wizard/layout metadata (#11): `step = "..."`, `disabled`, `collapsible`,
+  and `columns = N` (`N >= 1`) field hints on `FieldLayout`, mirrored into
+  the schema export, with `FormSchema::steps()` / `fields_for_step()` (and
+  `GpuiFormShape::step_names()` / `fields_for_step()`) projecting declaration
+  order without reordering.
+- Serde passthrough (#15): `#[gpui_form(serde(...))]` on component fields
+  (rename, split rename, repeatable alias, default, skip*, skip_serializing_if,
+  with/*_with/getter/bound) and on structs (rename_all, deny_unknown_fields,
+  bound). Holder-only scope; `<Name>FormPatch` mirrors wire keys only
+  (`rename`/`alias`/`rename_all`/`deny_unknown_fields`); requires the `serde`
+  feature; `flatten`/`transparent`/`crate`, serde-on-`skip`, and
+  serde-without-`component(...)` are compile errors.
+- Custom component introspection (#16): `display_name`, `clearable`,
+  repeatable `import = "..."`, `render_hint =
+  default|component_new|placeholder|wrapper`, and `wrapper = <path>` on
+  `component(custom(...))`, recorded as `CustomComponentBehaviour` and
+  consumed by prototyping; shapes may set the defaulted
+  `CustomComponentShape::{DISPLAY_NAME, CLEARABLE}` consts.
+- Date-picker schema/codegen bounds: `date_picker(min = ..., max = ...)`
+  with ISO-8601 literals (via `civil_date`) or passthrough expressions,
+  recorded as `DatePickerBehaviour`; runtime `set_min_date`/`set_max_date`
+  setters plus `min_date_bound()`/`max_date_bound()` getters on both picker
+  states (0.11.0 `min_date`/`max_date` builder names kept).
+- New component mappings: `textarea` (optional `min_rows`/`max_rows`),
+  `radio` (optional `horizontal`), and `slider` (optional
+  `min`/`max`/`step`), across schema, codegen, and prototyping generators.
+- Phone country/region value-layer enforcement (#18): with koruma enabled,
+  `phone_input(country = <field>)` and `phone_input(region = "US")` generate
+  a `<Name>FormPhoneCountryValidation` delegating through
+  `PhoneCountry::phone_country_id/`phone_country_label`` (`country::Id` implements
+  `PhoneCountry`); headless `parse_phone_country_code` and
+  `validate_phone_number_for_optional_country` helpers. Text validation:
+  `gpui_form::text` pure slug/UUID helpers plus `SlugValidation` /
+  `UuidValidation` koruma validators behind the new facade `koruma` feature;
+  email/URL remain canonical koruma-collection validators.
+- Repeated-field follow-ups (#3): `list(item = nested)`
+  (`Vec<ItemHolder>`, elementwise conversions, `#[koruma(nested)]` per-item
+  errors via `<field>_item_errors(index)` / `<field>_failing_items()`),
+  `list(item = custom(shape = ...))`, holder/facade reorder operations
+  (`insert_*`, `move_*`, `swap_*`, holder `*_items_mut`), and per-item touched
+  tracking on `<Name>FormState` with automatic remapping through facade list
+  ops. Facade additions: `reset_field(path)` (baseline reset) and
+  `validate_field(path)` (koruma facades).
+- Skipped-field lint fix: generated `into_original` always carries
+  `#[allow(clippy::too_many_arguments, reason = "form reconstruction takes each skipped source field from its application owner")]`.
+
 - A scheduled `cache-cleanup` workflow prunes Actions caches not accessed
   for 72 hours (daily cron, plus manual dispatch that accepts a custom
   window or 0 for a full purge), keeping the shared cache store from
@@ -34,6 +80,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read-only mode — their writes are merge-ref scoped and unreadable by
   master, so saving them only spent quota and the cache-upload rate
   limit.
+
+- GPUI stack train (PRs #18/#19 and companions): `gpui-kit` 0.8.1 → 0.13.0,
+  `gpui-pre` 0.3.9 → 0.3.16, workspace `jiff` 0.2 → 1.0. (Note:
+  gpui-pre 0.3.16 still pulls a transitive jiff 0.2, so two jiff lines
+  coexist in the lock.) forms-demo detaches the kit `open_window` Task via
+  `.detach_and_log_err(cx)`.
+- **Breaking (0.x minor): schema payload shapes.** `ComponentsBehaviour::Custom`
+  unit → `ComponentsBehaviour::Custom(CustomComponentBehaviour)` and
+  `ComponentsBehaviour::DatePicker` unit →
+  `ComponentsBehaviour::DatePicker(DatePickerBehaviour)`; new
+  `ComponentKind::{Textarea, Radio, Slider}` and matching
+  `FormSchemaComponent` variants; `PhoneInputBehaviour` gained `region`;
+  `FieldLayout` gained `step`/`disabled`/`collapsible`/`columns`. Exhaustive
+  downstream matches on these enums need new arms. Legacy schema JSON
+  (`{"component":"custom"}` / `{"component":"date_picker"}`) still
+  deserializes cleanly and re-serializes minimally, because the export
+  variants are all-defaulted.
 
 ### Security
 

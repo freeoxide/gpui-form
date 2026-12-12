@@ -18,7 +18,9 @@ schema metadata:
 ## Modules
 
 - `src/lib.rs`: public module surface
-- `src/custom.rs`: `CustomComponentShape` and `custom_component_shape!`
+- `src/custom.rs`: `CustomComponentShape` (incl. defaulted `DISPLAY_NAME` /
+  `CLEARABLE` consts), `CustomComponentValueAdapter`, and
+  `custom_component_shape!`
 - `src/infinite_select.rs`: `InfiniteSelect`, `InfiniteSelectItem`,
   `InfiniteSelectPath`, `InfiniteSelectState`, and path reconstruction helpers
 - `src/date_picker.rs`: runtime state and element wrapper for localized date
@@ -46,6 +48,11 @@ Responsibilities:
 - define the state type that generated forms store in `FormFields`
 - define how that state type is constructed
 - optionally carry a UI component path for prototyping output
+- optionally publish introspection defaults on the trait itself:
+  `const DISPLAY_NAME: Option<&'static str> = None` and
+  `const CLEARABLE: bool = false` (additive because defaulted; per-field
+  `component(custom(display_name = ..., clearable, ...))` attrs are what the
+  schema/codegen record into `CustomComponentBehaviour`)
 - optionally implement `CustomComponentValueAdapter<T>` so generated
   prototyping code can seed state and map component events back into form values
 
@@ -90,7 +97,17 @@ Responsibilities:
 - enforce optional selectable bounds: `DatePickerState`/`DateRangePickerState`
   `min_date`/`max_date` options flow into the calendar grid each render, where
   out-of-bounds days reuse the existing disabled machinery (muted paint, no
-  click handler), so clicks outside the bounds cannot select
+  click handler), so clicks outside the bounds cannot select. The 0.11.0
+  consuming builders keep their names (`min_date(..)`/`max_date(..)`); the
+  getters are `min_date_bound()`/`max_date_bound()` (the plain names clashed
+  with the builders) and `set_min_date(date, cx)`/`set_max_date(date, cx)`
+  update the stored bound + `cx.notify()` — bounds are *not* stored in
+  `CalendarState` (the pickers pass them to the calendar element each frame),
+  so notify is the sync path
+- expose `pub const fn civil_date(year: i16, month: i8, day: i8) -> JiffDate`
+  (`jiff::civil::date` is const in jiff 1.x) so codegen can emit ISO date
+  bounds as `::gpui_form::runtime::date_picker::civil_date(y, m, d)` without
+  user crates depending on `jiff` directly
 - serve those ICU4X formatters from the `date_format` cache so repeated
   renders and locale switches reuse built formatters and return identical
   output
@@ -151,7 +168,9 @@ Responsibilities:
 ### Date picker
 
 1. Generated `component(date_picker)` fields store
-   `Entity<DatePickerState>` in `FormFields`.
+   `Entity<DatePickerState>` in `FormFields`; `date_picker(min = ..., max = ...)`
+   bounds chain `.min_date(...)`/`.max_date(...)` in the codegen constructor
+   (ISO literals via `civil_date`, expressions verbatim).
 1. Runtime date selection emits `DatePickerEvent::Change`.
 1. Generated handler code converts the `jiff::civil::Date` into the holder field
    type with `parse_form_date` and any `type`/`into` conversion hooks.

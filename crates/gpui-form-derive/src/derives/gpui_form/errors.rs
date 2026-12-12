@@ -21,6 +21,38 @@ enum FieldErrorSlot {
         element_error: Ident,
         has_element_validators: bool,
     },
+    NestedList {
+        holder_item: Type,
+        wrapper: Ident,
+        has_element_validators: bool,
+    },
+}
+
+/// `<Item>FormValueHolder` -> `<Item>FormFieldErrors`, preserving any
+/// module prefix on the holder type path.
+fn nested_item_errors_type(holder_item: &Type) -> Type {
+    let Type::Path(type_path) = holder_item else {
+        return holder_item.clone();
+    };
+    let mut segments = type_path.path.segments.clone();
+    let Some(last) = segments.last_mut() else {
+        return holder_item.clone();
+    };
+    let item_name = last
+        .ident
+        .to_string()
+        .strip_suffix("FormValueHolder")
+        .unwrap_or(&last.ident.to_string())
+        .to_string();
+    last.ident = format_ident!("{}FormFieldErrors", item_name);
+    last.arguments = syn::PathArguments::None;
+    syn::Type::Path(syn::TypePath {
+        qself: type_path.qself.clone(),
+        path: syn::Path {
+            leading_colon: type_path.path.leading_colon,
+            segments,
+        },
+    })
 }
 
 struct MirroredValidator {
@@ -57,6 +89,11 @@ fn mirrored_validators(field: &FieldOptionality) -> Vec<MirroredValidator> {
         fallbacks.push(name.to_snake_case());
         names.push(name);
     }
+    if let Some(rule) = &field.phone_country {
+        let name = rule.validator().to_string();
+        fallbacks.push(name.to_snake_case());
+        names.push(name);
+    }
     disambiguate_validators(names, fallbacks)
 }
 
@@ -73,6 +110,11 @@ fn mirrored_field_validators(field: &FieldOptionality) -> Vec<MirroredValidator>
     }
     if let Some(rule) = &field.required_if {
         let name = rule.validator.to_string();
+        fallbacks.push(name.to_snake_case());
+        names.push(name);
+    }
+    if let Some(rule) = &field.phone_country {
+        let name = rule.validator().to_string();
         fallbacks.push(name.to_snake_case());
         names.push(name);
     }
@@ -105,21 +147,21 @@ fn nested_form_accessor(
     if !matches!(field.composition, FieldComposition::Nested { .. }) {
         return None;
     }
-    let Type::Path(type_path) = inner else {
+    let Type::Path(_) = inner else {
         return None;
     };
-    let holder_name = type_path.path.segments.last()?.ident.to_string();
-    let nested_struct = holder_name.strip_suffix("FormValueHolder")?;
-    let nested_errors_ident = format_ident!("{nested_struct}FormFieldErrors");
+    // Preserve any module prefix (e.g. `domain::AddressFormValueHolder` ->
+    // `domain::AddressFormFieldErrors`), exactly like the nested-list helper.
+    let nested_errors_type = nested_item_errors_type(inner);
     let accessor_ident = format_ident!("{name}_errors");
 
     Some(quote! {
         /// Re-key this field's nested validation error into the nested form's
         /// own path-keyed map: `errors.#accessor_ident()?.error_for(&..FormPath::city())`.
-        pub fn #accessor_ident(&self) -> ::core::option::Option<#nested_errors_ident> {
+        pub fn #accessor_ident(&self) -> ::core::option::Option<#nested_errors_type> {
             self.#name
                 .as_ref()
-                .map(#nested_errors_ident::from_koruma_errors)
+                .map(#nested_errors_type::from_koruma_errors)
         }
     })
 }
@@ -131,6 +173,8 @@ pub(crate) fn participates_in_field_errors(field: &FieldOptionality) -> bool {
             || !field.validation.element_validators.is_empty()
             || field.validation.is_newtype
             || (field.composition.is_nested() && field.validation.is_nested)
+            || (field.composition.is_nested_list() && field.validation.is_nested)
+            || field.phone_country.is_some()
             || field.required_if.is_some())
 }
 
@@ -168,6 +212,8 @@ pub fn generate_field_errors(
         nested_accessor: Option<TokenStream>,
         list_element_accessor: Option<TokenStream>,
         failing_push: Option<TokenStream>,
+        slot_struct: Option<TokenStream>,
+        extra_accessors: Vec<TokenStream>,
     }
 
     #[derive(Clone, Copy)]
@@ -175,6 +221,7 @@ pub fn generate_field_errors(
         Exact,
         Prefix,
         List { indexed: bool },
+        NestedList,
     }
 
     let slots: Vec<FieldSlots> = participating
@@ -188,6 +235,19 @@ pub fn generate_field_errors(
                     || !f.validation.element_validators.is_empty());
 
             let slot = match &f.composition {
+                FieldComposition::List {
+                    holder_item,
+                    is_nested: true,
+                    ..
+                } if f.validation.is_nested => FieldErrorSlot::NestedList {
+                    holder_item: holder_item.clone(),
+                    wrapper: format_ident!(
+                        "{}{}KorumaValidationError",
+                        holder_ident,
+                        name.to_string().to_upper_camel_case()
+                    ),
+                    has_element_validators: !f.validation.element_validators.is_empty(),
+                },
                 FieldComposition::List { .. } => FieldErrorSlot::List {
                     element_error: format_ident!(
                         "{}{}ElementKorumaValidationError",
@@ -277,6 +337,8 @@ pub fn generate_field_errors(
                         nested_accessor: None,
                         list_element_accessor: None,
                         failing_push: None,
+                        slot_struct: None,
+                        extra_accessors: Vec::new(),
                         name,
                         variant,
                     }
@@ -296,6 +358,8 @@ pub fn generate_field_errors(
                         nested_accessor,
                         list_element_accessor: None,
                         failing_push: None,
+                        slot_struct: None,
+                        extra_accessors: Vec::new(),
                         name,
                         variant,
                     }
@@ -325,6 +389,210 @@ pub fn generate_field_errors(
                         nested_accessor: None,
                         list_element_accessor: None,
                         failing_push: None,
+                        slot_struct: None,
+                        extra_accessors: Vec::new(),
+                        name,
+                        variant,
+                    }
+                },
+                FieldErrorSlot::NestedList {
+                    holder_item,
+                    wrapper: wrapper_ident,
+                    has_element_validators,
+                } => {
+                    let item_errors_type = nested_item_errors_type(&holder_item);
+                    let slot_ident = format_ident!(
+                        "{}{}NestedListKorumaErrors",
+                        original_ident,
+                        name.to_string().to_upper_camel_case()
+                    );
+                    let nested_getter = format_ident!(
+                        "{}",
+                        format!("{}FormNestedListValidation", original_ident).to_snake_case()
+                    );
+                    let whole_validators = mirrored_field_validators(f);
+                    let mut whole_checks: Vec<TokenStream> = whole_validators
+                        .iter()
+                        .map(|v| {
+                            let getter = &v.getter;
+                            quote! { wrapper.#getter().is_some() }
+                        })
+                        .collect();
+                    if has_element_validators {
+                        whole_checks.push(quote! { !wrapper.element_errors().is_empty() });
+                    }
+                    let whole_check = if whole_checks.is_empty() {
+                        quote! { false }
+                    } else {
+                        quote! { #(#whole_checks)||* }
+                    };
+                    let element_keys: Vec<String> = f
+                        .validation
+                        .element_validators
+                        .iter()
+                        .map(|validator| {
+                            validation_issue_key_for_kind(&validator.name().to_string())
+                        })
+                        .collect();
+                    let issue_keys_body = {
+                        let whole_checks = whole_validators.iter().map(|v| {
+                            let getter = &v.getter;
+                            let key = &v.key;
+                            quote! {
+                                if whole.#getter().is_some() {
+                                    keys.push(#key);
+                                }
+                            }
+                        });
+                        let element_check = if element_keys.is_empty() {
+                            quote! {}
+                        } else {
+                            quote! {
+                                if !whole.element_errors().is_empty() {
+                                    #( keys.push(#element_keys); )*
+                                }
+                            }
+                        };
+                        quote! {
+                            let mut keys = Vec::new();
+                            if let Some(whole) = &field.whole {
+                                #(#whole_checks)*
+                                #element_check
+                            }
+                            if !field.items.is_empty() {
+                                keys.push("validation.invalid");
+                            }
+                            keys
+                        }
+                    };
+                    let populate = quote! {
+                        {
+                            let mut whole = None;
+                            let mut items = Vec::new();
+                            let wrapper = errors.#name();
+                            if !wrapper.is_empty() {
+                                if let Some(validator) = wrapper.#nested_getter() {
+                                    for (index, item) in validator.actual().iter().enumerate() {
+                                        let item_errors = item.validate_fields();
+                                        if !item_errors.is_empty() {
+                                            items.push((index, item_errors));
+                                        }
+                                    }
+                                }
+                                if #whole_check {
+                                    whole = Some(wrapper.clone());
+                                }
+                            }
+                            if whole.is_none() && items.is_empty() {
+                                None
+                            } else {
+                                Some(#slot_ident { whole, items })
+                            }
+                        }
+                    };
+                    let slot_struct = quote! {
+                        /// Per-item nested errors for a `list(item = nested)`
+                        /// field, plus the whole-field wrapper error when a
+                        /// whole-vector validator also failed.
+                        #[derive(Clone, Debug, Default)]
+                        pub struct #slot_ident {
+                            whole: ::core::option::Option<#wrapper_ident>,
+                            items: ::std::vec::Vec<(usize, #item_errors_type)>,
+                        }
+
+                        impl #slot_ident {
+                            /// The whole-field koruma error, when a
+                            /// whole-vector validator failed.
+                            pub fn whole(&self) -> ::core::option::Option<&#wrapper_ident> {
+                                self.whole.as_ref()
+                            }
+
+                            /// `(index, errors)` for every failing item, in
+                            /// item order.
+                            pub fn items(&self) -> &[(usize, #item_errors_type)] {
+                                &self.items
+                            }
+
+                            /// The nested error map for item `index`, when
+                            /// that item failed nested validation.
+                            pub fn item_errors(
+                                &self,
+                                index: usize,
+                            ) -> ::core::option::Option<&#item_errors_type> {
+                                self.items
+                                    .iter()
+                                    .find(|(failed_at, _)| *failed_at == index)
+                                    .map(|(_, errors)| errors)
+                            }
+
+                            /// `(index, errors)` pairs for every failing
+                            /// item, in item order.
+                            pub fn failing_items(
+                                &self,
+                            ) -> impl Iterator<Item = (usize, &#item_errors_type)> {
+                                self.items.iter().map(|(failed_at, errors)| (*failed_at, errors))
+                            }
+
+                            /// Whether neither the whole field nor any item
+                            /// has errors.
+                            pub fn is_empty(&self) -> bool {
+                                self.whole.is_none() && self.items.is_empty()
+                            }
+                        }
+                    };
+                    let item_errors_accessor = format_ident!("{}_item_errors", name);
+                    let failing_items_accessor = format_ident!("{}_failing_items", name);
+                    let extra_accessors = vec![
+                        quote! {
+                            /// The nested error map for item `index` of this
+                            /// list field, when that item failed.
+                            pub fn #item_errors_accessor(
+                                &self,
+                                index: usize,
+                            ) -> ::core::option::Option<&#item_errors_type> {
+                                self.#name.as_ref().and_then(|slot| slot.item_errors(index))
+                            }
+                        },
+                        quote! {
+                            /// `(index, errors)` pairs for every failing item
+                            /// of this list field, in item order.
+                            pub fn #failing_items_accessor(
+                                &self,
+                            ) -> impl Iterator<Item = (usize, &#item_errors_type)> + '_ {
+                                self.#name
+                                    .as_ref()
+                                    .into_iter()
+                                    .flat_map(|slot| slot.failing_items())
+                            }
+                        },
+                    ];
+                    let name_root_ctor = format_ident!("{}_root", name);
+                    let failing_push = quote! {
+                        if let Some(slot) = &self.#name {
+                            for (failed_at, _) in &slot.items {
+                                failing.push((
+                                    #path_ident::#name(*failed_at),
+                                    #error_enum_ident::#variant(slot),
+                                ));
+                            }
+                            if slot.whole.is_some() {
+                                failing.push((
+                                    #path_ident::#name_root_ctor(),
+                                    #error_enum_ident::#variant(slot),
+                                ));
+                            }
+                        }
+                    };
+                    FieldSlots {
+                        slot_inner: quote! { #slot_ident },
+                        populate,
+                        issue_keys_body,
+                        composition: SlotRouting::NestedList,
+                        nested_accessor: None,
+                        list_element_accessor: None,
+                        failing_push: Some(failing_push),
+                        slot_struct: Some(slot_struct),
+                        extra_accessors,
                         name,
                         variant,
                     }
@@ -422,6 +690,8 @@ pub fn generate_field_errors(
                         nested_accessor: None,
                         list_element_accessor,
                         failing_push,
+                        slot_struct: None,
+                        extra_accessors: Vec::new(),
                         name,
                         variant,
                     }
@@ -510,6 +780,28 @@ pub fn generate_field_errors(
                     [::gpui_form::core::PathSegment::Name(#name_str), ..] =>
                         self.#name.as_ref().map(#error_enum_ident::#variant),
                 },
+                SlotRouting::NestedList => quote! {
+                    [
+                        ::gpui_form::core::PathSegment::Name(#name_str),
+                        ::gpui_form::core::PathSegment::Index(index),
+                        ..
+                    ] => match self.#name.as_ref() {
+                        ::core::option::Option::Some(slot) => slot
+                            .items
+                            .iter()
+                            .any(|(failed_at, _)| failed_at == index)
+                            .then(|| #error_enum_ident::#variant(slot)),
+                        ::core::option::Option::None => ::core::option::Option::None,
+                    },
+                    [::gpui_form::core::PathSegment::Name(#name_str)] =>
+                        match self.#name.as_ref() {
+                            ::core::option::Option::Some(slot) if slot.whole.is_some() =>
+                                self.#name
+                                    .as_ref()
+                                    .map(#error_enum_ident::#variant),
+                            _ => ::core::option::Option::None,
+                        },
+                },
                 SlotRouting::List { indexed } => {
                     let root_arm = quote! {
                         [::gpui_form::core::PathSegment::Name(#name_str)] =>
@@ -549,7 +841,7 @@ pub fn generate_field_errors(
             }
             let root_ctor = match s.composition {
                 SlotRouting::Exact => name.clone(),
-                SlotRouting::Prefix | SlotRouting::List { .. } => {
+                SlotRouting::Prefix | SlotRouting::List { .. } | SlotRouting::NestedList => {
                     format_ident!("{}_root", name)
                 },
             };
@@ -577,7 +869,7 @@ pub fn generate_field_errors(
             let variant = &s.variant;
             let root_ident = match s.composition {
                 SlotRouting::Exact => name.clone(),
-                SlotRouting::Prefix | SlotRouting::List { .. } => {
+                SlotRouting::Prefix | SlotRouting::List { .. } | SlotRouting::NestedList => {
                     format_ident!("{}_root", name)
                 },
             };
@@ -616,15 +908,21 @@ pub fn generate_field_errors(
 
     let nested_and_list_accessors: Vec<TokenStream> = slots
         .iter()
-        .filter_map(|s| {
-            let nested = s.nested_accessor.as_ref();
-            let list = s.list_element_accessor.as_ref();
-            match (nested, list) {
-                (Some(tokens), _) | (None, Some(tokens)) => Some(tokens.clone()),
-                (None, None) => None,
+        .flat_map(|s| {
+            let mut accessors = Vec::new();
+            if let Some(tokens) = &s.nested_accessor {
+                accessors.push(tokens.clone());
             }
+            if let Some(tokens) = &s.list_element_accessor {
+                accessors.push(tokens.clone());
+            }
+            accessors.extend(s.extra_accessors.iter().cloned());
+            accessors
         })
         .collect::<Vec<_>>();
+
+    let slot_structs: Vec<TokenStream> =
+        slots.iter().filter_map(|s| s.slot_struct.clone()).collect();
 
     let holder_impl = quote! {
         impl #impl_generics #holder_ident #ty_generics #where_clause {
@@ -641,6 +939,8 @@ pub fn generate_field_errors(
     };
 
     quote! {
+        #(#slot_structs)*
+
         /// Per-form field-error map: koruma's typed per-field error structs
         /// re-keyed by `<Name>FormPath`. One slot per non-skipped field;
         /// `None` means the field passes all of its validators.

@@ -5,7 +5,9 @@ use std::collections::{BTreeSet, HashMap};
 use syn::{DeriveInput, Type};
 
 use crate::derives::gpui_form::koruma::validator_attr_to_tokens;
-use crate::derives::gpui_form::structs::{ComponentField, FieldComposition, FieldOptionality};
+use crate::derives::gpui_form::structs::{
+    ComponentField, FieldComposition, FieldOptionality, PhoneCountryRule, SerdeStructAttrs,
+};
 use crate::derives::gpui_form::utils::extract_option_inner_type;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -53,6 +55,11 @@ pub(crate) fn form_base_type(field: &FieldOptionality) -> Type {
                 holder.clone()
             }
         },
+        FieldComposition::List {
+            holder_item,
+            is_nested: true,
+            ..
+        } => syn::parse_quote!(Vec<#holder_item>),
         FieldComposition::List { .. } => field.inner_type.clone(),
         FieldComposition::Flat => {
             if let Some(override_type) = &field.override_type {
@@ -76,7 +83,10 @@ pub(crate) fn form_field_type_tokens(field: &FieldOptionality) -> TokenStream {
 fn apply_from_conversion(field: &FieldOptionality, value: TokenStream) -> TokenStream {
     if let Some(expr) = &field.from_expr {
         quote! { (#expr)(#value) }
-    } else if field.override_type.is_some() || field.composition.is_nested() {
+    } else if field.override_type.is_some()
+        || field.composition.is_nested()
+        || field.composition.is_nested_list()
+    {
         quote! { ::core::convert::From::from(#value) }
     } else {
         value
@@ -86,7 +96,10 @@ fn apply_from_conversion(field: &FieldOptionality, value: TokenStream) -> TokenS
 fn apply_into_conversion(field: &FieldOptionality, value: TokenStream) -> TokenStream {
     if let Some(expr) = &field.into_expr {
         quote! { (#expr)(#value) }
-    } else if field.override_type.is_some() || field.composition.is_nested() {
+    } else if field.override_type.is_some()
+        || field.composition.is_nested()
+        || field.composition.is_nested_list()
+    {
         quote! { ::core::convert::From::from(#value) }
     } else {
         value
@@ -94,11 +107,47 @@ fn apply_into_conversion(field: &FieldOptionality, value: TokenStream) -> TokenS
 }
 
 fn needs_from_conversion(field: &FieldOptionality) -> bool {
-    field.from_expr.is_some() || field.override_type.is_some() || field.composition.is_nested()
+    field.from_expr.is_some()
+        || field.override_type.is_some()
+        || field.composition.is_nested()
+        || field.composition.is_nested_list()
 }
 
 fn needs_into_conversion(field: &FieldOptionality) -> bool {
-    field.into_expr.is_some() || field.override_type.is_some() || field.composition.is_nested()
+    field.into_expr.is_some()
+        || field.override_type.is_some()
+        || field.composition.is_nested()
+        || field.composition.is_nested_list()
+}
+
+/// Whole-field source-to-holder conversion: elementwise `From::from` for
+/// nested lists, the single-value conversion everywhere else.
+fn whole_from_conversion(field: &FieldOptionality, access: TokenStream) -> TokenStream {
+    if field.composition.is_nested_list() && field.from_expr.is_none() {
+        let element = apply_from_conversion(field, quote! { value });
+        if field.was_optional {
+            quote! { #access.map(|value| value.into_iter().map(|value| #element).collect()) }
+        } else {
+            quote! { #access.into_iter().map(|value| #element).collect() }
+        }
+    } else {
+        apply_from_conversion(field, access)
+    }
+}
+
+/// Whole-field holder-to-source conversion (mirror of
+/// [`whole_from_conversion`]).
+fn whole_into_conversion(field: &FieldOptionality, access: TokenStream) -> TokenStream {
+    if field.composition.is_nested_list() && field.into_expr.is_none() {
+        let element = apply_into_conversion(field, quote! { value });
+        if field.was_optional {
+            quote! { #access.map(|value| value.into_iter().map(|value| #element).collect()) }
+        } else {
+            quote! { #access.into_iter().map(|value| #element).collect() }
+        }
+    } else {
+        apply_into_conversion(field, access)
+    }
 }
 
 fn try_from_field_tokens(
@@ -115,7 +164,7 @@ fn try_from_field_tokens(
         },
         FieldStorage::WrappedOption => wrapped_option_try_from(field, &access, error_type),
         FieldStorage::Plain | FieldStorage::Nested | FieldStorage::List => {
-            let converted = apply_into_conversion(field, access);
+            let converted = whole_into_conversion(field, access);
             quote! {
                 #field_name: #converted
             }
@@ -228,7 +277,12 @@ fn generate_default_impl(fields: &[FieldOptionality], struct_name: &syn::Ident) 
             let field_name = &f.field_name;
             if let Some(default_expr) = &f.default_expr {
                 let default_original = default_expr_for_original(default_expr);
-                let default_value = apply_from_conversion(f, default_original);
+                let default_value = if f.composition.is_nested_list() && f.from_expr.is_none() {
+                    let element = apply_from_conversion(f, quote! { value });
+                    quote! { (#default_original).into_iter().map(|value| #element).collect() }
+                } else {
+                    apply_from_conversion(f, default_original)
+                };
                 if should_wrap(f) {
                     quote! {
                         #field_name: Some(#default_value)
@@ -368,7 +422,7 @@ fn generate_to_wrapped_field(field: &FieldOptionality) -> TokenStream {
             }
         },
         FieldStorage::Plain | FieldStorage::Nested | FieldStorage::List => {
-            let converted = apply_from_conversion(field, quote! { from.#field_name });
+            let converted = whole_from_conversion(field, quote! { from.#field_name });
             quote! {
                 #field_name: #converted
             }
@@ -411,7 +465,7 @@ fn generate_from_wrapped_field(field: &FieldOptionality) -> TokenStream {
             }
         },
         FieldStorage::Plain | FieldStorage::Nested | FieldStorage::List => {
-            let converted = apply_into_conversion(field, quote! { from.#field_name });
+            let converted = whole_into_conversion(field, quote! { from.#field_name });
             quote! {
                 #field_name: #converted
             }
@@ -488,6 +542,7 @@ pub fn generate_value_holder(
     fields: &[FieldOptionality],
     enable_koruma: bool,
     enable_koruma_fluent: bool,
+    struct_serde: Option<&SerdeStructAttrs>,
 ) -> (TokenStream, Vec<String>, bool) {
     let has_skipped_fields = fields.iter().any(|f| f.skip);
     let fields_requiring_required: Vec<String> = fields
@@ -512,12 +567,16 @@ pub fn generate_value_holder(
             let has_newtype = f.validation.is_newtype;
             let has_nested = f.composition.is_nested();
             let has_required_if = f.required_if.is_some();
+            let has_nested_list = f.composition.is_nested_list() && f.validation.is_nested;
+            let has_phone_country = f.phone_country.is_some();
 
             if needs_required
                 || has_existing_validations
                 || has_newtype
                 || has_nested
                 || has_required_if
+                || has_nested_list
+                || has_phone_country
             {
                 let mut koruma_items: Vec<TokenStream> = Vec::new();
 
@@ -533,6 +592,10 @@ pub fn generate_value_holder(
                     koruma_items.push(quote! {
                         #validator::<Option<_>>::builder().when(#when)
                     });
+                }
+
+                if let Some(rule) = &f.phone_country {
+                    koruma_items.push(phone_validator_builder_tokens(rule));
                 }
 
                 let existing_validations: Vec<TokenStream> = f
@@ -558,6 +621,14 @@ pub fn generate_value_holder(
                     .collect();
                 koruma_items.extend(element_validations);
 
+                if has_nested_list {
+                    let nested_list_validator =
+                        format_ident!("{}FormNestedListValidation", original_input.ident);
+                    koruma_items.push(quote! {
+                        #nested_list_validator::<_>::builder()
+                    });
+                }
+
                 let mut attrs: Vec<TokenStream> = Vec::new();
 
                 if !koruma_items.is_empty() {
@@ -567,7 +638,7 @@ pub fn generate_value_holder(
                 if f.validation.is_newtype {
                     attrs.insert(0, quote! { #[koruma(newtype)] });
                 }
-                if f.validation.is_nested {
+                if f.validation.is_nested && !has_nested_list {
                     attrs.insert(0, quote! { #[koruma(nested)] });
                 }
 
@@ -587,6 +658,33 @@ pub fn generate_value_holder(
     let required_if_validator_tokens = match (&required_if_validator_ident, needs_koruma_derive) {
         (Some(validator), true) => generate_required_if_validator(validator),
         _ => quote! {},
+    };
+
+    let phone_validator_ident = fields.iter().filter(|f| !f.skip).find_map(|f| {
+        f.phone_country
+            .as_ref()
+            .map(|rule| rule.validator().clone())
+    });
+    let phone_validator_tokens = match (&phone_validator_ident, needs_koruma_derive) {
+        (Some(validator), true) => generate_phone_country_validator(validator),
+        _ => quote! {},
+    };
+
+    let nested_list_validator_ident = fields
+        .iter()
+        .find(|f| !f.skip && f.composition.is_nested_list() && f.validation.is_nested)
+        .map(|_| format_ident!("{}FormNestedListValidation", original_input.ident));
+    let nested_list_validator_tokens = match (&nested_list_validator_ident, needs_koruma_derive) {
+        (Some(validator), true) => generate_nested_list_validator(validator),
+        _ => quote! {},
+    };
+
+    let struct_serde_attr: TokenStream = if cfg!(feature = "serde") {
+        struct_serde
+            .map(SerdeStructAttrs::holder_tokens)
+            .unwrap_or_default()
+    } else {
+        TokenStream::new()
     };
 
     let has_custom_defaults = fields.iter().any(|f| !f.skip && f.default_expr.is_some());
@@ -637,8 +735,16 @@ pub fn generate_value_holder(
                 .get(&field_name.to_string())
                 .cloned()
                 .unwrap_or_default();
+            let serde_attr: TokenStream = if cfg!(feature = "serde") {
+                f.serde
+                    .as_ref()
+                    .map(|s| s.holder_tokens())
+                    .unwrap_or_default()
+            } else {
+                TokenStream::new()
+            };
             quote! {
-                #(#attrs)* pub #field_name: #field_type
+                #(#attrs)* #serde_attr pub #field_name: #field_type
             }
         })
         .collect();
@@ -647,11 +753,15 @@ pub fn generate_value_holder(
         .iter()
         .filter(|f| !f.skip)
         .filter_map(|f| match &f.composition {
-            FieldComposition::List { item } => {
+            FieldComposition::List { holder_item: item, .. } => {
                 let field_name = &f.field_name;
                 let add_name = format_ident!("add_{}", field_name);
                 let remove_name = format_ident!("remove_{}", field_name);
+                let insert_name = format_ident!("insert_{}", field_name);
+                let move_name = format_ident!("move_{}", field_name);
+                let swap_name = format_ident!("swap_{}", field_name);
                 let items_name = format_ident!("{}_items", field_name);
+                let items_mut_name = format_ident!("{}_items_mut", field_name);
                 if f.was_optional {
                     Some(quote! {
                         /// Append one item, creating the list if the field was `None`.
@@ -670,6 +780,34 @@ pub fn generate_value_holder(
                         pub fn #items_name(&self) -> &[#item] {
                             self.#field_name.as_deref().unwrap_or(&[])
                         }
+
+                        /// Insert one item at `index`, creating the list if the field was `None`.
+                        pub fn #insert_name(&mut self, index: usize, value: #item) {
+                            self.#field_name.get_or_insert_with(::std::vec::Vec::new).insert(index, value);
+                        }
+
+                        /// Move the item at `from` to `to` (no-op when `from == to` or the field is `None`).
+                        pub fn #move_name(&mut self, from: usize, to: usize) {
+                            if from == to {
+                                return;
+                            }
+                            if let ::core::option::Option::Some(items) = self.#field_name.as_mut() {
+                                let item = items.remove(from);
+                                items.insert(to, item);
+                            }
+                        }
+
+                        /// Swap the items at `a` and `b` (no-op when the field is `None`).
+                        pub fn #swap_name(&mut self, a: usize, b: usize) {
+                            if let ::core::option::Option::Some(items) = self.#field_name.as_mut() {
+                                items.swap(a, b);
+                            }
+                        }
+
+                        /// Mutably borrow the current items, creating the list if the field was `None`.
+                        pub fn #items_mut_name(&mut self) -> &mut [#item] {
+                            self.#field_name.get_or_insert_with(::std::vec::Vec::new).as_mut_slice()
+                        }
                     })
                 } else {
                     Some(quote! {
@@ -687,6 +825,30 @@ pub fn generate_value_holder(
                         /// Borrow the current items.
                         pub fn #items_name(&self) -> &[#item] {
                             &self.#field_name
+                        }
+
+                        /// Insert one item at `index`.
+                        pub fn #insert_name(&mut self, index: usize, value: #item) {
+                            self.#field_name.insert(index, value);
+                        }
+
+                        /// Move the item at `from` to `to` (no-op when `from == to`).
+                        pub fn #move_name(&mut self, from: usize, to: usize) {
+                            if from == to {
+                                return;
+                            }
+                            let item = self.#field_name.remove(from);
+                            self.#field_name.insert(to, item);
+                        }
+
+                        /// Swap the items at `a` and `b`.
+                        pub fn #swap_name(&mut self, a: usize, b: usize) {
+                            self.#field_name.swap(a, b);
+                        }
+
+                        /// Mutably borrow the current items.
+                        pub fn #items_mut_name(&mut self) -> &mut [#item] {
+                            &mut self.#field_name
                         }
                     })
                 }
@@ -731,7 +893,7 @@ pub fn generate_value_holder(
     let mut from_where_clause = where_clause.cloned();
     let mut new_predicates: Vec<syn::WherePredicate> = Vec::new();
     for f in fields {
-        if !f.skip && !f.was_optional && f.wrap_in_option {
+        if !f.skip && !f.was_optional && f.wrap_in_option && f.default_expr.is_none() {
             let original_type = &f.original_type;
             new_predicates.push(syn::parse_quote!(#original_type: ::core::default::Default));
         }
@@ -793,6 +955,10 @@ pub fn generate_value_holder(
                     escaped
                 }
 
+                #[allow(
+                    clippy::too_many_arguments,
+                    reason = "form reconstruction takes each skipped source field from its application owner"
+                )]
                 pub fn into_original(
                     self,
                     #(#skipped_params),*
@@ -842,8 +1008,11 @@ pub fn generate_value_holder(
     let mut tokens = quote! {
         #conversion_error_type
         #required_if_validator_tokens
+        #phone_validator_tokens
+        #nested_list_validator_tokens
         #derive_output
         #builder_attr
+        #struct_serde_attr
         pub struct #wrapped_ident #ty_generics #where_clause {
             #(#field_definitions),*
         }
@@ -882,8 +1051,135 @@ pub fn validation_issue_key_for_kind(kind: &str) -> String {
     if kind.ends_with("FormRequiredIfValidation") {
         return "validation.required".to_string();
     }
+    if kind.ends_with("FormPhoneCountryValidation") {
+        return "validation.phone_number".to_string();
+    }
+    if kind.ends_with("FormNestedListValidation") {
+        return "validation.invalid".to_string();
+    }
     let stem = kind.strip_suffix("Validation").unwrap_or(kind);
     format!("validation.{}", stem.to_snake_case())
+}
+
+fn phone_validator_builder_tokens(rule: &PhoneCountryRule) -> TokenStream {
+    let validator = rule.validator();
+    match rule {
+        PhoneCountryRule::Sibling {
+            field,
+            sibling_wrapped: true,
+            ..
+        } => quote! {
+            #validator::<_>::builder()
+                .maybe_country(
+                    self.#field
+                        .as_ref()
+                        .map(::gpui_form::phone::PhoneCountry::phone_country_id)
+                )
+                .label(
+                    self.#field
+                        .as_ref()
+                        .map(::gpui_form::phone::PhoneCountry::phone_country_label)
+                        .unwrap_or_default()
+                )
+        },
+        PhoneCountryRule::Sibling {
+            field,
+            sibling_wrapped: false,
+            ..
+        } => quote! {
+            #validator::<_>::builder()
+                .maybe_country(::core::option::Option::Some(
+                    ::gpui_form::phone::PhoneCountry::phone_country_id(&self.#field)
+                ))
+                .label(::gpui_form::phone::PhoneCountry::phone_country_label(&self.#field))
+        },
+        PhoneCountryRule::StaticRegion { region, .. } => quote! {
+            #validator::<_>::builder()
+                .maybe_country(::gpui_form::phone::parse_phone_country_code(#region))
+                .label(::std::string::String::from(#region))
+        },
+    }
+}
+
+fn generate_phone_country_validator(validator: &syn::Ident) -> TokenStream {
+    quote! {
+        /// Cross-field phone-country validator desugared from
+        /// `component(phone_input(country = <field>))` /
+        /// `component(phone_input(region = "XX"))`.
+        #[doc(hidden)]
+        #[derive(Clone, Debug)]
+        #[::koruma::validator]
+        pub struct #validator<T> {
+            /// Selected country captured per validation run (`None` falls
+            /// back to global validation).
+            country: ::core::option::Option<::gpui_form::phone::country::Id>,
+            /// User-facing country label for error messages.
+            label: ::std::string::String,
+            /// Presence-only slot; never captured — the validated value
+            /// arrives as `validate`'s argument.
+            #[koruma(value, skip_capture)]
+            actual: ::core::option::Option<T>,
+        }
+
+        impl<T: ::core::convert::AsRef<str>> ::koruma::Validate<::core::option::Option<T>>
+            for #validator<T>
+        {
+            fn validate(&self, value: &::core::option::Option<T>) -> bool {
+                ::gpui_form::phone::validate_phone_number_for_optional_country(
+                    value.as_ref(),
+                    self.country,
+                    &self.label,
+                )
+            }
+        }
+
+        impl<T: ::core::convert::AsRef<str>> ::koruma::Validate<T> for #validator<T> {
+            fn validate(&self, value: &T) -> bool {
+                ::gpui_form::phone::validate_phone_number_for_optional_country(
+                    Some(value),
+                    self.country,
+                    &self.label,
+                )
+            }
+        }
+
+        impl<T> ::core::fmt::Display for #validator<T> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                f.write_str("Not a valid phone number.")
+            }
+        }
+    }
+}
+
+fn generate_nested_list_validator(validator: &syn::Ident) -> TokenStream {
+    quote! {
+        /// Per-item nested validation desugared from
+        /// `component(list(item = nested))` with `#[koruma(nested)]`
+        /// (koruma cannot expand `#[koruma(nested)]` on a `Vec` field).
+        #[doc(hidden)]
+        #[derive(Clone, Debug)]
+        #[::koruma::validator]
+        pub struct #validator<V> {
+            #[koruma(value)]
+            actual: V,
+        }
+
+        impl<H: ::koruma::ValidateExt> ::koruma::Validate<::std::vec::Vec<H>>
+            for #validator<::std::vec::Vec<H>>
+        {
+            fn validate(&self, value: &::std::vec::Vec<H>) -> bool {
+                value
+                    .iter()
+                    .all(|item| <H as ::koruma::ValidateExt>::validate(item).is_ok())
+            }
+        }
+
+        impl<V> ::core::fmt::Display for #validator<V> {
+            fn fmt(&self, f: &mut ::core::fmt::Formatter<'_>) -> ::core::fmt::Result {
+                f.write_str("One or more entries are invalid.")
+            }
+        }
+    }
 }
 
 fn generate_required_if_validator(validator: &syn::Ident) -> TokenStream {
@@ -952,6 +1248,12 @@ fn generate_koruma_i18n_impl(
     for f in fields.iter().filter(|f| !f.skip) {
         if let Some(rule) = &f.required_if {
             kinds.insert(rule.validator.to_string());
+        }
+        if let Some(rule) = &f.phone_country {
+            kinds.insert(rule.validator().to_string());
+        }
+        if f.composition.is_nested_list() && f.validation.is_nested {
+            kinds.insert(format!("{}FormNestedListValidation", original_input.ident));
         }
     }
 

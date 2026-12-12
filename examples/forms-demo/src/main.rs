@@ -149,7 +149,7 @@ pub struct Signup {
     #[koruma(newtype)]
     pub code: RequestCode,
 
-    #[gpui_form(component(date_picker))]
+    #[gpui_form(component(date_picker(min = "1900-01-01")))]
     pub birth_date: Option<chrono::NaiveDate>,
 
     #[gpui_form(component(nested))]
@@ -750,6 +750,14 @@ impl FormsDemo {
                     line.push_str(&format!(" (item: {item})"));
                     if let Some(add_label) = add_label {
                         line.push_str(&format!(" [add: {add_label}]"));
+                    }
+                },
+                FormSchemaComponent::DatePicker { min, max } => {
+                    if let Some(min) = min {
+                        line.push_str(&format!(" (min: {min})"));
+                    }
+                    if let Some(max) = max {
+                        line.push_str(&format!(" (max: {max})"));
                     }
                 },
                 _ => {},
@@ -1446,7 +1454,7 @@ mod tests {
         assert_eq!(
             SignupFormValueHolder::validation_issue_key("LenValidation"),
             "validation.len",
-            "M3: the tags each(LenValidation) element validator promotes LenValidation into the emitted kind match; kinds that live only inside newtype validators still fall back to validation.invalid"
+            "the tags each(LenValidation) element validator promotes LenValidation into the emitted kind match; kinds that live only inside newtype validators still fall back to validation.invalid"
         );
         assert_eq!(
             SignupFormValueHolder::validation_issue_key("OnlyInsideNewtypeValidation"),
@@ -2005,11 +2013,18 @@ mod nested_and_list_tests {
         let composed = SignupFormPath::address_root().join(&AddressFormPath::city());
         assert_eq!(composed.to_string(), "address.city");
         assert_eq!(composed.field_index(), None);
+        // Multi-segment paths have no dense index, but are recorded by
+        // full path: touching one marks exactly that nested path.
         let mut untouched = SignupFormState::new(SignupFormValueHolder::default());
         untouched.touch(&composed);
-        assert!(
-            untouched.touched_fields().is_empty(),
-            "composed multi-segment paths have no dense index in v1"
+        assert!(untouched.is_touched(&composed));
+        assert_eq!(
+            untouched
+                .touched_fields()
+                .iter()
+                .map(|path| path.to_string())
+                .collect::<Vec<_>>(),
+            vec!["address.city"]
         );
     }
 
@@ -2069,6 +2084,17 @@ mod schema_export_tests {
         assert_eq!(state.depends_on.as_deref(), Some("country"));
 
         assert_eq!(
+            schema
+                .field("birth_date")
+                .expect("birth_date entry")
+                .component,
+            FormSchemaComponent::DatePicker {
+                min: Some("1900-01-01".to_string()),
+                max: None,
+            }
+        );
+
+        assert_eq!(
             schema.field("address").expect("address entry").component,
             FormSchemaComponent::Nested {
                 form_struct: "Address".to_string(),
@@ -2111,5 +2137,10 @@ mod schema_export_tests {
             "{lines:?}"
         );
         assert!(lines[12].contains("tags: list (item: input)"), "{lines:?}");
+        assert!(
+            lines[10].contains("birth_date: date_picker")
+                && lines[10].contains("(min: 1900-01-01)"),
+            "{lines:?}"
+        );
     }
 }

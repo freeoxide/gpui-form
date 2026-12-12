@@ -4,6 +4,11 @@ use heck::{ToKebabCase as _, ToPascalCase as _};
 
 inventory::collect!(GpuiFormShape);
 
+/// Serde helper: `true` when the flag is `false` (skip default booleans).
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
 #[derive(Debug)]
 pub struct GpuiFormShape {
     pub struct_name: &'static str,
@@ -44,6 +49,28 @@ impl GpuiFormShape {
                 .components
                 .iter()
                 .any(|field| !field.validations.is_empty())
+    }
+
+    /// Unique wizard step names in first-appearance order, skipping fields
+    /// without a `step` hint.
+    pub fn step_names(&self) -> Vec<&'static str> {
+        let mut names: Vec<&'static str> = Vec::new();
+        for field in self.components {
+            if let Some(step) = field.layout.step
+                && !names.contains(&step)
+            {
+                names.push(step);
+            }
+        }
+        names
+    }
+
+    /// Fields assigned to `step`, in declaration order.
+    pub fn fields_for_step(&self, step: &str) -> Vec<&'static FieldVariant> {
+        self.components
+            .iter()
+            .filter(|field| field.layout.step.is_some_and(|name| name == step))
+            .collect()
     }
 
     pub const fn has_koruma(&self) -> bool {
@@ -285,6 +312,9 @@ pub enum FormSchemaComponent {
         /// (`phone_input(country = <field>)`), when recorded.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         country_field: Option<String>,
+        /// ISO region (`phone_input(region = "US")`), when recorded.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        region: Option<String>,
     },
     Checkbox,
     Switch,
@@ -297,9 +327,46 @@ pub enum FormSchemaComponent {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         max_depth: Option<usize>,
     },
-    Custom,
-    DatePicker,
+    Custom {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        display_name: Option<String>,
+        #[serde(default, skip_serializing_if = "is_false")]
+        clearable: bool,
+        #[serde(default, skip_serializing_if = "Vec::is_empty")]
+        suggested_imports: Vec<String>,
+        #[serde(
+            default,
+            skip_serializing_if = "crate::components::CustomRenderHint::is_default"
+        )]
+        render_hint: crate::components::CustomRenderHint,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        wrapper: Option<String>,
+    },
+    DatePicker {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<String>,
+    },
     FilePicker,
+    Textarea {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min_rows: Option<usize>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max_rows: Option<usize>,
+    },
+    Radio {
+        #[serde(default, skip_serializing_if = "is_false")]
+        horizontal: bool,
+    },
+    Slider {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        min: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        max: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        step: Option<String>,
+    },
     /// The field composes another `#[derive(GpuiForm)]` struct.
     Nested {
         /// The nested form struct name (e.g. `"Address"`).
@@ -307,10 +374,12 @@ pub enum FormSchemaComponent {
     },
     /// An editable `Vec<T>` field.
     List {
-        /// The scalar component kind rendered per item.
+        /// The component kind rendered per item: scalar kinds, `nested`,
+        /// or `custom`.
         item: crate::components::ComponentKind,
-        /// The nested item form struct name; `None` for scalar items (the
-        /// only shipped shape in v1 — nested item forms are reserved).
+        /// The item struct name for nested/custom items (the `Vec` inner
+        /// type for `nested`, the custom shape for `custom`); `None` for
+        /// scalar items.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         item_struct: Option<String>,
         /// Optional add-button label override from `list(add_label = "...")`.
@@ -329,9 +398,12 @@ impl FormSchemaComponent {
             Self::Switch => crate::components::ComponentKind::Switch,
             Self::Select { .. } => crate::components::ComponentKind::Select,
             Self::InfiniteSelect { .. } => crate::components::ComponentKind::InfiniteSelect,
-            Self::Custom => crate::components::ComponentKind::Custom,
-            Self::DatePicker => crate::components::ComponentKind::DatePicker,
+            Self::Custom { .. } => crate::components::ComponentKind::Custom,
+            Self::DatePicker { .. } => crate::components::ComponentKind::DatePicker,
             Self::FilePicker => crate::components::ComponentKind::FilePicker,
+            Self::Textarea { .. } => crate::components::ComponentKind::Textarea,
+            Self::Radio { .. } => crate::components::ComponentKind::Radio,
+            Self::Slider { .. } => crate::components::ComponentKind::Slider,
             Self::Nested { .. } => crate::components::ComponentKind::Nested,
             Self::List { .. } => crate::components::ComponentKind::List,
         }
@@ -349,6 +421,7 @@ impl From<&crate::components::ComponentsBehaviour> for FormSchemaComponent {
             },
             ComponentsBehaviour::PhoneInput(options) => Self::PhoneInput {
                 country_field: options.country_field.map(str::to_string),
+                region: options.region.map(str::to_string),
             },
             ComponentsBehaviour::Checkbox => Self::Checkbox,
             ComponentsBehaviour::Switch => Self::Switch,
@@ -360,9 +433,34 @@ impl From<&crate::components::ComponentsBehaviour> for FormSchemaComponent {
                 searchable: options.searchable,
                 max_depth: options.max_depth,
             },
-            ComponentsBehaviour::Custom => Self::Custom,
-            ComponentsBehaviour::DatePicker => Self::DatePicker,
+            ComponentsBehaviour::Custom(options) => Self::Custom {
+                display_name: options.display_name.map(str::to_string),
+                clearable: options.clearable,
+                suggested_imports: options
+                    .suggested_imports
+                    .iter()
+                    .map(|import| (*import).to_string())
+                    .collect(),
+                render_hint: options.render_hint,
+                wrapper: options.wrapper.map(str::to_string),
+            },
+            ComponentsBehaviour::DatePicker(options) => Self::DatePicker {
+                min: options.min.map(str::to_string),
+                max: options.max.map(str::to_string),
+            },
             ComponentsBehaviour::FilePicker => Self::FilePicker,
+            ComponentsBehaviour::Textarea(options) => Self::Textarea {
+                min_rows: options.min_rows,
+                max_rows: options.max_rows,
+            },
+            ComponentsBehaviour::Radio(options) => Self::Radio {
+                horizontal: options.horizontal,
+            },
+            ComponentsBehaviour::Slider(options) => Self::Slider {
+                min: options.min.map(str::to_string),
+                max: options.max.map(str::to_string),
+                step: options.step.map(str::to_string),
+            },
             ComponentsBehaviour::Nested(options) => Self::Nested {
                 form_struct: options.form_struct.to_string(),
             },
@@ -387,6 +485,14 @@ pub struct FormSchemaLayout {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub placeholder: Option<String>,
     pub width: crate::layout::LayoutWidth,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<String>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub disabled: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub collapsible: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub columns: Option<u8>,
 }
 
 impl From<&FieldLayout> for FormSchemaLayout {
@@ -397,6 +503,10 @@ impl From<&FieldLayout> for FormSchemaLayout {
             description: layout.description.map(str::to_string),
             placeholder: layout.placeholder.map(str::to_string),
             width: layout.width,
+            step: layout.step.map(str::to_string),
+            disabled: layout.disabled,
+            collapsible: layout.collapsible,
+            columns: layout.columns,
         }
     }
 }
@@ -515,6 +625,28 @@ impl FormSchema {
     /// Field names in declaration order (skipped fields are absent).
     pub fn field_names(&self) -> impl Iterator<Item = &str> {
         self.fields.iter().map(|field| field.name.as_str())
+    }
+
+    /// Unique wizard step names in first-appearance order, skipping fields
+    /// without a `step` hint.
+    pub fn steps(&self) -> Vec<&str> {
+        let mut names: Vec<&str> = Vec::new();
+        for field in &self.fields {
+            if let Some(step) = field.layout.step.as_deref()
+                && !names.contains(&step)
+            {
+                names.push(step);
+            }
+        }
+        names
+    }
+
+    /// Fields assigned to `step`, in declaration order.
+    pub fn fields_for_step(&self, step: &str) -> Vec<&FormSchemaField> {
+        self.fields
+            .iter()
+            .filter(|field| field.layout.step.as_deref() == Some(step))
+            .collect()
     }
 
     /// True when koruma validation is enabled and at least one field carries
@@ -746,11 +878,13 @@ mod tests {
         let phone =
             FormSchemaComponent::from(&ComponentsBehaviour::PhoneInput(PhoneInputBehaviour {
                 country_field: Some("country"),
+                region: None,
             }));
         assert_eq!(
             phone,
             FormSchemaComponent::PhoneInput {
                 country_field: Some("country".to_string()),
+                region: None,
             }
         );
         assert_eq!(phone.kind(), crate::components::ComponentKind::PhoneInput);
@@ -824,5 +958,291 @@ mod tests {
         assert_eq!(field.layout.section, None);
         assert_eq!(field.depends_on, None);
         assert_eq!(field.layout.width, crate::layout::LayoutWidth::Full);
+        assert_eq!(field.layout.step, None);
+        assert!(!field.layout.disabled);
+        assert!(!field.layout.collapsible);
+        assert_eq!(field.layout.columns, None);
+    }
+
+    #[test]
+    fn step_helpers_shape_and_schema() {
+        use crate::layout::FieldLayout;
+        const FIELDS: [FieldVariant; 5] = [
+            FieldVariant::new("a", "String", false, ComponentsBehaviour::Input)
+                .with_layout(FieldLayout::new().with_step(Some("Account"))),
+            FieldVariant::new("b", "String", false, ComponentsBehaviour::Input),
+            FieldVariant::new("c", "String", false, ComponentsBehaviour::Input)
+                .with_layout(FieldLayout::new().with_step(Some("Profile"))),
+            FieldVariant::new("d", "String", false, ComponentsBehaviour::Input)
+                .with_layout(FieldLayout::new().with_step(Some("Account"))),
+            FieldVariant::new("e", "String", false, ComponentsBehaviour::Input)
+                .with_layout(FieldLayout::new().with_step(Some("Profile"))),
+        ];
+        let shape = GpuiFormShape::new("Wizard", &FIELDS, "src/w.rs", false);
+        assert_eq!(shape.step_names(), vec!["Account", "Profile"]);
+        let account: Vec<&str> = shape
+            .fields_for_step("Account")
+            .iter()
+            .map(|field| field.field_name)
+            .collect();
+        assert_eq!(account, vec!["a", "d"]);
+        assert!(shape.fields_for_step("Missing").is_empty());
+
+        let schema = FormSchema::from(&shape);
+        assert_eq!(schema.steps(), vec!["Account", "Profile"]);
+        let profile: Vec<&str> = schema
+            .fields_for_step("Profile")
+            .iter()
+            .map(|field| field.name.as_str())
+            .collect();
+        assert_eq!(profile, vec!["c", "e"]);
+        assert!(schema.fields_for_step("Nope").is_empty());
+        // No-step shape yields no steps.
+        const PLAIN_FIELDS: [FieldVariant; 1] = [FieldVariant::new(
+            "x",
+            "String",
+            false,
+            ComponentsBehaviour::Input,
+        )];
+        let plain = GpuiFormShape::new("Plain", &PLAIN_FIELDS, "src/p.rs", false);
+        assert!(plain.step_names().is_empty());
+    }
+
+    #[test]
+    fn layout_new_fields_project_and_round_trip() {
+        use crate::layout::FieldLayout;
+        const FIELDS: [FieldVariant; 1] =
+            [
+                FieldVariant::new("name", "String", false, ComponentsBehaviour::Input).with_layout(
+                    FieldLayout::new()
+                        .with_step(Some("Account"))
+                        .with_disabled(true)
+                        .with_collapsible(true)
+                        .with_columns(Some(2)),
+                ),
+            ];
+        let shape = GpuiFormShape::new("Demo", &FIELDS, "src/demo.rs", false);
+        let schema = FormSchema::from(&shape);
+        let layout = &schema.field("name").unwrap().layout;
+        assert_eq!(layout.step.as_deref(), Some("Account"));
+        assert!(layout.disabled);
+        assert!(layout.collapsible);
+        assert_eq!(layout.columns, Some(2));
+
+        let json = serde_json::to_string(&schema).unwrap();
+        assert!(json.contains(r#""step":"Account""#), "{json}");
+        assert!(json.contains(r#""disabled":true"#), "{json}");
+        assert!(json.contains(r#""collapsible":true"#), "{json}");
+        assert!(json.contains(r#""columns":2"#), "{json}");
+        let restored: FormSchema = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, schema);
+    }
+
+    #[test]
+    fn new_components_project_and_round_trip_json() {
+        use crate::components::{
+            CustomComponentBehaviour, CustomRenderHint, DatePickerBehaviour, RadioBehaviour,
+            SliderBehaviour, TextareaBehaviour,
+        };
+        const FIELDS: [FieldVariant; 6] = [
+            FieldVariant::new(
+                "bio",
+                "String",
+                false,
+                ComponentsBehaviour::Textarea(TextareaBehaviour {
+                    min_rows: Some(2),
+                    max_rows: Some(6),
+                }),
+            ),
+            FieldVariant::new(
+                "choice",
+                "Choice",
+                false,
+                ComponentsBehaviour::Radio(RadioBehaviour { horizontal: true }),
+            ),
+            FieldVariant::new(
+                "volume",
+                "f32",
+                false,
+                ComponentsBehaviour::Slider(SliderBehaviour {
+                    min: Some("0"),
+                    max: Some("100"),
+                    step: Some("5"),
+                }),
+            ),
+            FieldVariant::new(
+                "birth",
+                "String",
+                false,
+                ComponentsBehaviour::DatePicker(DatePickerBehaviour {
+                    min: Some("2024-01-01"),
+                    max: Some("2024-12-31"),
+                }),
+            ),
+            FieldVariant::new(
+                "phone",
+                "String",
+                false,
+                ComponentsBehaviour::PhoneInput(crate::components::PhoneInputBehaviour {
+                    country_field: None,
+                    region: Some("FR"),
+                }),
+            ),
+            FieldVariant::new(
+                "tags",
+                "Vec<String>",
+                false,
+                ComponentsBehaviour::Custom(CustomComponentBehaviour {
+                    display_name: Some("Tags"),
+                    clearable: true,
+                    suggested_imports: &["crate::TagsInput", "crate::other::Thing"],
+                    render_hint: CustomRenderHint::Wrapper,
+                    wrapper: Some("crate::Wrap"),
+                }),
+            ),
+        ];
+        let shape = GpuiFormShape::new("All", &FIELDS, "src/all.rs", false);
+        let schema = FormSchema::from(&shape);
+        assert_eq!(
+            schema.field("bio").unwrap().component,
+            FormSchemaComponent::Textarea {
+                min_rows: Some(2),
+                max_rows: Some(6),
+            }
+        );
+        assert_eq!(
+            schema.field("choice").unwrap().component,
+            FormSchemaComponent::Radio { horizontal: true }
+        );
+        assert_eq!(
+            schema.field("volume").unwrap().component,
+            FormSchemaComponent::Slider {
+                min: Some("0".to_string()),
+                max: Some("100".to_string()),
+                step: Some("5".to_string()),
+            }
+        );
+        assert_eq!(
+            schema.field("birth").unwrap().component,
+            FormSchemaComponent::DatePicker {
+                min: Some("2024-01-01".to_string()),
+                max: Some("2024-12-31".to_string()),
+            }
+        );
+        assert_eq!(
+            schema.field("phone").unwrap().component,
+            FormSchemaComponent::PhoneInput {
+                country_field: None,
+                region: Some("FR".to_string()),
+            }
+        );
+        assert_eq!(
+            schema.field("tags").unwrap().component,
+            FormSchemaComponent::Custom {
+                display_name: Some("Tags".to_string()),
+                clearable: true,
+                suggested_imports: vec![
+                    "crate::TagsInput".to_string(),
+                    "crate::other::Thing".to_string(),
+                ],
+                render_hint: CustomRenderHint::Wrapper,
+                wrapper: Some("crate::Wrap".to_string()),
+            }
+        );
+        assert_eq!(
+            schema.field("bio").unwrap().kind(),
+            crate::components::ComponentKind::Textarea
+        );
+        assert_eq!(
+            schema.field("choice").unwrap().kind(),
+            crate::components::ComponentKind::Radio
+        );
+        assert_eq!(
+            schema.field("volume").unwrap().kind(),
+            crate::components::ComponentKind::Slider
+        );
+
+        let json = serde_json::to_string(&schema).unwrap();
+        for tag in [
+            "textarea",
+            "radio",
+            "slider",
+            "date_picker",
+            "phone_input",
+            "custom",
+        ] {
+            assert!(
+                json.contains(&format!(r#""component":"{tag}""#)),
+                "{tag} in {json}"
+            );
+        }
+        assert!(json.contains(r#""region":"FR""#), "{json}");
+        assert!(json.contains(r#""render_hint":"wrapper""#), "{json}");
+        let restored: FormSchema = serde_json::from_str(&json).unwrap();
+        assert_eq!(restored, schema);
+    }
+
+    #[test]
+    fn legacy_custom_and_date_picker_json_still_deserialize() {
+        let date: FormSchemaComponent =
+            serde_json::from_str(r#"{"component":"date_picker"}"#).expect("legacy date_picker");
+        assert_eq!(
+            date,
+            FormSchemaComponent::DatePicker {
+                min: None,
+                max: None,
+            }
+        );
+        assert_eq!(date.kind(), crate::components::ComponentKind::DatePicker);
+        // Serializing the defaulted struct variant omits every default field.
+        assert_eq!(
+            serde_json::to_string(&date).unwrap(),
+            r#"{"component":"date_picker"}"#
+        );
+
+        let custom: FormSchemaComponent =
+            serde_json::from_str(r#"{"component":"custom"}"#).expect("legacy custom");
+        assert_eq!(
+            custom,
+            FormSchemaComponent::Custom {
+                display_name: None,
+                clearable: false,
+                suggested_imports: Vec::new(),
+                render_hint: crate::components::CustomRenderHint::Default,
+                wrapper: None,
+            }
+        );
+        assert_eq!(custom.kind(), crate::components::ComponentKind::Custom);
+        assert_eq!(
+            serde_json::to_string(&custom).unwrap(),
+            r#"{"component":"custom"}"#
+        );
+    }
+
+    #[test]
+    fn default_new_components_serialize_minimally_and_round_trip() {
+        for (component, tag) in [
+            (
+                FormSchemaComponent::Textarea {
+                    min_rows: None,
+                    max_rows: None,
+                },
+                "textarea",
+            ),
+            (FormSchemaComponent::Radio { horizontal: false }, "radio"),
+            (
+                FormSchemaComponent::Slider {
+                    min: None,
+                    max: None,
+                    step: None,
+                },
+                "slider",
+            ),
+        ] {
+            let json = serde_json::to_string(&component).unwrap();
+            assert_eq!(json, format!(r#"{{"component":"{tag}"}}"#), "{component:?}");
+            let restored: FormSchemaComponent = serde_json::from_str(&json).unwrap();
+            assert_eq!(restored, component);
+        }
     }
 }

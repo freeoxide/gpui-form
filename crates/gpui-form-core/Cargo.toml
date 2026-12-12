@@ -20,9 +20,11 @@ workspace = true
 
 [features]
 default = []
+koruma = [ "dep:koruma" ]
 phone = [ "dep:phonenumber" ]
 
 [dependencies]
+koruma = { optional = true, workspace = true }
 phonenumber = { optional = true, workspace = true }
 
 [dev-dependencies]

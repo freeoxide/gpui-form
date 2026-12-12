@@ -56,19 +56,31 @@ sections by name instead of transcribing them.
 - `infinite_select` for cascading/nested enum trees; derive `InfiniteSelect`
   and `PartialEq` on the enum tree.
 - `phone_input` for phone fields (`phone` feature); bare form validates any
-  globally valid number, `phone_input(country = <field>)` binds a sibling
-  country-select field.
-- `date_picker` for single dates; `file_picker` for native path selection on
-  `PathBuf` fields.
+  globally valid number, `phone_input(country = <field>)` binds a sibling field
+  (type must implement `PhoneCountry`; `country::Id` does), and
+  `phone_input(region = "US")` uses a static ISO region. With koruma enabled
+  both enforce at the value layer (`validation.phone_number`).
+- `date_picker` for single dates, optionally bounded:
+  `date_picker(min = "2026-01-01", max = <expr>)` (ISO literals or expressions);
+  `file_picker` for native path selection on `PathBuf` fields.
+- `textarea` for multi-line text (optional `min_rows`/`max_rows`);
+  `radio` for enum choice groups (optional `horizontal`; value-only, enum
+  must derive `EnumIter` + `PartialEq` + `SelectItem` (and `Display`), with a
+  direct `strum` dependency in the consumer crate); `slider` for numeric ranges on primitive numeric fields only (optional
+  `min`/`max`/`step`).
 - `custom(...)` when the app owns the state/widget contract (state derive,
   `custom_component_shape!`, optional `value_binding`).
 - `nested` to compose another `#[derive(GpuiForm)]` struct: the holder stores
   the nested form's `<Name>FormValueHolder`; add `#[koruma(nested)]` on the
   source field to run the nested validators through the outer `validate()`.
 - `list(item = <scalar kind>)` to edit a `Vec<T>`: the holder gains
-  `add_<field>` / `remove_<field>` / `<field>_items`, and `each(...)`
-  element validators report failures per item index. v1 is scalar items
-  only (`item = nested` and `item = custom(...)` are parse errors).
+  `add_<field>` / `remove_<field>` / `insert_<field>` / `move_<field>` /
+  `swap_<field>` / `<field>_items` / `<field>_items_mut`, and `each(...)`
+  element validators report failures per item index.
+- `list(item = nested)` stores `Vec<ItemFormValueHolder>` (elementwise
+  conversions); under `#[koruma(nested)]` use `<field>_item_errors(index)` /
+  `<field>_failing_items()` / typed-index `error_for`.
+- `list(item = custom(shape = ..., component = ...))` for custom items.
 
 Full syntax inventory: root `README.md` §Component Syntax, or
 `references/api-map.md`.
@@ -99,10 +111,27 @@ Full syntax inventory: root `README.md` §Component Syntax, or
 - For repeated fields, name an item with `<field>(index)` — a typed index
   segment, never a formatted string (`tags.2`). `error_for(&TagsFormPath::tags(2))`
   is `Some` only when item 2 failed; `tags_element_error(2)` exposes the
-  element error directly. Touched/dirty track the whole list through
-  `<field>_root()` in v1.
+  element error directly, and nested lists expose
+  `<field>_item_errors(index)` / `<field>_failing_items()`. Dirty/patch track
+  the whole list through `<field>_root()`; touched tracks per-item paths too,
+  remapped automatically by the facade list ops (`insert_*`/`move_*`/`swap_*`/
+  `remove_*` — direct holder mutation cannot remap).
 - For layout intent, attach non-rendering hints with `section`, `label`,
-  `description`, `placeholder`, and `width`.
+  `description`, `placeholder`, `width`, plus wizard/group hints `step`,
+  `disabled`, `collapsible`, and `columns = N`. Read steps back with
+  `FormSchema::steps()` / `fields_for_step(step)`.
+- For per-field reset/validation on the facade, use `reset_field(&path)`
+  (baseline value + touched cleared) and, on koruma facades,
+  `validate_field(&path)` (re-runs whole-form validation, returns that
+  field's error).
+- For custom components that need tooling metadata, add introspection to
+  `component(custom(...))`: `display_name`, `clearable`, repeatable
+  `import = "..."`, `render_hint = default|component_new|placeholder|wrapper`,
+  `wrapper = <path>`. Shapes may also set the defaulted trait consts
+  `CustomComponentShape::{DISPLAY_NAME, CLEARABLE}`.
+- For text domains, use `gpui_form::text` pure slug/UUID helpers and
+  (`koruma` feature) `SlugValidation`/`UuidValidation` koruma validators;
+  email/URL stay canonical koruma-collection `EmailValidation`/`UrlValidation`.
 - For submit flows, add `#[gpui_form(submit)]` and drive the generated
   `<Name>FormSubmission` tracker yourself: `begin()` → your async save →
   `finish(result)`. Gate the button on `can_submit()` plus the facade's
@@ -147,9 +176,23 @@ Headless validation lives in `gpui_form::phone`:
 `validate_phone_number_for_country_label` (parsed country must match the
 selection), `validate_optional_phone_number` /
 `validate_required_phone_number` for explicit empty handling, plus
-`_for_country_label` variants. Implement `gpui_form::phone::PhoneCountry` on
-an app country enum once instead of duplicating parser and country-matching
-logic per UI. Details: root `README.md` §Phone Number Validation.
+`_for_country_label` variants, `parse_phone_country_code`, and
+`validate_phone_number_for_optional_country`. `country::Id` implements
+`PhoneCountry` directly; implement it on an app country enum once instead of
+duplicating parser and country-matching logic per UI. Generated
+`phone_input(country = <field>)` / `phone_input(region = "US")` enforce at
+the value layer when koruma is enabled on the struct (delegating through
+`PhoneCountry::phone_country_id` / `phone_country_label`); otherwise they are
+metadata/entity-layer only. Details: root `README.md` §Phone Number Validation.
+
+### Text validation (`koruma` feature)
+
+`gpui_form::text` pure helpers (`is_valid_slug`, `validate_optional_slug`,
+`validate_required_slug`, `is_valid_uuid`, `validate_optional_uuid`,
+`validate_required_uuid`) plus `SlugValidation`/`UuidValidation` koruma
+validators behind the facade `koruma` feature. Email/URL are canonical
+koruma-collection attrs (`EmailValidation`/`UrlValidation`; consumer enables
+koruma-collection `email`/`url`). Details: root `README.md` §Text validation.
 
 ### Serde and dirty tracking (`serde` feature)
 
@@ -159,10 +202,16 @@ is re-exported unconditionally; only the holder serde derives need the
 feature. Scope: `FormState` stores holder data only (no runtime UI state, no
 undo/redo); its own dirty/diff is boolean-level; holders with
 `#[gpui_form(skip)]` fields round-trip through serde but cannot fully
-reconstruct the source struct (per-field passthrough is backlog #15). For
+reconstruct the source struct. Per-field/struct passthrough is
+`#[gpui_form(serde(...))]` (holder-only; patch mirrors only wire keys
+`rename`/`alias`/`rename_all`/`deny_unknown_fields`; `flatten`/`transparent`/
+`crate`, serde-on-`skip`, and serde-without-component are compile errors;
+the `serde` feature is required). For
 field-level state, use the generated `<Name>FormState` facade instead: it
 composes `FormState` + `gpui_form::TouchedFields` and exposes `touch`,
-`is_touched`, `touched_fields`, `is_field_dirty`, `changed_fields`, and
+`is_touched`, `touched_fields`, `is_field_dirty`, `changed_fields`,
+`reset_field(&path)`, koruma-facade `validate_field(&path)`, facade list ops
+(`insert_*`/`move_*`/`swap_*` with automatic per-item touched remapping), and
 `patch()` (a `<Name>FormPatch` with one `Option<holder-field-type>` slot per
 non-skipped field; `Some(None)` = changed-to-cleared). Reset semantics:
 `reset_to_baseline()` clears touched, `reset_to_baseline_keeping_touched()`
@@ -179,11 +228,14 @@ change handlers — the derive does not wire events. Details: root `README.md`
 - Nested error recursion (`<field>_errors()`) requires the nested form to be
   a non-generic koruma form; plain `error_for` routing over the nested slot
   works for every nested field.
-- v1 list boundary: `Vec<T>` only, add/remove only (no reorder), scalar item
-  components only. Per-item input entities are app-authored — the derive
-  emits holder operations and metadata, not per-item subscriptions.
-- List-item paths have no dense touched index in v1; item-level touched
-  tracking arrives with the post-v1 milestone.
+- List boundary: `Vec<T>` only. Reorder (`insert_*`/`move_*`/`swap_*`/
+  `<field>_items_mut`) ships on holder and (except `items_mut`) facade.
+  Per-item input entities are still app-authored — the derive emits holder
+  operations and metadata, not per-item subscriptions (see
+  `docs/remaining-work-plan.md` in the repo).
+- List-item paths have no dense touched index (`field_index()` stays
+  root-only); per-item touched tracking ships on the facade and remaps
+  through facade list ops. Direct holder mutation cannot remap it.
 
 ### Field dependencies and conditional requiredness
 
@@ -258,9 +310,12 @@ calling unstable `str` methods. Details: root `README.md` §Localization
 ### Layout and section hints
 
 `section`, `label`, `description`, `placeholder`, `width = full | half |
-third` are metadata-only in v1: they describe intent, they do not drive GPUI
-rendering. Section grouping is order-preserving. Hints on
+third`, `step`, `disabled`, `collapsible`, `columns = N` are metadata-only:
+they describe intent, they do not drive GPUI rendering. Section grouping is
+order-preserving; wizard steps project via `FormSchema::steps()` /
+`fields_for_step(step)` without reordering. Hints on
 `#[gpui_form(skip)]` fields are ignored. Prototyping groups by `section`,
-prefers `label`, and emits `description` where it already produces help text;
-the width enum is re-exported as `gpui_form::LayoutWidth`. Details: root
-`README.md` §Layout and Section Hints.
+prefers `label`, emits `description` where it already produces help text,
+honours nested `disabled`/`collapsible`, and the width enum is re-exported
+as `gpui_form::LayoutWidth`. Details: root `README.md` §Layout and Section
+Hints.

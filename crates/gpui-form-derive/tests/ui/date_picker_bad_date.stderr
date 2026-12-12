@@ -1,0 +1,5 @@
+error: invalid date_picker bound `bad-date`: expected a valid YYYY-MM-DD date
+ --> tests/ui/date_picker_bad_date.rs:5:45
+  |
+5 |     #[gpui_form(component(date_picker(min = "bad-date")))]
+  |                                             ^^^^^^^^^^

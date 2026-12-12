@@ -2,7 +2,7 @@ use gpui::{
     AppContext as _, Context, Entity, IntoElement, Modifiers, Render, TestAppContext, Window,
 };
 use gpui_form_component::date_picker::{
-    DatePicker, DatePickerState, DateRangePicker, DateRangePickerState,
+    DatePicker, DatePickerState, DateRangePicker, DateRangePickerState, civil_date,
 };
 use jiff::civil::date;
 
@@ -172,5 +172,147 @@ async fn range_picker_rejects_out_of_bounds_ends_and_completes_in_bounds_ranges(
         picker_range(cx, &view),
         (Some(date(2025, 1, 6)), Some(date(2025, 1, 18))),
         "in-bounds endpoints must complete and commit the range"
+    );
+}
+
+#[test]
+fn civil_date_constructs_jiff_dates_in_const_context() {
+    const BOUND: jiff::civil::Date = civil_date(2025, 1, 5);
+    assert_eq!(BOUND, date(2025, 1, 5));
+    assert_eq!(civil_date(2024, 2, 29), date(2024, 2, 29));
+}
+
+#[gpui::test]
+async fn set_min_and_max_date_update_date_picker_bounds(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+
+    let (state, cx) = cx.add_window_view(DatePickerState::new);
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), None);
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(date(2025, 1, 5), cx);
+        state.set_max_date(date(2025, 1, 20), cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date_bound(), Some(date(2025, 1, 5)));
+        assert_eq!(state.max_date_bound(), Some(date(2025, 1, 20)));
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(date(2025, 1, 3), cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date_bound(), Some(date(2025, 1, 3)));
+        assert_eq!(state.max_date_bound(), Some(date(2025, 1, 20)));
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(None::<jiff::civil::Date>, cx);
+        state.set_max_date(None::<jiff::civil::Date>, cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), None);
+    });
+}
+
+#[gpui::test]
+async fn set_min_and_max_date_update_range_picker_bounds(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+
+    let (state, cx) = cx.add_window_view(DateRangePickerState::new);
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), None);
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(date(2025, 1, 5), cx);
+        state.set_max_date(date(2025, 1, 20), cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date_bound(), Some(date(2025, 1, 5)));
+        assert_eq!(state.max_date_bound(), Some(date(2025, 1, 20)));
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_max_date(date(2025, 1, 31), cx);
+        state.set_min_date(None::<jiff::civil::Date>, cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), Some(date(2025, 1, 31)));
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_max_date(None::<jiff::civil::Date>, cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), None);
+    });
+}
+
+#[gpui::test]
+async fn runtime_set_min_max_while_open_disables_previously_enabled_days(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+    // Start unbounded, seeded 2025-01-10, open calendar, then tighten bounds at runtime.
+    fn unbounded(window: &mut Window, cx: &mut Context<DatePickerView>) -> DatePickerView {
+        let state = cx.new(|cx| DatePickerState::new(window, cx));
+        state.update(cx, |state, cx| {
+            state.set_date(date(2025, 1, 10), window, cx)
+        });
+        DatePickerView { state }
+    }
+    let (view, cx) = cx.add_window_view(unbounded);
+    draw_frame(cx);
+    let input = cx
+        .debug_bounds("gpfd-date-picker-input")
+        .expect("input")
+        .center();
+    cx.simulate_click(input, Modifiers::none());
+    draw_frame(cx);
+    // Day 2025-01-25 is enabled before bounds are set.
+    let past_max_before = day_bounds(cx, "gpfd-day-2025-01-25");
+    let _ = past_max_before;
+    // Tighten bounds while picker is open.
+    let picker_state = cx.read(|app| view.read(app).state.clone());
+    picker_state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(date(2025, 1, 5), cx);
+        state.set_max_date(date(2025, 1, 20), cx);
+    });
+    draw_frame(cx);
+    // Previously-enabled 25th must now reject clicks.
+    let past_max = day_bounds(cx, "gpfd-day-2025-01-25");
+    cx.simulate_click(past_max, Modifiers::none());
+    assert_eq!(
+        picker_date(cx, &view),
+        Some(date(2025, 1, 10)),
+        "runtime max bound must reject previously-enabled day"
+    );
+    let before_min = day_bounds(cx, "gpfd-day-2025-01-01");
+    cx.simulate_click(before_min, Modifiers::none());
+    assert_eq!(
+        picker_date(cx, &view),
+        Some(date(2025, 1, 10)),
+        "runtime min bound must reject previously-enabled day"
+    );
+    let inside = day_bounds(cx, "gpfd-day-2025-01-15");
+    cx.simulate_click(inside, Modifiers::none());
+    assert_eq!(
+        picker_date(cx, &view),
+        Some(date(2025, 1, 15)),
+        "in-bounds day still selects after runtime bounds"
     );
 }

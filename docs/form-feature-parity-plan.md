@@ -1,5 +1,11 @@
 # Form feature parity plan
 
+> **Status note:** Milestones M1–M5 and backlog #3 follow-ups (nested/custom
+> list items, reorder, per-item touched/errors) are shipped. For current
+> status see [`docs/feature-backlog.md`](feature-backlog.md) and
+> [`docs/remaining-work-plan.md`](remaining-work-plan.md); the detail below is
+> retained as the historical plan.
+
 Status: **living** — executable plan for closing the react-hook-form / TanStack
 Form feature gaps in `gpui-form` (state, validation, submission, field
 collections) without breaking the headless-first architecture.

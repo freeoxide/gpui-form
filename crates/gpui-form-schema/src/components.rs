@@ -28,6 +28,12 @@ pub enum ComponentKind {
     Custom,
     DatePicker,
     FilePicker,
+    /// A multi-line text field (`Entity<TextareaState>` in gpui-kit 0.13).
+    Textarea,
+    /// A value-only radio group (no state entity; like Checkbox/Switch).
+    Radio,
+    /// A slider (`Entity<SliderState>` in gpui-kit 0.13).
+    Slider,
     /// A field whose type is itself a `#[derive(GpuiForm)]` struct, composed
     /// through the nested form's own generated holder. Value-only: renders no
     /// leaf control.
@@ -45,7 +51,7 @@ impl ComponentKind {
     pub const fn is_value_only_field(self) -> bool {
         matches!(
             self,
-            Self::Checkbox | Self::Switch | Self::Nested | Self::List
+            Self::Checkbox | Self::Switch | Self::Radio | Self::Nested | Self::List
         )
     }
 
@@ -63,9 +69,14 @@ impl ComponentKind {
                 | Self::InfiniteSelect
                 | Self::DatePicker
                 | Self::FilePicker
+                | Self::Textarea
+                | Self::Slider
         )
     }
 
+    /// `SliderState` is not `Focusable` in gpui-kit 0.13 (the styled widget
+    /// owns its focus handle) and `Radio` is value-only with no entity, so
+    /// neither joins this set; `TextareaState` is focusable like `InputState`.
     pub const fn focusable(self) -> bool {
         matches!(
             self,
@@ -75,13 +86,14 @@ impl ComponentKind {
                 | Self::Select
                 | Self::InfiniteSelect
                 | Self::FilePicker
+                | Self::Textarea
         )
     }
 
     pub const fn default_wraps_in_option(self) -> bool {
         matches!(
             self,
-            Self::Input | Self::NumberInput | Self::PhoneInput | Self::FilePicker
+            Self::Input | Self::NumberInput | Self::PhoneInput | Self::FilePicker | Self::Textarea
         )
     }
 }
@@ -143,6 +155,95 @@ pub struct PhoneInputBehaviour {
     /// sibling field (`phone_input(country = <field>)`); `None` accepts any
     /// globally valid number. Cross-field enforcement is app/render-layer.
     pub country_field: Option<&'static str>,
+    /// ISO region (`phone_input(region = "US")`) used as the default country
+    /// for entity-layer validation when set. Mutually exclusive with
+    /// `country_field` at parse time in codegen.
+    pub region: Option<&'static str>,
+}
+
+/// Behaviour payload for `component(textarea(...))`: optional row bounds
+/// forwarded to `TextareaState::auto_grow(min, max)` in generated code.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct TextareaBehaviour {
+    pub min_rows: Option<usize>,
+    pub max_rows: Option<usize>,
+}
+
+/// Behaviour payload for `component(radio(...))`: layout direction hint for
+/// the value-only radio group.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RadioBehaviour {
+    pub horizontal: bool,
+}
+
+/// Behaviour payload for `component(slider(...))`. Bounds are stored as
+/// canonical `&'static str` token strings (the inventory `const` contract);
+/// parse them with the `*_f32` helpers.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct SliderBehaviour {
+    pub min: Option<&'static str>,
+    pub max: Option<&'static str>,
+    pub step: Option<&'static str>,
+}
+
+impl SliderBehaviour {
+    pub fn min_f32(&self) -> Option<f32> {
+        self.min
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+    }
+
+    pub fn max_f32(&self) -> Option<f32> {
+        self.max
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
+    }
+
+    pub fn step_f32(&self) -> Option<f32> {
+        self.step
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)
+    }
+}
+
+/// Behaviour payload for `component(date_picker(...))`: optional bounds as
+/// canonical token strings (ISO literals or arbitrary expressions).
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct DatePickerBehaviour {
+    pub min: Option<&'static str>,
+    pub max: Option<&'static str>,
+}
+
+/// How prototyping should render a custom component.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CustomRenderHint {
+    #[default]
+    Default,
+    ComponentNew,
+    Placeholder,
+    Wrapper,
+}
+
+impl CustomRenderHint {
+    pub const fn is_default(&self) -> bool {
+        matches!(self, Self::Default)
+    }
+}
+
+/// Behaviour payload for `component(custom(...))` introspection metadata.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct CustomComponentBehaviour {
+    /// Human-readable component name for placeholders/docs.
+    pub display_name: Option<&'static str>,
+    /// Whether a clear action may be offered for this component.
+    pub clearable: bool,
+    /// Extra `use` paths the generated scaffold may need.
+    pub suggested_imports: &'static [&'static str],
+    /// How prototyping should render the component.
+    pub render_hint: CustomRenderHint,
+    /// App-owned wrapper type path when `render_hint` is `Wrapper`.
+    pub wrapper: Option<&'static str>,
 }
 
 /// Behaviour payload for `component(nested)`: `form_struct` names the nested
@@ -154,15 +255,19 @@ pub struct NestedBehaviour {
     pub form_struct: &'static str,
 }
 
-/// Behaviour payload for `component(list(item = ...))`: the scalar item kind,
-/// with `item_struct` reserved for nested item forms (not shipped in v1).
+/// Behaviour payload for `component(list(item = ...))`: the item kind, with
+/// `item_struct` naming the item form/shape struct for nested and custom
+/// items (`None` for scalar items).
 /// Stays `Copy` — behaviours box nothing (the inventory `const` contract).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ListBehaviour {
-    /// The scalar component kind rendered per item (`item = input`, ...).
+    /// The component kind rendered per item: scalar kinds
+    /// (`item = input`, ...), `nested` (item form struct), or `custom`
+    /// (item custom shape).
     pub item: ComponentKind,
-    /// The nested item form struct name; always `None` in v1 (nested item
-    /// forms are not shipped yet).
+    /// The nested/custom item struct name (e.g. `"Contact"` for nested
+    /// items, the custom shape name for custom items, taken from the
+    /// `Vec` inner type or `custom(shape = ...)`); `None` for scalar items.
     pub item_struct: Option<&'static str>,
     /// Optional add-button label override from `list(add_label = "...")`;
     /// generators fall back to the `{form}.{field}_add` i18n key.
@@ -179,9 +284,12 @@ pub enum ComponentsBehaviour {
     Switch,
     Select(SelectBehaviour),
     InfiniteSelect(InfiniteSelectBehaviour),
-    Custom,
-    DatePicker,
+    Custom(CustomComponentBehaviour),
+    DatePicker(DatePickerBehaviour),
     FilePicker,
+    Textarea(TextareaBehaviour),
+    Radio(RadioBehaviour),
+    Slider(SliderBehaviour),
     Nested(NestedBehaviour),
     List(ListBehaviour),
 }
@@ -196,9 +304,12 @@ impl ComponentsBehaviour {
             Self::Switch => ComponentKind::Switch,
             Self::Select(_) => ComponentKind::Select,
             Self::InfiniteSelect(_) => ComponentKind::InfiniteSelect,
-            Self::Custom => ComponentKind::Custom,
-            Self::DatePicker => ComponentKind::DatePicker,
+            Self::Custom(_) => ComponentKind::Custom,
+            Self::DatePicker(_) => ComponentKind::DatePicker,
             Self::FilePicker => ComponentKind::FilePicker,
+            Self::Textarea(_) => ComponentKind::Textarea,
+            Self::Radio(_) => ComponentKind::Radio,
+            Self::Slider(_) => ComponentKind::Slider,
             Self::Nested(_) => ComponentKind::Nested,
             Self::List(_) => ComponentKind::List,
         }
@@ -235,8 +346,9 @@ impl ComponentsBehaviour {
 #[cfg(test)]
 mod tests {
     use super::{
-        ComponentKind, ComponentsBehaviour, ListBehaviour, NestedBehaviour, NumberInputKind,
-        SelectBehaviour,
+        ComponentKind, ComponentsBehaviour, CustomComponentBehaviour, CustomRenderHint,
+        DatePickerBehaviour, ListBehaviour, NestedBehaviour, NumberInputKind, PhoneInputBehaviour,
+        RadioBehaviour, SelectBehaviour, SliderBehaviour, TextareaBehaviour,
     };
 
     #[test]
@@ -338,5 +450,232 @@ mod tests {
         fn assert_copy(_: impl Copy) {}
         assert_copy(NESTED.kind());
         assert_copy(ListBehaviour::default());
+    }
+
+    #[test]
+    fn textarea_kind_predicates() {
+        let kind = ComponentKind::Textarea;
+        assert!(!kind.is_value_only_field());
+        assert!(!kind.needs_value_field());
+        assert!(kind.subscribable());
+        assert!(kind.focusable());
+        assert!(kind.default_wraps_in_option());
+        assert_eq!(kind.component_name(), "textarea");
+        assert_eq!(
+            ComponentsBehaviour::Textarea(TextareaBehaviour::default()).kind(),
+            ComponentKind::Textarea
+        );
+        assert!(ComponentsBehaviour::Textarea(TextareaBehaviour::default()).subscribable());
+        assert!(ComponentsBehaviour::Textarea(TextareaBehaviour::default()).focusable());
+    }
+
+    #[test]
+    fn radio_kind_predicates() {
+        let kind = ComponentKind::Radio;
+        assert!(kind.is_value_only_field());
+        assert!(!kind.needs_value_field());
+        assert!(!kind.subscribable());
+        assert!(!kind.focusable());
+        assert!(!kind.default_wraps_in_option());
+        assert_eq!(kind.component_name(), "radio");
+        const BEHAVIOUR: RadioBehaviour = RadioBehaviour { horizontal: true };
+        let behaviour = BEHAVIOUR;
+        assert!(behaviour.horizontal);
+        assert_eq!(
+            RadioBehaviour::default(),
+            RadioBehaviour { horizontal: false }
+        );
+        assert_eq!(
+            ComponentsBehaviour::Radio(BEHAVIOUR).kind(),
+            ComponentKind::Radio
+        );
+    }
+
+    #[test]
+    fn slider_kind_predicates_and_f32_helpers() {
+        let kind = ComponentKind::Slider;
+        assert!(!kind.is_value_only_field());
+        assert!(!kind.needs_value_field());
+        assert!(kind.subscribable());
+        assert!(
+            !kind.focusable(),
+            "SliderState is not Focusable in gpui-kit 0.13"
+        );
+        assert!(!kind.default_wraps_in_option());
+        assert_eq!(kind.component_name(), "slider");
+
+        const BEHAVIOUR: SliderBehaviour = SliderBehaviour {
+            min: Some("-10.5"),
+            max: Some("10.5"),
+            step: Some("0.5"),
+        };
+        assert_eq!(BEHAVIOUR.min_f32(), Some(-10.5));
+        assert_eq!(BEHAVIOUR.max_f32(), Some(10.5));
+        assert_eq!(BEHAVIOUR.step_f32(), Some(0.5));
+        assert_eq!(SliderBehaviour::default().min_f32(), None);
+        assert_eq!(
+            SliderBehaviour {
+                min: Some("not-a-number"),
+                max: None,
+                step: Some(""),
+            }
+            .min_f32(),
+            None
+        );
+        assert_eq!(
+            SliderBehaviour {
+                min: None,
+                max: None,
+                step: Some(""),
+            }
+            .step_f32(),
+            None
+        );
+        assert_eq!(BEHAVIOUR.max_f32(), Some(10.5));
+        assert_eq!(
+            ComponentsBehaviour::Slider(BEHAVIOUR).kind(),
+            ComponentKind::Slider
+        );
+        assert!(ComponentsBehaviour::Slider(BEHAVIOUR).subscribable());
+        assert!(!ComponentsBehaviour::Slider(BEHAVIOUR).focusable());
+    }
+
+    #[test]
+    fn slider_f32_helpers_filter_non_finite_and_non_positive_step() {
+        for bad in ["NaN", "inf", "-inf", "infinity"] {
+            assert_eq!(
+                SliderBehaviour {
+                    min: Some(bad),
+                    max: None,
+                    step: None
+                }
+                .min_f32(),
+                None,
+                "{bad}"
+            );
+            assert_eq!(
+                SliderBehaviour {
+                    min: None,
+                    max: Some(bad),
+                    step: None
+                }
+                .max_f32(),
+                None,
+                "{bad}"
+            );
+            assert_eq!(
+                SliderBehaviour {
+                    min: None,
+                    max: None,
+                    step: Some(bad)
+                }
+                .step_f32(),
+                None,
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            SliderBehaviour {
+                min: None,
+                max: None,
+                step: Some("0")
+            }
+            .step_f32(),
+            None
+        );
+        assert_eq!(
+            SliderBehaviour {
+                min: None,
+                max: None,
+                step: Some("-1")
+            }
+            .step_f32(),
+            None
+        );
+        assert_eq!(
+            SliderBehaviour {
+                min: Some("-5"),
+                max: Some("5"),
+                step: Some("0.5")
+            }
+            .step_f32(),
+            Some(0.5)
+        );
+    }
+
+    #[test]
+    fn new_behaviour_payloads_are_const_copy_and_default() {
+        const TEXTAREA: TextareaBehaviour = TextareaBehaviour {
+            min_rows: Some(2),
+            max_rows: Some(6),
+        };
+        const DATE: DatePickerBehaviour = DatePickerBehaviour {
+            min: Some("2024-01-01"),
+            max: None,
+        };
+        const PHONE: PhoneInputBehaviour = PhoneInputBehaviour {
+            country_field: None,
+            region: Some("US"),
+        };
+        assert_eq!(TEXTAREA.min_rows, Some(2));
+        assert_eq!(DATE.min, Some("2024-01-01"));
+        assert_eq!(PHONE.region, Some("US"));
+        assert_eq!(PhoneInputBehaviour::default().region, None);
+        assert_eq!(PhoneInputBehaviour::default().country_field, None);
+        assert_eq!(TextareaBehaviour::default().max_rows, None);
+        assert_eq!(DatePickerBehaviour::default().max, None);
+        fn assert_copy<T: Copy>(value: T) -> T {
+            value
+        }
+        assert_eq!(assert_copy(TEXTAREA), TEXTAREA);
+        assert_eq!(assert_copy(DATE), DATE);
+        assert_eq!(assert_copy(PHONE), PHONE);
+        assert_eq!(
+            ComponentsBehaviour::DatePicker(DATE).kind(),
+            ComponentKind::DatePicker
+        );
+        assert_eq!(
+            ComponentsBehaviour::Custom(CustomComponentBehaviour::default()).kind(),
+            ComponentKind::Custom
+        );
+    }
+
+    #[test]
+    fn custom_render_hint_defaults_and_predicate() {
+        assert_eq!(CustomRenderHint::default(), CustomRenderHint::Default);
+        assert!(CustomRenderHint::Default.is_default());
+        assert!(!CustomRenderHint::ComponentNew.is_default());
+        assert!(!CustomRenderHint::Placeholder.is_default());
+        assert!(!CustomRenderHint::Wrapper.is_default());
+        assert_eq!(
+            CustomComponentBehaviour::default().render_hint,
+            CustomRenderHint::Default
+        );
+        assert!(
+            CustomComponentBehaviour::default()
+                .suggested_imports
+                .is_empty()
+        );
+        assert!(!CustomComponentBehaviour::default().clearable);
+        assert_eq!(CustomComponentBehaviour::default().display_name, None);
+        assert_eq!(CustomComponentBehaviour::default().wrapper, None);
+    }
+
+    #[test]
+    fn custom_component_behaviour_is_const_copy() {
+        const BEHAVIOUR: CustomComponentBehaviour = CustomComponentBehaviour {
+            display_name: Some("Tags"),
+            clearable: true,
+            suggested_imports: &["crate::TagsInput"],
+            render_hint: CustomRenderHint::Wrapper,
+            wrapper: Some("crate::Wrap"),
+        };
+        let behaviour_copy = BEHAVIOUR;
+        assert_eq!(behaviour_copy.display_name, Some("Tags"));
+        assert!(behaviour_copy.clearable);
+        assert_eq!(behaviour_copy.suggested_imports, &["crate::TagsInput"]);
+        assert_eq!(behaviour_copy.wrapper, Some("crate::Wrap"));
+        let copied = BEHAVIOUR;
+        assert_eq!(copied, BEHAVIOUR);
     }
 }

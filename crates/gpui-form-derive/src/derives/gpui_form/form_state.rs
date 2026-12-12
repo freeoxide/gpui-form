@@ -3,7 +3,7 @@ use quote::{format_ident, quote};
 use syn::DeriveInput;
 
 use crate::derives::gpui_form::errors::participates_in_field_errors;
-use crate::derives::gpui_form::structs::{FieldComposition, FieldOptionality};
+use crate::derives::gpui_form::structs::{FieldComposition, FieldOptionality, SerdeStructAttrs};
 use crate::derives::gpui_form::value_holder::form_field_type_tokens;
 
 /// Generates `<Name>FormState` and `<Name>FormPatch` for one form, spliced into
@@ -13,6 +13,7 @@ pub fn generate_form_state(
     original_input: &DeriveInput,
     fields: &[FieldOptionality],
     enable_validation: bool,
+    struct_serde: Option<&SerdeStructAttrs>,
 ) -> TokenStream {
     let original_ident = &original_input.ident;
     let holder_ident = format_ident!("{}FormValueHolder", original_ident);
@@ -127,6 +128,17 @@ pub fn generate_form_state(
                 }
                 self.validation.stored()?.error_for(field)
             }
+
+            /// Re-run validation (koruma validates the whole form; the
+            /// result is cached exactly like [`Self::validate`]) and
+            /// return the error for `field`, if any.
+            pub fn validate_field(
+                &mut self,
+                field: &#path_ident,
+            ) -> Option<#error_enum_ident #error_enum_lifetime> {
+                Self::validate(self);
+                self.validation.stored()?.error_for(field)
+            }
         }
     } else {
         quote! {}
@@ -187,18 +199,132 @@ pub fn generate_form_state(
         }
     };
 
+    let list_facade_methods: Vec<TokenStream> = non_skipped
+        .iter()
+        .filter_map(|f| match &f.composition {
+            FieldComposition::List { holder_item, .. } => {
+                let field_name = &f.field_name;
+                let field_name_str = field_name.to_string();
+                let add_name = format_ident!("add_{}", field_name);
+                let remove_name = format_ident!("remove_{}", field_name);
+                let insert_name = format_ident!("insert_{}", field_name);
+                let move_name = format_ident!("move_{}", field_name);
+                let swap_name = format_ident!("swap_{}", field_name);
+                if f.was_optional {
+                    Some(quote! {
+                        /// Append one item to this list field (delegates to the holder).
+                        pub fn #add_name(&mut self, value: #holder_item) {
+                            self.current_mut().#add_name(value);
+                        }
+
+                        /// Remove the item at `index`, remapping per-item touched paths. No-op (no remap) when the optional list is `None`.
+                        pub fn #remove_name(&mut self, index: usize) {
+                            if self.state.current().#field_name.is_some() {
+                                self.current_mut().#remove_name(index);
+                                self.touched.on_list_remove(#field_name_str, index);
+                            }
+                        }
+
+                        /// Insert one item at `index`, remapping per-item touched paths. No-op (no remap) when the optional list is `None`.
+                        pub fn #insert_name(&mut self, index: usize, value: #holder_item) {
+                            if self.state.current().#field_name.is_some() {
+                                self.current_mut().#insert_name(index, value);
+                                self.touched.on_list_insert(#field_name_str, index);
+                            }
+                        }
+
+                        /// Move the item at `from` to `to`, remapping per-item touched paths. No-op (no remap) when the optional list is `None`.
+                        pub fn #move_name(&mut self, from: usize, to: usize) {
+                            if self.state.current().#field_name.is_some() {
+                                self.current_mut().#move_name(from, to);
+                                self.touched.on_list_move(#field_name_str, from, to);
+                            }
+                        }
+
+                        /// Swap the items at `a` and `b`, remapping per-item touched paths. No-op (no remap) when the optional list is `None`.
+                        pub fn #swap_name(&mut self, a: usize, b: usize) {
+                            if self.state.current().#field_name.is_some() {
+                                self.current_mut().#swap_name(a, b);
+                                self.touched.on_list_swap(#field_name_str, a, b);
+                            }
+                        }
+                    })
+                } else {
+                    Some(quote! {
+                        /// Append one item to this list field (delegates to the holder).
+                        pub fn #add_name(&mut self, value: #holder_item) {
+                            self.current_mut().#add_name(value);
+                        }
+
+                        /// Remove the item at `index`, remapping per-item touched paths.
+                        pub fn #remove_name(&mut self, index: usize) {
+                            self.current_mut().#remove_name(index);
+                            self.touched.on_list_remove(#field_name_str, index);
+                        }
+
+                        /// Insert one item at `index`, remapping per-item touched paths.
+                        pub fn #insert_name(&mut self, index: usize, value: #holder_item) {
+                            self.current_mut().#insert_name(index, value);
+                            self.touched.on_list_insert(#field_name_str, index);
+                        }
+
+                        /// Move the item at `from` to `to`, remapping per-item touched paths.
+                        pub fn #move_name(&mut self, from: usize, to: usize) {
+                            self.current_mut().#move_name(from, to);
+                            self.touched.on_list_move(#field_name_str, from, to);
+                        }
+
+                        /// Swap the items at `a` and `b`, remapping per-item touched paths.
+                        pub fn #swap_name(&mut self, a: usize, b: usize) {
+                            self.current_mut().#swap_name(a, b);
+                            self.touched.on_list_swap(#field_name_str, a, b);
+                        }
+                    })
+                }
+            },
+            _ => None,
+        })
+        .collect();
+
+    let reset_field_arms: Vec<TokenStream> = non_skipped
+        .iter()
+        .map(|f| {
+            let field_name = &f.field_name;
+            let field_name_str = field_name.to_string();
+            let ctor_ident = if f.composition.is_flat() {
+                field_name.clone()
+            } else {
+                format_ident!("{}_root", field_name)
+            };
+            quote! {
+                [::gpui_form::core::PathSegment::Name(#field_name_str), ..] => {
+                    let value = self.state.baseline().#field_name.clone();
+                    self.current_mut().#field_name = value;
+                    if let Some(index) = #path_ident::#ctor_ident().field_index() {
+                        self.touched.clear_index(index);
+                    }
+                    self.touched.clear_paths_with_prefix(#field_name_str);
+                },
+            }
+        })
+        .collect();
+
     let mut patch_derives = vec![
         quote! { Clone },
         quote! { Debug },
         quote! { Default },
         quote! { ::core::cmp::PartialEq },
     ];
-    let patch_field_serde_attr: TokenStream = if cfg!(feature = "serde") {
+    if cfg!(feature = "serde") {
         patch_derives.push(quote! { ::serde::Serialize });
         patch_derives.push(quote! { ::serde::Deserialize });
-        quote! { #[serde(skip_serializing_if = "Option::is_none", default)] }
+    }
+    let patch_struct_serde_attr: TokenStream = if cfg!(feature = "serde") {
+        struct_serde
+            .map(SerdeStructAttrs::patch_tokens)
+            .unwrap_or_default()
     } else {
-        quote! {}
+        TokenStream::new()
     };
 
     let patch_between_fields: Vec<TokenStream> = non_skipped
@@ -259,17 +385,45 @@ pub fn generate_form_state(
         .map(|f| {
             let field_name = &f.field_name;
             let field_type = form_field_type_tokens(f);
-            let serde_attr = &patch_field_serde_attr;
+            let serde_attr: TokenStream = if cfg!(feature = "serde") {
+                let mut segments: Vec<TokenStream> = f
+                    .serde
+                    .as_ref()
+                    .map(|s| s.patch_segments())
+                    .unwrap_or_default();
+                segments.push(quote! { skip_serializing_if = "Option::is_none" });
+                segments.push(quote! { default });
+                quote! { #[serde(#(#segments),*)] }
+            } else {
+                TokenStream::new()
+            };
             quote! {
                 #serde_attr pub #field_name: Option<#field_type>
             }
         })
         .collect();
 
+    let known_field_names: Vec<String> = non_skipped
+        .iter()
+        .map(|f| f.field_name.to_string())
+        .collect();
+    let known_multi_guard = if known_field_names.is_empty() {
+        quote! { field.path().segments().len() > 1 && false }
+    } else {
+        quote! {
+            field.path().segments().len() > 1
+                && matches!(
+                    field.path().segments().first(),
+                    Some(::gpui_form::core::PathSegment::Name(#(#known_field_names)|*))
+                )
+        }
+    };
+
     quote! {
         /// Per-form patch: changed holder-typed field values between two holders (`Option` per field; `Some(None)` = changed to cleared; skipped fields absent).
         #[allow(clippy::derive_partial_eq_without_eq)]
         #[derive(#(#patch_derives),*)]
+        #patch_struct_serde_attr
         pub struct #patch_ident #generics {
             #(#patch_struct_fields),*
         }
@@ -387,24 +541,32 @@ pub fn generate_form_state(
 
             #validation_methods
 
-            /// Mark a field touched (from a blur or change event); unknown paths are a no-op.
+            /// Mark a field touched (from a blur or change event). Root
+            /// paths use the dense touched index; multi-segment (nested /
+            /// list-item) paths are recorded by full path.
             pub fn touch(&mut self, field: &#path_ident) {
                 if let Some(index) = field.field_index() {
                     self.touched.touch_index(index);
+                } else if #known_multi_guard {
+                    self.touched.touch_path(field.path().clone());
                 }
             }
 
-            /// Whether a field is touched. Unknown paths are `false`.
+            /// Whether a field is touched.
             pub fn is_touched(&self, field: &#path_ident) -> bool {
-                field
-                    .field_index()
-                    .is_some_and(|index| self.touched.is_touched_index(index))
+                match field.field_index() {
+                    Some(index) => self.touched.is_touched_index(index),
+                    None => #known_multi_guard && self.touched.is_touched_path(field.path()),
+                }
             }
 
-            /// Clear the touched flag for one field; unknown paths are a no-op.
+            /// Clear the touched flag for one field (root index or full
+            /// nested path).
             pub fn clear_touched(&mut self, field: &#path_ident) {
                 if let Some(index) = field.field_index() {
                     self.touched.clear_index(index);
+                } else if #known_multi_guard {
+                    self.touched.clear_path(field.path());
                 }
             }
 
@@ -413,18 +575,39 @@ pub fn generate_form_state(
                 self.touched.clear_all();
             }
 
-            /// Touched field paths in declaration order.
+            /// Touched field paths: root paths in declaration order, then
+            /// nested/list-item paths in sorted order. With only root
+            /// paths touched this is exactly the declaration-order list.
             pub fn touched_fields(&self) -> Vec<#path_ident> {
-                self.touched
+                let mut touched: Vec<#path_ident> = self
+                    .touched
                     .touched_indices()
                     .filter_map(#path_ident::path_for_index)
-                    .collect()
+                    .collect();
+                touched.extend(
+                    self.touched
+                        .touched_paths()
+                        .map(|path| #path_ident::from_field_path(path.clone())),
+                );
+                touched
             }
 
             /// Whether any field is touched.
             pub fn is_any_touched(&self) -> bool {
                 self.touched.is_any_touched()
             }
+
+            /// Reset one field (by its root path segment) to its baseline
+            /// value and clear its touched state (root index and any
+            /// nested/item paths under it). Unknown paths are a no-op.
+            pub fn reset_field(&mut self, field: &#path_ident) {
+                match field.path().segments() {
+                    #(#reset_field_arms)*
+                    _ => {}
+                }
+            }
+
+            #(#list_facade_methods)*
         }
     }
 }

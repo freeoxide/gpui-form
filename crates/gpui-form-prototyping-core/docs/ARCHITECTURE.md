@@ -56,8 +56,17 @@ This crate exists to:
    section-heading logic skips them (they carry their own layout). Their
    i18n keys stay index-free (hazard 11): a nested group contributes
    `{form}.{field}_label`; a list contributes `{form}.{field}_label`,
-   `{form}.{field}_item_label`, `{form}.{field}_add`, and
-   `{form}.{field}_remove`.
+   `{form}.{field}_item_label`, `{form}.{field}_add`, `{form}.{field}_remove`,
+   `{form}.{field}_move_up`, and `{form}.{field}_move_down`
+   (fallbacks "Move Up"/"Move Down" via the same action-word convention).
+   `ResolvedField` also gained `step()`, `list_item_struct()` (validated
+   ident) and `custom_wrapper()` (validated path). New leaf generators:
+   `textarea.rs` (entity + Change handling + prefill/focus, mirroring
+   `input.rs`), `radio.rs` (value-only `RadioGroup` keyed by
+   `RadioBehaviour::horizontal`, labels via `<Type as SelectItem>::title`),
+   and `slider.rs` (entity, `SliderEvent::Change` assigns `value.end()`,
+   holder prefill; not `Focusable` so no focus cycle). Date-picker bounds
+   need no prototyping tokens (codegen constructor owns them).
    `FormParts` exposes the composed surface as `composed_struct_fields`,
    `composed_struct_inits`, and `composed_impl_members` for layouts to
    splice.
@@ -83,6 +92,17 @@ It contains:
   that scaffold locale files
 - flags such as `is_empty`, `has_koruma`, and `has_skipped_fields`
 
+List rows additionally emit **Move Up / Move Down** buttons
+(`move_<field>(index, index - 1)` / `+ 1`, bounds-guarded, then `cx.notify()`)
+alongside Remove; nested-item lists (`item_struct` set) seed Add with
+`<ItemFormValueHolder as Default>::default()`, and custom-item lists render
+`format!("Custom item ...", item)` rows (first of component -> shape ->
+item_struct -> field name). Scalar textarea/radio/slider items reuse the same
+row controls. The nested generator honours `FieldLayout`: `description`
+(kit `Field::description`), `disabled` (0.5-opacity container), and
+`collapsible` (`Collapsible::new().open(true)` wrapping label + content;
+import emitted only then). Default layouts keep the plain bordered group.
+
 The `render_children` fragment is assembled with order-preserving section
 grouping: when a field's `layout.section` is `Some` and differs from the
 previous field's section, a section heading (`.child(field().label(<heading>))`)
@@ -90,6 +110,12 @@ is prepended before that field's render child. Unsectioned fields emit no
 heading and reset the tracker. This is the consumption point for the
 metadata-first `section` hint (feature #4); `label`/`description` flow through
 the existing label/description token generators.
+
+`schema_markdown(&FormSchema)` renders the export document for docs/fixtures:
+field notes surface `step`/`disabled`/`collapsible`/`columns`, and component
+labels surface the new payloads (DatePicker min/max, PhoneInput
+country_field/region, Textarea rows, Radio orientation, Slider bounds,
+Custom introspection, List item_struct).
 
 This allows callers to define different layout styles without reimplementing
 field analysis.
@@ -133,12 +159,21 @@ dependents, so existing shapes emit identical tokens.
 
 ## Current Custom Component Behavior
 
-For `ComponentsBehaviour::Custom`:
+For `ComponentsBehaviour::Custom(CustomComponentBehaviour)`:
 
 - the generator still initializes custom state into generated `FormFields`
-- if `FieldVariant::custom_component` is present, the generator can emit
-  `Component::new(&entity)` and import the component type
-- if that metadata is missing, the generator falls back to a placeholder row
+- imports include the component path (when it contains `::`), every
+  `behaviour.suggested_imports` entry (`ImportItem::path`; malformed entries
+  fail fallibly), and `behaviour.wrapper` when it contains `::`
+- `render_hint` is honoured: `Placeholder` always emits the placeholder div
+  (mentioning `display_name`, the field name, and clearability when set);
+  `Wrapper` emits `#wrapper::new(#component::new(&entity))` when a component
+  is known, else `#wrapper::new(&entity)` (falling back to
+  component-new/placeholder when no wrapper path exists);
+  `ComponentNew`/`Default` emit `#component::new(&entity)` when known, else
+  the placeholder (with `display_name`)
+- `clearable` with value binding keeps the existing `Clear` arm; without
+  value binding it appears in placeholder text only — no invented affordance
 - custom subscriptions are generated only when `FieldVariant::custom_value_binding`
   is true; the field's shape must provide the generic
   `CustomComponentValueAdapter<T>` hook that maps events to value updates

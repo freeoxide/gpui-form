@@ -30,6 +30,7 @@ pub use gpui_form_core::phone;
 pub use gpui_form_core::required_when;
 pub use gpui_form_core::state;
 pub use gpui_form_core::submit;
+pub use gpui_form_core::text;
 pub use gpui_form_core::validation;
 pub use gpui_form_schema as schema;
 /// Ergonomic root re-export of the width-hint enum for applications building

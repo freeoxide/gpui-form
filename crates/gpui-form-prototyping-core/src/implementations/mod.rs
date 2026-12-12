@@ -8,11 +8,14 @@ pub mod list;
 pub mod nested;
 pub mod number_input;
 pub mod phone_input;
+pub mod radio;
 pub mod select;
+pub mod slider;
 pub mod switch;
+pub mod textarea;
 
 use gpui_form_schema::{
-    components::{ComponentsBehaviour, NestedBehaviour},
+    components::{ComponentKind, ComponentsBehaviour, NestedBehaviour},
     layout::FieldLayout,
     registry::{FieldVariant, GpuiFormShape},
 };
@@ -41,6 +44,9 @@ static DATE_PICKER_GENERATOR: date_picker::DatePickerCodeGenerator =
     date_picker::DatePickerCodeGenerator;
 static FILE_PICKER_GENERATOR: file_picker::FilePickerCodeGenerator =
     file_picker::FilePickerCodeGenerator;
+static TEXTAREA_GENERATOR: textarea::TextareaCodeGenerator = textarea::TextareaCodeGenerator;
+static RADIO_GENERATOR: radio::RadioCodeGenerator = radio::RadioCodeGenerator;
+static SLIDER_GENERATOR: slider::SliderCodeGenerator = slider::SliderCodeGenerator;
 static NESTED_GENERATOR: nested::NestedCodeGenerator = nested::NestedCodeGenerator;
 static LIST_GENERATOR: list::ListCodeGenerator = list::ListCodeGenerator;
 
@@ -53,9 +59,12 @@ pub fn field_generator(behaviour: &ComponentsBehaviour) -> &'static dyn FieldCod
         ComponentsBehaviour::Switch => &SWITCH_GENERATOR,
         ComponentsBehaviour::Select(_) => &SELECT_GENERATOR,
         ComponentsBehaviour::InfiniteSelect(_) => &INFINITE_SELECT_GENERATOR,
-        ComponentsBehaviour::Custom => &CUSTOM_GENERATOR,
-        ComponentsBehaviour::DatePicker => &DATE_PICKER_GENERATOR,
+        ComponentsBehaviour::Custom(_) => &CUSTOM_GENERATOR,
+        ComponentsBehaviour::DatePicker(_) => &DATE_PICKER_GENERATOR,
         ComponentsBehaviour::FilePicker => &FILE_PICKER_GENERATOR,
+        ComponentsBehaviour::Textarea(_) => &TEXTAREA_GENERATOR,
+        ComponentsBehaviour::Radio(_) => &RADIO_GENERATOR,
+        ComponentsBehaviour::Slider(_) => &SLIDER_GENERATOR,
         ComponentsBehaviour::Nested(_) => &NESTED_GENERATOR,
         ComponentsBehaviour::List(_) => &LIST_GENERATOR,
     }
@@ -70,6 +79,8 @@ pub struct ResolvedField<'a> {
     component_ident: Ident,
     custom_shape_path: Option<Path>,
     custom_component_path: Option<Path>,
+    custom_wrapper_path: Option<Path>,
+    list_item_struct_ident: Option<Ident>,
 }
 
 impl<'a> ResolvedField<'a> {
@@ -90,6 +101,37 @@ impl<'a> ResolvedField<'a> {
                 }
             })?;
         }
+
+        let list_item_struct_ident = match &field.behaviour {
+            ComponentsBehaviour::List(behaviour) if behaviour.item == ComponentKind::Nested => {
+                match behaviour.item_struct {
+                    Some(item_struct) => {
+                        Some(syn::parse_str::<Ident>(item_struct).map_err(|_| {
+                            PrototypingError::InvalidIdentifier {
+                                kind: "list item struct",
+                                value: item_struct.to_string(),
+                            }
+                        })?)
+                    },
+                    None => None,
+                }
+            },
+            _ => None,
+        };
+
+        let custom_wrapper_path = match &field.behaviour {
+            ComponentsBehaviour::Custom(behaviour) => match behaviour.wrapper {
+                Some(wrapper) => Some(syn::parse_str::<Path>(wrapper).map_err(|error| {
+                    PrototypingError::InvalidPath {
+                        kind: "custom wrapper path",
+                        value: wrapper.to_string(),
+                        error: error.to_string(),
+                    }
+                })?),
+                None => None,
+            },
+            _ => None,
+        };
 
         let custom_component_path = match field.custom_component {
             Some(component_path) => {
@@ -124,6 +166,8 @@ impl<'a> ResolvedField<'a> {
             component_ident: format_ident!("{}", field.behaviour.component_name().to_pascal_case()),
             custom_shape_path,
             custom_component_path,
+            custom_wrapper_path,
+            list_item_struct_ident,
         })
     }
 
@@ -185,6 +229,24 @@ impl<'a> ResolvedField<'a> {
 
     pub fn custom_component_path(&self) -> Option<&Path> {
         self.custom_component_path.as_ref()
+    }
+
+    /// The wizard step hint (`step = "..."`) for this field, if any.
+    /// Metadata-first: render order stays declaration order regardless.
+    pub fn step(&self) -> Option<&'static str> {
+        self.field.layout.step
+    }
+
+    /// The validated item-struct ident for nested list items
+    /// (`list(item = nested(...))` with an `item_struct`), if any.
+    pub fn list_item_struct(&self) -> Option<&Ident> {
+        self.list_item_struct_ident.as_ref()
+    }
+
+    /// The validated wrapper type path for custom components
+    /// (`custom(wrapper = ...)`) if any.
+    pub fn custom_wrapper(&self) -> Option<&Path> {
+        self.custom_wrapper_path.as_ref()
     }
 
     pub fn kebab_id(&self) -> String {
@@ -501,7 +563,9 @@ pub(crate) fn localized_text_tokens_with_fallback(
 
 /// The i18n keys one form scaffold resolves, in field order:
 /// `<form_snake>.<field>_label` / `<form_snake>.<field>_description` for every
-/// field without an explicit `layout` override.
+/// field without an explicit `layout` override. List fields additionally
+/// contribute `_item_label`, `_add` (unless overridden), `_remove`,
+/// `_move_up` and `_move_down` keys.
 pub fn collect_i18n_keys(component: &GpuiFormShape) -> Vec<String> {
     use heck::ToSnakeCase as _;
 
@@ -518,7 +582,7 @@ pub fn collect_i18n_keys(component: &GpuiFormShape) -> Vec<String> {
                 keys
             },
             ComponentsBehaviour::List(behaviour) => {
-                let mut keys = Vec::with_capacity(4);
+                let mut keys = Vec::with_capacity(6);
                 if field.layout.label.is_none() {
                     keys.push(format!("{form_key}.{}_label", field.field_name));
                 }
@@ -527,6 +591,8 @@ pub fn collect_i18n_keys(component: &GpuiFormShape) -> Vec<String> {
                     keys.push(format!("{form_key}.{}_add", field.field_name));
                 }
                 keys.push(format!("{form_key}.{}_remove", field.field_name));
+                keys.push(format!("{form_key}.{}_move_up", field.field_name));
+                keys.push(format!("{form_key}.{}_move_down", field.field_name));
                 keys
             },
             _ => {
@@ -852,6 +918,79 @@ mod tests {
     }
 
     #[test]
+    fn resolved_field_step_accessor_returns_layout_step() {
+        const LAYOUT: FieldLayout = FieldLayout::new().with_step(Some("Account"));
+        const FIELDS: [FieldVariant; 1] =
+            [
+                FieldVariant::new("username", "String", false, ComponentsBehaviour::Input)
+                    .with_layout(LAYOUT),
+            ];
+
+        let field = ResolvedField::new(&FIELDS[0]).expect("field metadata should parse");
+
+        assert_eq!(field.step(), Some("Account"));
+        assert!(field.list_item_struct().is_none());
+        assert!(field.custom_wrapper().is_none());
+    }
+
+    #[test]
+    fn resolved_field_rejects_malformed_list_item_struct_and_custom_wrapper() {
+        const BAD_LIST: [FieldVariant; 1] = [FieldVariant::new(
+            "contacts",
+            "Vec<Contact>",
+            false,
+            ComponentsBehaviour::List(gpui_form_schema::components::ListBehaviour {
+                item: gpui_form_schema::components::ComponentKind::Nested,
+                item_struct: Some("My Contact"),
+                add_label: None,
+            }),
+        )];
+
+        let error = match ResolvedField::new(&BAD_LIST[0]) {
+            Ok(_) => panic!("malformed list item_struct must return a typed error"),
+            Err(error) => error,
+        };
+
+        assert_eq!(
+            error,
+            crate::error::PrototypingError::InvalidIdentifier {
+                kind: "list item struct",
+                value: "My Contact".to_string(),
+            },
+            "unexpected error: {error:?}"
+        );
+
+        const BAD_WRAPPER: [FieldVariant; 1] = [FieldVariant::new(
+            "tags",
+            "Vec<String>",
+            false,
+            ComponentsBehaviour::Custom(gpui_form_schema::components::CustomComponentBehaviour {
+                display_name: None,
+                clearable: false,
+                suggested_imports: &[],
+                render_hint: gpui_form_schema::components::CustomRenderHint::Default,
+                wrapper: Some("crate::My Wrapper"),
+            }),
+        )];
+
+        let error = match ResolvedField::new(&BAD_WRAPPER[0]) {
+            Ok(_) => panic!("malformed custom wrapper path must return a typed error"),
+            Err(error) => error,
+        };
+
+        assert!(
+            matches!(
+                error,
+                crate::error::PrototypingError::InvalidPath {
+                    kind: "custom wrapper path",
+                    ..
+                }
+            ),
+            "unexpected error: {error:?}"
+        );
+    }
+
+    #[test]
     fn description_uses_direct_all_for_non_optional_newtype_errors() {
         const VALIDATIONS: &[&str] = &["NewtypeValidation"];
         const FIELDS: [FieldVariant; 1] =
@@ -940,8 +1079,10 @@ mod tests {
                 "post_editor.tags_item_label".to_string(),
                 "post_editor.tags_add".to_string(),
                 "post_editor.tags_remove".to_string(),
+                "post_editor.tags_move_up".to_string(),
+                "post_editor.tags_move_down".to_string(),
             ],
-            "list keys must be the group/item/add/remove set — no per-index keys"
+            "list keys must be the group/item/add/remove/move set — no per-index keys"
         );
     }
 
@@ -1027,6 +1168,16 @@ mod tests {
         assert!(
             compact.contains("this.current_data.remove_tags(index);"),
             "row Remove buttons call remove_<field>(index): {compact}"
+        );
+        assert!(
+            compact.contains("ifindex>0{this.current_data.move_tags(index,index-1);}"),
+            "row Move Up buttons call move_<field>(index, index - 1) guarded by index > 0: {compact}"
+        );
+        assert!(
+            compact.contains(
+                "ifindex+1<this.current_data.tags_items().len(){this.current_data.move_tags(index,index+1);}"
+            ),
+            "row Move Down buttons call move_<field>(index, index + 1) guarded by the list length: {compact}"
         );
         assert!(
             compact.contains("this.current_data.add_tags("),
@@ -1238,6 +1389,8 @@ mod tests {
                 "post_editor.tags_label".to_string(),
                 "post_editor.tags_item_label".to_string(),
                 "post_editor.tags_remove".to_string(),
+                "post_editor.tags_move_up".to_string(),
+                "post_editor.tags_move_down".to_string(),
             ],
             "an add_label override suppresses only the _add key, like layout.label does"
         );
@@ -1300,8 +1453,9 @@ mod tests {
         let imports = generator.generate_imports(&FIELDS[0]);
         assert_eq!(
             imports.len(),
-            1,
-            "the nested form scaffold is imported by convention"
+            2,
+            "the nested form scaffold and v_flex are imported"
         );
+        assert!(imports.iter().any(|i| i.path.contains("v_flex")));
     }
 }

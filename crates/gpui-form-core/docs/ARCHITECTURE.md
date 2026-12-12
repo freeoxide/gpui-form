@@ -27,7 +27,11 @@ At the moment the crate is intentionally narrow:
   feature #8; milestone M3 extended the segment representation to the typed
   `PathSegment { Name(&'static str), Index(usize) }` enum — decision [D8] of
   the feature-parity plan — so list-item paths like `tags.2` are one uniform
-  `FieldPath` with a typed index and never a formatted string)
+  `FieldPath` with a typed index and never a formatted string). `PathSegment`
+  and `FieldPath` gained derived/manual `Ord`/`PartialOrd` (Name < Index)
+  so paths sort deterministically for touched sets.
+- `text::` pure slug/UUID helpers plus `SlugValidation`/`UuidValidation`
+  koruma validators behind the `koruma` feature (backlog #18)
 
 ## Modules
 
@@ -48,6 +52,16 @@ At the moment the crate is intentionally narrow:
 - `src/validation.rs`: `FormFieldErrors` trait + `ValidationCache<H, O>`
 - `src/submit.rs`: `SubmitTracker<E>`, `SubmitAction<H>`, `BoxError`
 - `src/async_validation.rs`: `AsyncFieldValidation<H>` trait
+- `src/text.rs`: slug/UUID pure predicates (`is_valid_slug`,
+  `validate_optional_slug`, `validate_required_slug`, `is_valid_uuid`,
+  `validate_optional_uuid`, `validate_required_uuid`) and, behind `koruma`,
+  `SlugValidation<T>`/`UuidValidation<T>` modelled on koruma-collection's
+  `EmailValidation` (`#[validator]`, `#[koruma(value)] actual`,
+  `Validate<T> for T: AsRef<str>`, unconditional `Display`). Strict
+  validators reject `""`; optional-field handling stays with
+  `validate_optional_*` / koruma's `Option` unwrapping. No new dependency
+  beyond the optional `koruma` dep; email/URL deliberately stay
+  koruma-collection attrs (no hand-rolled parsers in core).
 
 ## Phone Validation
 
@@ -66,6 +80,25 @@ The module exposes two validation modes:
 
 Strict mode prevents international input such as `+1 415 550 2222` from passing
 when the UI's country select is set to France.
+
+Wave additions, all pure and behind the same `phone` feature:
+
+- `PhoneCountry for country::Id` (local trait, foreign type — allowed
+  here): `phone_country_id()` returns itself; `phone_country_label()` is the
+  variant name over `Debug` (`Id` has no `Display`). This is what lets a
+  generated `phone_input(country = <field>)` validator delegate through
+  `PhoneCountry` for both `country::Id` siblings and custom enums.
+- `parse_phone_country_code(&str) -> Option<country::Id>`: trim +
+  ASCII-uppercase + `Id::from_str`, with a 2-byte ASCII guard (rejects
+  `"USA"`, `"U1"`, non-ASCII). Used by codegen for static
+  `phone_input(region = "US")` entity validation and by the derive's static
+  phone-country validator.
+- `validate_phone_number_for_optional_country<S: AsRef<str>>(Option<&S>, Option<country::Id>, &str) -> bool`:
+  the boolean predicate the generated `<Name>FormPhoneCountryValidation`
+  delegates to — `None`/blank passes (requiredness is a separate rule), a
+  selected country goes through `validate_phone_number_for_country_label`,
+  `None` falls back to global validity. Keeping the predicate here means the
+  derive emits no country-matching logic of its own.
 
 ## FormState
 
@@ -103,10 +136,20 @@ Scope boundaries (documented in rustdoc and user-facing docs):
 
 `fields.rs` defines `TouchedFields`, the headless touched-field bitset for the
 field-level state model (M1): a dense `Box<[u64]>` keyed by declaration-order
-field index plus the field count it was sized for. Core stays form-agnostic —
-the generated `<Name>FormState` facade supplies the path-to-index mapping
-(`<Name>FormPath::field_index`) and sizes the bitset from
-`<Name>FormPath::FIELD_COUNT`.
+field index plus the field count it was sized for, plus a
+`BTreeSet<FieldPath>` of nested/list paths (`contacts.1.email`) that have no
+dense index. Core stays form-agnostic — the generated `<Name>FormState`
+facade supplies the path-to-index mapping (`<Name>FormPath::field_index`)
+and sizes the bitset from `<Name>FormPath::FIELD_COUNT`.
+
+Nested/list surface (additive; existing index APIs unchanged):
+`touch_path` / `is_touched_path` / `clear_path -> bool` / `touched_paths()`
+(sorted), `clear_paths_with_prefix(field_name)`, and the remappers
+`on_list_insert` (indices >= insert shift up), `on_list_remove` (item dropped,
+later shift down), `on_list_move` (`Vec::remove`+`insert` semantics;
+`from == to` no-op) and `on_list_swap` (`a == b` no-op).
+`is_any_touched()` and `clear_all()` now cover both stores. The facade's
+list ops call the remappers; direct holder mutation cannot (documented).
 
 Behavioral contract:
 

@@ -1,0 +1,5 @@
+error: `phone_input(country = typo)` on field `phone` must name a non-skipped field of this struct
+ --> tests/ui/phone_country_unknown.rs:5:49
+  |
+5 |     #[gpui_form(component(phone_input(country = typo)))]
+  |                                                 ^^^^

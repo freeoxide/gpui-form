@@ -174,13 +174,19 @@ impl FormLayout for ComponentLayout {
             }
         };
 
+        let v_flex_import = if imports.to_string().contains("v_flex") {
+            quote! {}
+        } else {
+            quote! { use ::gpui_kit::component::v_flex; }
+        };
+
         syn::parse2(quote! {
             #imports
             #i18n_key_items
             #scaffold_imports
             use ::gpui_kit::component::separator::Separator;
             use ::gpui_kit::component::form::v_form;
-            use ::gpui_kit::component::v_flex;
+            #v_flex_import
             #form_action_import
 
             const CONTEXT: &str = #context_str;

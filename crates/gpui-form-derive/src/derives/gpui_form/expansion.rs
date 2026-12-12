@@ -12,8 +12,8 @@ use crate::derives::gpui_form::field_path::generate_field_path;
 use crate::derives::gpui_form::form_state::generate_form_state;
 use crate::derives::gpui_form::schema_export::generate_schema_export;
 use crate::derives::gpui_form::structs::{
-    ComponentStruct, FieldComposition, FieldOptionality, GpuiFormOptions, RequiredIfCondition,
-    RequiredIfRule,
+    ComponentStruct, FieldComposition, FieldOptionality, GpuiFormOptions, PhoneCountryRule,
+    RequiredIfCondition, RequiredIfRule,
 };
 use crate::derives::gpui_form::submit::generate_submit_alias;
 use crate::derives::gpui_form::utils::{
@@ -23,6 +23,7 @@ use crate::derives::gpui_form::utils::{
 use crate::derives::gpui_form::value_holder::{
     form_base_type, generate_value_holder, parse_field_default, should_wrap,
 };
+use gpui_form_codegen::components::{Components, ListItemSpec};
 
 fn option_expr_string_tokens(expr: &Option<syn::Expr>) -> TokenStream {
     match expr {
@@ -53,6 +54,13 @@ pub fn expand_gpui_form(
     let koruma_options = parsed.koruma.as_ref().map(|k| k.0.clone());
 
     if parsed.empty {
+        if !cfg!(feature = "serde") && parsed.serde.is_some() {
+            return syn::Error::new_spanned(
+                &parsed.ident,
+                "#[gpui_form(serde(...))] requires enabling the `serde` feature on gpui-form / gpui-form-derive: without it the generated holder and patch cannot carry serde attributes and the passthrough would be silently dropped",
+            )
+            .to_compile_error();
+        }
         let enable_koruma = koruma_options.is_some();
         let enable_koruma_fluent = koruma_options.as_ref().map(|k| k.fluent).unwrap_or(false);
         let empty_fields: Vec<FieldOptionality> = Vec::new();
@@ -61,9 +69,11 @@ pub fn expand_gpui_form(
             &empty_fields,
             enable_koruma,
             enable_koruma_fluent,
+            parsed.serde.as_ref(),
         );
         let field_path_tokens = generate_field_path(&original_input, &empty_fields);
-        let form_state_tokens = generate_form_state(&original_input, &empty_fields, false);
+        let form_state_tokens =
+            generate_form_state(&original_input, &empty_fields, false, parsed.serde.as_ref());
         let submit_alias_tokens =
             generate_submit_alias(&original_input, parsed.submit, needs_koruma_derive);
         let empty_shape_construction = quote! {
@@ -123,6 +133,10 @@ pub fn expand_gpui_form(
     };
 
     let enable_koruma = koruma_options.is_some() || !parsed_koruma_fields.is_empty();
+    // Phone-country value-layer enforcement keys off koruma being enabled
+    // by the struct/fields themselves, never off the required_if forcing
+    // below: koruma-less structs must not gain a phone validator.
+    let koruma_explicitly_enabled = enable_koruma;
     let enable_koruma_fluent = koruma_options.as_ref().map(|k| k.fluent).unwrap_or(false);
     let has_required_if_fields = fields_iter
         .iter()
@@ -214,6 +228,28 @@ pub fn expand_gpui_form(
             ));
         }
 
+        if field.columns == Some(0) {
+            composition_errors.push(syn::Error::new_spanned(
+                &field_name,
+                format!("field `{field_name_str}`: columns must be at least 1"),
+            ));
+        }
+
+        if field.serde.is_some() && field.skip() {
+            composition_errors.push(syn::Error::new_spanned(
+                &field.ty,
+                "#[gpui_form(serde(...))] cannot be used on a skip field because skipped fields are not emitted on the generated value holder",
+            ));
+        } else if field.serde.is_some() && field.component.is_none() {
+            composition_errors.push(syn::Error::new_spanned(
+                &field.ty,
+                format!(
+                    "field `{field_name_str}`: `serde(...)` requires a \
+                     `component(...)` attribute on the same field"
+                ),
+            ));
+        }
+
         let composition = if field.is_nested() {
             match nested_form_holder_type(&inner_type) {
                 Some(holder) => FieldComposition::Nested { holder },
@@ -230,7 +266,48 @@ pub fn expand_gpui_form(
             }
         } else if field.is_list() {
             match extract_vec_inner_type(&inner_type) {
-                Some(item) => FieldComposition::List { item },
+                Some(item) => {
+                    let is_nested_item = matches!(&field.component, Some(Components::List(opts)) if opts.item == ListItemSpec::Nested);
+                    if is_nested_item {
+                        // Reject Vec<Option<T>> / generic item types: a nested
+                        // list item must be a plain named struct path without
+                        // generic arguments (e.g. Contact, domain::Contact).
+                        let is_plain_named = matches!(&item, syn::Type::Path(tp) if matches!(tp.path.segments.last(), Some(seg) if seg.ident != "Option" && matches!(seg.arguments, syn::PathArguments::None)));
+                        if !is_plain_named {
+                            composition_errors.push(syn::Error::new_spanned(
+                                &field.ty,
+                                format!(
+                                    "`component(list(item = nested))` on field `{field_name_str}` requires a plain named struct item type (e.g. Vec<Contact> or Vec<domain::Contact>); found `{}` — Vec<Option<T>> and generic item types are not supported",
+                                    item.to_token_stream()
+                                ),
+                            ));
+                            FieldComposition::Flat
+                        } else {
+                            match nested_form_holder_type(&item) {
+                                Some(holder_item) => FieldComposition::List {
+                                    item: Box::new(item),
+                                    holder_item,
+                                    is_nested: true,
+                                },
+                                None => {
+                                    composition_errors.push(syn::Error::new_spanned(
+                                    &field.ty,
+                                    format!(
+                                        "`component(list(item = nested))` on field `{field_name_str}` requires a named struct item type; found a non-path type"
+                                    ),
+                                ));
+                                    FieldComposition::Flat
+                                },
+                            }
+                        }
+                    } else {
+                        FieldComposition::List {
+                            holder_item: item.clone(),
+                            item: Box::new(item),
+                            is_nested: false,
+                        }
+                    }
+                },
                 None => {
                     composition_errors.push(syn::Error::new_spanned(
                         &field.ty,
@@ -244,6 +321,27 @@ pub fn expand_gpui_form(
             }
         } else {
             FieldComposition::Flat
+        };
+
+        let phone_country = match &field.component {
+            Some(Components::PhoneInput(opts)) if !field.skip() => {
+                let validator = format_ident!("{}FormPhoneCountryValidation", struct_name);
+                if let Some(sibling) = &opts.country {
+                    Some(PhoneCountryRule::Sibling {
+                        validator,
+                        field: sibling.clone(),
+                        sibling_wrapped: false,
+                    })
+                } else {
+                    opts.region
+                        .as_ref()
+                        .map(|region| PhoneCountryRule::StaticRegion {
+                            validator,
+                            region: region.clone(),
+                        })
+                }
+            },
+            _ => None,
         };
 
         field_optionality.push(FieldOptionality {
@@ -261,6 +359,8 @@ pub fn expand_gpui_form(
             composition,
             depends_on: field.depends_on.as_ref().map(|sibling| sibling.0.clone()),
             required_if: None,
+            serde: field.serde.clone(),
+            phone_country,
         });
         raw_required_if.push(field.required_if.as_ref().map(|sibling| sibling.0.clone()));
     }
@@ -389,6 +489,52 @@ pub fn expand_gpui_form(
                     .push("RequiredIfValidation".to_string());
             }
         }
+
+        for index in 0..field_optionality.len() {
+            let sibling = match &field_optionality[index].phone_country {
+                Some(PhoneCountryRule::Sibling { field, .. }) => field.clone(),
+                _ => continue,
+            };
+            let field_name = field_optionality[index].field_name.to_string();
+            let sibling_str = sibling.to_string();
+            match field_indexes.get(&sibling_str) {
+                Some(&sibling_index) if sibling_index == index => {
+                    composition_errors.push(syn::Error::new_spanned(
+                        &sibling,
+                        format!(
+                            "`phone_input(country = {sibling_str})` on field `{field_name}` must name a different field"
+                        ),
+                    ));
+                },
+                None => {
+                    composition_errors.push(syn::Error::new_spanned(
+                        &sibling,
+                        format!(
+                            "`phone_input(country = {sibling_str})` on field `{field_name}` must name a non-skipped field of this struct"
+                        ),
+                    ));
+                },
+                Some(&sibling_index) => {
+                    let controller = &field_optionality[sibling_index];
+                    if !controller.composition.is_flat() {
+                        composition_errors.push(syn::Error::new_spanned(
+                            &sibling,
+                            format!(
+                                "`phone_input(country = {sibling_str})` sibling must be a flat field; composed (nested/list) fields cannot be a phone country sibling"
+                            ),
+                        ));
+                    } else {
+                        let wrapped = should_wrap(controller);
+                        if let Some(PhoneCountryRule::Sibling {
+                            sibling_wrapped, ..
+                        }) = &mut field_optionality[index].phone_country
+                        {
+                            *sibling_wrapped = wrapped;
+                        }
+                    }
+                },
+            }
+        }
     }
 
     if let Some(first) = composition_errors.into_iter().reduce(|mut all, next| {
@@ -398,17 +544,65 @@ pub fn expand_gpui_form(
         return first.to_compile_error();
     }
 
+    // Phone-country value-layer enforcement keys off explicit koruma only:
+    // a required_if-forced koruma derive must not gain a phone validator
+    // (schema metadata already gates on koruma_explicitly_enabled). Sibling
+    // references were validated above; clear the rules here so holder,
+    // field-errors, and validation-issue-key emission all agree.
+    if !koruma_explicitly_enabled {
+        for field in &mut field_optionality {
+            field.phone_country = None;
+        }
+    }
+
+    if !cfg!(feature = "serde")
+        && (parsed.serde.is_some() || fields_iter.iter().any(|field| field.serde.is_some()))
+    {
+        return syn::Error::new_spanned(
+            &parsed.ident,
+            "#[gpui_form(serde(...))] requires enabling the `serde` feature on gpui-form / gpui-form-derive: without it the generated holder and patch cannot carry serde attributes and the passthrough would be silently dropped",
+        )
+        .to_compile_error();
+    }
+
+    for field in &field_optionality {
+        if field.skip {
+            continue;
+        }
+        if koruma_explicitly_enabled && let Some(rule) = &field.phone_country {
+            koruma_validations
+                .entry(field.field_name.to_string())
+                .or_default()
+                .push(rule.validator().to_string());
+        }
+        if field.composition.is_nested_list() && field.validation.is_nested {
+            let entry = koruma_validations
+                .entry(field.field_name.to_string())
+                .or_default();
+            // The raw NestedValidation marker is stripped from the holder
+            // for nested lists; schema metadata must record only the
+            // synthetic <Name>FormNestedListValidation actually emitted.
+            entry.retain(|v| v != "NestedValidation");
+            entry.push(format!("{}FormNestedListValidation", struct_name));
+        }
+    }
+
     let (value_holder_tokens, fields_requiring_required, needs_koruma_derive) =
         generate_value_holder(
             &original_input,
             &field_optionality,
             enable_koruma,
             enable_koruma_fluent,
+            parsed.serde.as_ref(),
         );
     let field_path_tokens = generate_field_path(&original_input, &field_optionality);
     let enable_validation_cache = needs_koruma_derive && original_input.generics.params.is_empty();
-    let form_state_tokens =
-        generate_form_state(&original_input, &field_optionality, enable_validation_cache);
+    let form_state_tokens = generate_form_state(
+        &original_input,
+        &field_optionality,
+        enable_validation_cache,
+        parsed.serde.as_ref(),
+    );
     let submit_alias_tokens =
         generate_submit_alias(&original_input, parsed.submit, needs_koruma_derive);
 
@@ -504,6 +698,24 @@ pub fn expand_gpui_form(
                     Some(v) => quote! { .with_placeholder(Some(#v)) },
                     None => quote! {},
                 };
+                let layout_step = match field.step.as_deref() {
+                    Some(v) => quote! { .with_step(Some(#v)) },
+                    None => quote! {},
+                };
+                let layout_disabled = if field.disabled {
+                    quote! { .with_disabled(true) }
+                } else {
+                    quote! {}
+                };
+                let layout_collapsible = if field.collapsible {
+                    quote! { .with_collapsible(true) }
+                } else {
+                    quote! {}
+                };
+                let layout_columns = match field.columns {
+                    Some(n) => quote! { .with_columns(Some(#n)) },
+                    None => quote! {},
+                };
                 let layout_width = match field.width {
                     Some(crate::derives::gpui_form::structs::LayoutWidthMeta::Full) => {
                         quote! { ::gpui_form::schema::layout::LayoutWidth::Full }
@@ -523,6 +735,10 @@ pub fn expand_gpui_form(
                             #layout_label
                             #layout_description
                             #layout_placeholder
+                            #layout_step
+                            #layout_disabled
+                            #layout_collapsible
+                            #layout_columns
                             .with_width(#layout_width)
                     )
                 };

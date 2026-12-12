@@ -9,7 +9,7 @@ impl super::ComponentLayout for PhoneInputComponent {
         field_base_declarations_tokens: &mut TokenStream,
     ) {
         let FieldInformation::<PhoneInputOptions> {
-            options: _,
+            options,
             name,
             r#type: _,
         } = &self.0;
@@ -20,16 +20,30 @@ impl super::ComponentLayout for PhoneInputComponent {
             pub #field_name_ident: ::gpui::Entity<::gpui_kit::component::input::InputState>,
         };
 
+        let validation_logic = match options.region.as_deref() {
+            Some(region) => quote! {
+                .validate(|value, _| {
+                    ::gpui_form::phone::validate_phone_number_for_optional_country(
+                        Some(&value),
+                        ::gpui_form::phone::parse_phone_country_code(#region),
+                        #region,
+                    )
+                })
+            },
+            None => quote! {
+                .validate(|value, _| {
+                    ::gpui_form::phone::validate_optional_phone_number(value, None)
+                        .is_valid_or_empty()
+                })
+            },
+        };
+
         let field_base_declaration = quote! {
             pub fn #field_name_ident(
                 window: &mut ::gpui::Window,
                 cx: &mut ::gpui::Context<'_, ::gpui_kit::component::input::InputState>
             ) -> ::gpui_kit::component::input::InputState {
-                ::gpui_kit::component::input::InputState::new(window, cx)
-                    .validate(|value, _| {
-                        ::gpui_form::phone::validate_optional_phone_number(value, None)
-                            .is_valid_or_empty()
-                    })
+                ::gpui_kit::component::input::InputState::new(window, cx)#validation_logic
             }
         };
 

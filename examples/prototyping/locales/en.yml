@@ -9,6 +9,8 @@ post_editor:
   address_label: Address
   tags_item_label: Tag
   tags_label: Tags
+  tags_move_down: Move Down
+  tags_move_up: Move Up
   tags_remove: Remove
   title_description: Title
   title_label: Title

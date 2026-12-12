@@ -3,7 +3,7 @@
 //! instead of ad-hoc strings.
 
 /// One typed segment of a [`FieldPath`]: a field name or a list-item index.
-#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum PathSegment {
     Name(&'static str),
     Index(usize),
@@ -114,6 +114,18 @@ impl PartialEq for FieldPath {
 }
 
 impl Eq for FieldPath {}
+
+impl PartialOrd for FieldPath {
+    fn partial_cmp(&self, other: &Self) -> Option<core::cmp::Ordering> {
+        Some(self.cmp(other))
+    }
+}
+
+impl Ord for FieldPath {
+    fn cmp(&self, other: &Self) -> core::cmp::Ordering {
+        self.segments.cmp(&other.segments)
+    }
+}
 
 impl core::hash::Hash for FieldPath {
     fn hash<H: core::hash::Hasher>(&self, state: &mut H) {
@@ -354,6 +366,34 @@ mod tests {
             FieldPath::new(&["a", "b"]),
             FieldPath::from_segments(&[PathSegment::Name("a"), PathSegment::Name("b")])
         );
+    }
+
+    #[test]
+    fn ordering_is_lexicographic_by_segment() {
+        let a = FieldPath::new(&["address", "city"]);
+        let b = FieldPath::new(&["address", "zip"]);
+        let c = FieldPath::new(&["address"]).push_index(0);
+        assert!(a < b);
+        assert!(a < c);
+        assert_eq!(
+            a.cmp(&FieldPath::new(&["address", "city"])),
+            core::cmp::Ordering::Equal
+        );
+        assert!(PathSegment::Name("a") < PathSegment::Index(0));
+        assert!(PathSegment::Index(1) < PathSegment::Index(2));
+    }
+
+    #[test]
+    fn ordering_sorts_paths_deterministically() {
+        let mut paths = [
+            FieldPath::new(&["b"]),
+            FieldPath::new(&["a"]).push_index(2),
+            FieldPath::new(&["a"]).push_index(1),
+            FieldPath::new(&["a"]),
+        ];
+        paths.sort();
+        let rendered: Vec<String> = paths.iter().map(ToString::to_string).collect();
+        assert_eq!(rendered, vec!["a", "a.1", "a.2", "b"]);
     }
 
     #[test]

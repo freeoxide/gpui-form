@@ -23,12 +23,18 @@ power the rest of the ecosystem.
 - `src/derives/gpui_form/mod.rs`: `GpuiForm` entry module
 - `src/derives/gpui_form/structs.rs`: `darling` option model for field/struct
   attributes (`GpuiFormOptions`, `ComponentField`, `ComponentStruct`),
-  including the layout hints (`section`/`label`/`description`/`placeholder`
-  as `Option<String>` and `width` via a custom `FromMeta` on
+  including the layout hints (`section`/`label`/`description`/`placeholder`/
+  `step` as `Option<String>`, `width` via a custom `FromMeta` on
   `LayoutWidthMeta` that accepts a bare ident `full|half|third` or a quoted
-  string, modeled on `TypeOverride`), the bare-word `submit` struct flag
-  (backlog #7), and `validate(async_fn = <path>, debounce = <expr>)` via
-  `AsyncValidate`/`AsyncFnPath` (M2 emission sketch; metadata only)
+  string, modeled on `TypeOverride`, bare-word `disabled`/`collapsible`, and
+  `columns` as `Option<u8>`), the bare-word `submit` struct flag
+  (backlog #7), `validate(async_fn = <path>, debounce = <expr>)` via
+  `AsyncValidate`/`AsyncFnPath` (M2 emission sketch; metadata only),
+  `serde(...)` via `SerdeFieldAttrs`/`SerdeStructAttrs` (whitelist-validated
+  manual `FromMeta::from_list`; segments store `(key, TokenStream)` in
+  declaration order so the holder can splice them verbatim and the patch can
+  filter to wire keys), and the phone-country rule record
+  (`PhoneCountryRule::{Sibling, StaticRegion}` on `FieldOptionality`)
 - `src/derives/gpui_form/expansion.rs`: top-level `GpuiForm` expansion
   pipeline; also builds the per-field `FieldLayout` tokens and appends them to
   the emitted `FieldVariant` builder chain via `.with_layout(...)` using the
@@ -71,13 +77,19 @@ power the rest of the ecosystem.
    `#[gpui_form(...)]` data.
 1. Parse struct-level and field-level `#[gpui_form(...)]` data with `darling`.
 1. Parse Koruma field metadata through `koruma-derive-core`.
-1. Resolve each field's composed holder shape (M3): `component(nested)`
-   resolves the nested form's `<Name>FormValueHolder` by naming convention
-   (Plain storage, `From` conversion composition); `component(list(...))`
-   requires `Vec<T>` (or `Option<Vec<T>>`) and stores the plain item Vec
-   plus the generated `add_<field>`/`remove_<field>`/`<field>_items`
-   operations. Element validators stay element-scoped (`each(..)`) on list
-   holder fields so koruma reports failures per item index.
+1. Resolve each field's composed holder shape (M3 + follow-ups):
+   `component(nested)` resolves the nested form's `<Name>FormValueHolder` by
+   naming convention (Plain storage, `From` conversion composition, module
+   prefixes preserved); `component(list(item = <scalar>))` requires `Vec<T>`
+   (or `Option<Vec<T>>`) and stores the plain item Vec;
+   `component(list(item = nested))` stores `Vec<ItemHolder>` with elementwise
+   conversions; `component(list(item = custom(...)))` stores identity
+   `Vec<T>` with custom metadata on the list variant. All list forms gain
+   holder `add_<field>`/`remove_<field>`/`insert_<field>`/`move_<field>`/
+   `swap_<field>`/`<field>_items`/`<field>_items_mut` and facade delegates.
+   Element validators stay element-scoped (`each(..)`) on list holder fields
+   so koruma reports failures per item index. Phone fields desugar (see
+   Koruma Integration) and layout hints emit into the `FieldLayout` chain.
 1. For each component field, delegate component-specific modeling to
    `gpui-form-codegen`.
 1. Emit:
@@ -121,7 +133,11 @@ Important behaviors:
 - skipped fields are still prefilled when converting from the original model
   into the holder
 - reverse conversion becomes explicit `into_original(...)` when skipped fields
-  prevent a fully automatic round trip
+  prevent a fully automatic round trip; that generated fn always carries
+  `#[allow(clippy::too_many_arguments, reason = "form reconstruction takes each
+  skipped source field from its application owner")]` (unconditional `allow`,
+  not a threshold-gated `expect`, so consumer clippy configs cannot turn it
+  into an unfulfilled-lint-expectation error)
 
 ### Feature `serde` (form-state persistence)
 
@@ -148,8 +164,54 @@ Rationale:
 A holder carrying `#[gpui_form(skip)]` fields still round-trips through serde on
 its own, but cannot fully reconstruct the source struct via `into_original`
 (skipped values are absent from the holder). This mirrors the existing
-`has_skipped_fields` behavior. Per-field serde passthrough (rename/skip) is
-out of scope here and tracked as backlog feature #15.
+`has_skipped_fields` behavior.
+
+#### Serde passthrough (`#[gpui_form(serde(...))]`, backlog #15)
+
+`structs.rs` parses both levels with hand-written `FromMeta::from_list`
+(the `ListOptions` precedent), storing structured segments
+`Vec<(String, TokenStream)>` in declaration order:
+
+- **Field** (`SerdeFieldAttrs`): value keys `rename`, `alias` (repeatable —
+  duplicates allowed only here), `default`, `skip_serializing_if`, `with`,
+  `serialize_with`, `deserialize_with`, `bound` (`getter` is rejected: serde
+  only permits it with `remote`, which is unsupported); word keys
+  `default`, `skip`, `skip_serializing`, `skip_deserializing`; list forms
+  `rename(serialize = ..., deserialize = ...)` (at least one required) and
+  `bound(...)`. Everything else — `flatten`, `transparent`, `crate`,
+  `rename_all*`, … — is rejected with a spanned holder-scope error.
+- **Struct** (`SerdeStructAttrs`): `rename_all` (name-value or split
+  `rename_all(serialize = ..., deserialize = ...)`, mirroring field-level
+  split `rename` and mirrored onto the patch), `bound` (name-value or
+  list), and word `deny_unknown_fields`; all else rejected the same way.
+
+Guards in `expansion.rs` (spanned errors, boundary-explicit): `serde(...)`
+without the derive `serde` feature is a compile error naming the feature;
+`serde(...)` on a `#[gpui_form(skip)]` field and without `component(...)` on
+the same field are rejected (the passthrough would otherwise vanish silently,
+unlike layout hints which are documented-ignored on skipped fields).
+
+Emission is feature-gated on the **derive crate's** `serde` feature (both
+pre-existing emission sites already key on it, because `::serde::...` paths
+resolve in the consumer crate):
+
+- **Holder**: `SerdeFieldAttrs::holder_tokens()` splices the verbatim
+  `#[serde(...)]` into the per-field attrs vec in `value_holder.rs` (the
+  same splice that carries mirrored koruma attrs); struct tokens land beside
+  the holder struct. Paths therefore evaluate against the **holder** field
+  type (`Option<T>` when wrapped) — documented as the holder-type trap
+  (`default = "fn"` must return the holder type; `with`/`*_with` fields
+  still require a serde-compatible holder type for the patch, see below).
+- **Patch**: never verbatim. `patch_segments()` filters fields to
+  `rename`/`alias` and `patch_tokens()` filters the struct to
+  `rename_all`/`deny_unknown_fields` (wire-key identity), merged alongside
+  the patch's own tri-state `#[serde(skip_serializing_if = "Option::is_none", default)]`
+  in `form_state.rs`. Copying e.g. a user `skip_serializing_if` onto the
+  patch slot would test the outer `Option<holder_type>`, not the value.
+  Consequently `serde(with/*_with)` fields still require a natively
+  serde-compatible holder field type for `<Name>FormPatch` to compile.
+- **Scope**: generated holder/patch only. The source struct's own serde
+  derives are untouched; nothing is recorded in `FieldVariant`/schema export.
 
 ### Field Path Generation (feature #8, FLAT v1)
 
@@ -255,6 +317,38 @@ cannot be reconstructed here):
   `state_mut()` is the documented escape hatch (snapshot-compare keeps it
   sound, `invalidate_validation()` the recourse).
 
+### Per-field reset, per-field validation, and list operations
+
+`form_state.rs` additionally emits, unconditionally:
+
+- `reset_field(&mut self, field: &<Name>FormPath)` — a generated match on the
+  path's first segment resets that one holder field from the baseline
+  (`self.state.baseline().<field>.clone()` through `current_mut()`, so the
+  validation cache invalidates) and clears touched state for it: the root
+  bitset index (`<field>()` for flat, `<field>_root()` for composed) plus
+  `clear_paths_with_prefix`. Unknown paths are a no-op. This is reset to
+  **baseline**; reset to the declared `default = ...` expression is not
+  retained (`default_expr` is parse-time only) and remains a design item.
+- List facade delegates for every `List` composition:
+  `add_<field>(value)` / `remove_<field>(index)` / `insert_<field>(index, value)` /
+  `move_<field>(from, to)` / `swap_<field>(a, b)` — each delegates to the
+  holder op (which invalidates the validation cache via `current_mut()`) and
+  then remaps per-item touched paths through
+  `TouchedFields::on_list_insert` / `on_list_remove` / `on_list_move` /
+  `on_list_swap`. There is deliberately no facade `<field>_items_mut`
+  delegate: that escape hatch is holder-only, and direct holder mutation
+  cannot remap touched paths (documented).
+- Per-item touched recording: `touch`/`is_touched` accept typed-index and
+  joined nested paths in addition to flat roots (multi-segment/item paths
+  go to `TouchedFields::touch_path` & friends; `field_index()` stays
+  root-only). `is_any_touched` and both resets cover the nested set.
+
+Koruma-gated facades (`enable_validation`) also gain
+`validate_field(&mut self, field: &<Name>FormPath)` — re-run the whole-form
+`validate()` (koruma has no per-field entry point and cross-field captured
+validators need siblings anyway, so filtering is semantically identical),
+cache exactly like `validate()`, and return `error_for(field)`.
+
 ### Submit Alias (backlog #7, M2)
 
 `submit.rs` owns `generate_submit_alias(original_input, emit, koruma_enabled)`,
@@ -313,6 +407,65 @@ Partial holders (backlog #10) are NOT emitted: decision D10 found the M1
 `<Name>FormPatch` tri-state (`Some(None)` = cleared, `None` = unchanged,
 serde absent/null/value) already expresses cleared-vs-unchanged, so
 "send only touched fields" is patch-filtering, not a new generated type.
+
+### Phone-country enforcement (backlog #18)
+
+`component(phone_input(country = <field>))` and
+`component(phone_input(region = "XX"))` desugar in `expansion.rs` into a
+`PhoneCountryRule` (`Sibling { validator, field, sibling_wrapped }` |
+`StaticRegion { validator, region }`) on `FieldOptionality`. Derive-time
+checks (spanned errors): the sibling exists among non-skipped fields, is not
+the phone field itself, and is flat (not nested/list) — fixing the old
+silent-typo metadata behaviour. `region` + `country` conflict is rejected in
+codegen.
+
+Enforcement is **value-layer and koruma-gated**: the rule only lowers when
+koruma is already enabled on the struct (struct-level or field attrs,
+mirroring how `required_if` forces its path — except phone does *not* force
+enablement, so koruma-less forms gain no validator and keep metadata/entity
+behaviour). `value_holder.rs` then emits ONE
+`<Name>FormPhoneCountryValidation<T>` per form (bon `maybe_country` setter,
+dual `Validate<T>` / `Validate<Option<T>>` impls delegating to
+`::gpui_form::phone::validate_phone_number_for_optional_country`, so the
+`validate_fields().is_empty() == validate().is_ok()` invariant survives —
+no post-merge in `validate_fields()`). Since Wave 3A the sibling arm
+delegates through `PhoneCountry::phone_country_id` /
+`phone_country_label`, so both `phonenumber::country::Id` siblings (which
+impl the trait in core) and custom `PhoneCountry` enums work, wrapped
+(`Option<Country>`: `maybe_country` + label-or-default) or plain
+(`Some(clone)` + formatted label). The static-region arm captures
+`parse_phone_country_code(region)` + the region string as label.
+`validation_issue_key_for_kind` maps the validator to
+`validation.phone_number`; `errors.rs` mirrors its getter and
+`expansion.rs` records the synthetic rule name in the schema validations
+list. Empty/`None` passes this validator (presence is `RequiredValidation`'s
+job); a `None` optional sibling falls back to global validity.
+
+### Nested-list validation (`list(item = nested)`, backlog #3 follow-up)
+
+Koruma 0.9 has no `each(nested)`: `nested` is a standalone modifier, an
+`is_nested` field short-circuits to `self.<field>.validate()` (a compile
+error on `Vec<Holder>`), and `each(...)` cannot recurse. So the derive
+**synthesises** validation instead of mirroring: raw `#[koruma(nested)]` is
+stripped from Vec list holder fields, and `value_holder.rs` emits (once per
+form with such a field) `<Name>FormNestedListValidation` — a
+`#[koruma::validator]` generic over the whole `Vec<H>` (koruma's `::<_>`
+substitution binds `_` to the full field type) whose `Validate` impl is
+`value.iter().all(|item| item.validate().is_ok())`. The holder field attr
+becomes that validator's builder; the captured `actual: Vec<H>` clone per
+`validate()` is the cost class of every capturing validator.
+
+`errors.rs` gives the slot a dedicated per-item shape (map storage
+`Vec<(usize, ItemFormFieldErrors)>`): `<field>_item_errors(index) ->
+Option<&ItemFormFieldErrors>` and `<field>_failing_items() -> Vec<usize>`,
+typed-index `error_for([Name(f), Index(i), ..])` routes to the item variant,
+and the root is pushed in `failing_fields` only for whole-vec failures
+(not duplicated for pure per-item failures). Issue key is
+`validation.invalid` (via `validation_issue_key_for_kind`'s
+`FormNestedListValidation` special case), consistent with single-nested.
+`participates_in_field_errors` includes nested-list fields carrying
+`#[koruma(nested)]` even without `each(...)` validators. Scalar `each(...)`
+validators on the same field keep the existing element-error accessor.
 
 ### Typed Field Errors (backlog #6, M1)
 
@@ -394,7 +547,8 @@ When the `inventory` feature is enabled:
    paths, custom component UI paths, skipped-field information, and a
    `FieldLayout` built from the field's layout hints for downstream generators.
 1. The `FieldLayout` is appended to the `FieldVariant` builder chain as
-   `.with_layout(::gpui_form::schema::layout::FieldLayout::new()#section#label#description#placeholder.with_width(...))`.
+   `.with_layout(::gpui_form::schema::layout::FieldLayout::new()#section#label#description#placeholder#step#disabled#collapsible#columns.with_width(...))`
+   (`columns = 0` is a spanned compile error at parse time).
    Layout hints on `#[gpui_form(skip)]` fields are ignored: the
    `FieldVariant`-construction `filter_map` returns `None` for skipped fields
    before any layout tokens are built, so no variant (and no layout) is emitted.
@@ -501,6 +655,27 @@ change.
   token-level companion (`schema_export_reuses_the_inventory_shape_chain` in
   `src/derives/gpui_form/tests.rs`) pins that the export is unconditional
   (inventory-off) and reuses the registry shape chain.
+
+- `tests/serde_round_trip.rs` (extended): rename, split
+  `rename(serialize/deserialize)`, repeatable `alias`, `default = "fn"`,
+  `skip_serializing_if`, struct `rename_all`/`deny_unknown_fields`,
+  `skip_serializing`, patch wire-key mirroring, plus feature-off rejection;
+  trybuild cases pin `flatten` rejection and serde-on-skip rejection.
+- `tests/new_components.rs`: end-to-end schema export for date_picker ISO +
+  expression bounds, textarea, radio, slider (int/float/negative/default),
+  and custom introspection.
+- `tests/phone_country_validation.rs`: dynamic US/FR sibling, `Option<Id>`
+  fallback, plain `Id`, static region, required-presence interplay, and
+  koruma-less structs gaining no validator.
+- `tests/text_validators.rs`: `gpui_form::text` Slug/UUID plus
+  koruma-collection Email/Url end-to-end with issue keys.
+- `tests/list_nested.rs` / `tests/list_custom.rs` /
+  `tests/list_reorder_and_touched.rs`: nested-list holder conversions and
+  per-item errors, custom items, and insert/move/swap + per-item touched
+  remapping through the facade; trybuild flipped to
+  `list_item_nested_pass` / `list_item_custom_pass` (bare custom still fails).
+- `tests/skipped_fields_lint.rs` (`#![deny(warnings)]`, 6 + 7 skipped
+  fields): pins the unconditional `into_original` clippy allow.
 
 ## When To Update This Document
 

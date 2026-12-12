@@ -28,6 +28,9 @@ This crate exists to:
 - `gpui_form_component::infinite_select`
 - `gpui_form_core` as `gpui_form::core`
 - `gpui_form_core::numeric`
+- `gpui_form_core::text` (slug/UUID pure helpers; the
+  `SlugValidation`/`UuidValidation` koruma types are behind core's `koruma`
+  feature, forwarded by the facade `koruma` feature below)
 - `gpui_form_core::path`, `gpui_form_core::FieldPath`, and
   `gpui_form_core::PathSegment` for the pure, GPUI-free, serde-free typed
   field-path primitive (feature #8; milestone M3 typed the segment
@@ -76,12 +79,15 @@ paths. Root-level module re-exports remain for compatibility.
     proc macro from `gpui-form-component-derive`
 - `inventory`: forwards inventory-enabled `GpuiForm` behavior so
   `#[derive(GpuiForm)]` emits `GpuiFormShape` registrations
-- `serde`: enables form-state persistence and dirty tracking. It pulls in
-  `serde` as a direct optional dependency and forwards
-  `gpui-form-derive/serde`, which adds `Serialize`, `Deserialize`, and
-  `PartialEq` to the generated `...FormValueHolder`. `FormState` itself is
-  re-exported unconditionally (it lives in `gpui-form-core` with no feature
-  gate); only the holder serde derives require this feature.
+- `serde`: enables form-state persistence and dirty tracking. It forwards
+  `gpui-form-derive/serde`, which adds `Serialize`/`Deserialize` to the
+  generated `...FormValueHolder` / `<Name>FormPatch` (plus `#[gpui_form(serde(...))]`
+  passthrough). `FormState` itself is re-exported unconditionally (it lives
+  in `gpui-form-core` with no feature gate); only the holder/patch serde
+  derives require this feature.
+- `koruma`: forwards `gpui-form-core/koruma`, enabling the
+  `gpui_form::text::{SlugValidation, UuidValidation}` koruma validators.
+  Independent of the runtime `koruma` derive wiring on generated holders.
 - `phone`: forwards `gpui-form-core/phone` and exposes parser-backed,
   country-matching phone validation helpers at `gpui_form::phone`.
 
@@ -134,6 +140,14 @@ lower crates and is only re-exported here.
   generated `<Name>FormPath` types reach the shared primitive via the facade
   path `::gpui_form::core::FieldPath`, mirroring how value holders reach
   `::gpui_form::bon`
+- Generated date-picker bounds resolve through
+  `::gpui_form::runtime::date_picker::civil_date(...)` and generated phone
+  validators through `::gpui_form::phone::{country, parse_phone_country_code,
+  validate_phone_number_for_optional_country}` — both already facade paths,
+  so no new extern crate appears in user code. The sibling-country validator
+  delegates through `PhoneCountry::phone_country_id` /
+  `phone_country_label` (works for `country::Id`, which implements the trait
+  in core, and for custom `PhoneCountry` enums alike).
 - `gpui_form::submit`/`gpui_form::SubmitTracker` and friends are re-exported
   because the generated `<Name>FormSubmission` alias (opt-in
   `#[gpui_form(submit)]`) reaches the tracker via the facade path

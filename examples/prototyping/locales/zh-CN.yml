@@ -8,6 +8,8 @@ post_editor:
   address_label: 地址
   tags_item_label: 标签
   tags_label: 标签
+  tags_move_down: 下移
+  tags_move_up: 上移
   tags_remove: 移除
   title_description: 标题
   title_label: 标题
