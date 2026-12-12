@@ -1,6 +1,7 @@
 //! Non-rendering layout hints (`section`/`label`/`description`/`placeholder`/
-//! `width`) declared through `#[gpui_form(...)]` attributes; consumers decide
-//! how to interpret each hint. `section` grouping is order-preserving.
+//! `width`/`step`/`disabled`/`collapsible`/`columns`) declared through
+//! `#[gpui_form(...)]` attributes; consumers decide how to interpret each
+//! hint. `section` grouping is order-preserving.
 
 use serde::{Deserialize, Serialize};
 use strum::{Display, EnumString, IntoStaticStr};
@@ -33,7 +34,7 @@ pub enum LayoutWidth {
 /// Non-rendering layout hints attached to a [`crate::registry::FieldVariant`].
 /// String hints are `&'static str` because the derive emits literals; builders
 /// stay `const fn` so the derive can emit chains inside `inventory::submit!`.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct FieldLayout {
     /// Optional section name for grouping consecutive fields. Order-preserving.
     pub section: Option<&'static str>,
@@ -43,6 +44,17 @@ pub struct FieldLayout {
     pub description: Option<&'static str>,
     pub placeholder: Option<&'static str>,
     pub width: LayoutWidth,
+    /// Optional wizard step name (`step = "Account"`); fields without a
+    /// step belong to no named step. Order-preserving grouping (see
+    /// `crate::registry::GpuiFormShape::step_names`).
+    pub step: Option<&'static str>,
+    /// Whether the field should render disabled; metadata-only hint.
+    pub disabled: bool,
+    /// Whether the containing section/step group may collapse; consumers
+    /// typically read this from the group's first field.
+    pub collapsible: bool,
+    /// Optional column hint for grid layouts; `None` means no hint.
+    pub columns: Option<u8>,
 }
 
 impl FieldLayout {
@@ -55,6 +67,10 @@ impl FieldLayout {
             description: None,
             placeholder: None,
             width: LayoutWidth::Full,
+            step: None,
+            disabled: false,
+            collapsible: false,
+            columns: None,
         }
     }
 
@@ -92,8 +108,38 @@ impl FieldLayout {
         self
     }
 
-    /// Returns `true` when every hint is `None` and the width is
-    /// [`LayoutWidth::Full`] — consumers can skip emitting for the default case.
+    /// Attach (or clear with `None`) the wizard step hint.
+    #[must_use]
+    pub const fn with_step(mut self, step: Option<&'static str>) -> Self {
+        self.step = step;
+        self
+    }
+
+    /// Mark (or unmark) the field as disabled; metadata-only.
+    #[must_use]
+    pub const fn with_disabled(mut self, disabled: bool) -> Self {
+        self.disabled = disabled;
+        self
+    }
+
+    /// Mark (or unmark) the containing group as collapsible; metadata-only.
+    #[must_use]
+    pub const fn with_collapsible(mut self, collapsible: bool) -> Self {
+        self.collapsible = collapsible;
+        self
+    }
+
+    /// Attach (or clear with `None`) the column-count hint.
+    #[must_use]
+    pub const fn with_columns(mut self, columns: Option<u8>) -> Self {
+        self.columns = columns;
+        self
+    }
+
+    /// Returns `true` when every hint is at its default — every string hint
+    /// is `None`, the width is [`LayoutWidth::Full`], `disabled` and
+    /// `collapsible` are `false`, and `columns` is `None`. Consumers can
+    /// skip emitting for the default case.
     #[must_use]
     pub const fn is_empty(&self) -> bool {
         self.section.is_none()
@@ -101,6 +147,10 @@ impl FieldLayout {
             && self.description.is_none()
             && self.placeholder.is_none()
             && matches!(self.width, LayoutWidth::Full)
+            && self.step.is_none()
+            && !self.disabled
+            && !self.collapsible
+            && self.columns.is_none()
     }
 }
 
@@ -153,6 +203,11 @@ mod tests {
         assert!(EMPTY.label.is_none());
         assert!(EMPTY.description.is_none());
         assert!(EMPTY.placeholder.is_none());
+        assert!(EMPTY.step.is_none());
+        let empty = EMPTY;
+        assert!(!empty.disabled);
+        assert!(!empty.collapsible);
+        assert!(EMPTY.columns.is_none());
     }
 
     #[test]
@@ -228,5 +283,77 @@ mod tests {
         assert_eq!(FV.layout.section, Some("Contact"));
         assert_eq!(FV.layout.placeholder, Some("you@example.com"));
         assert_eq!(FV.layout.width, LayoutWidth::Half);
+    }
+
+    #[test]
+    fn field_layout_new_builders_populate_new_fields_const() {
+        const LAYOUT: FieldLayout = FieldLayout::new()
+            .with_step(Some("Account"))
+            .with_disabled(true)
+            .with_collapsible(true)
+            .with_columns(Some(2));
+        assert!(!LAYOUT.is_empty());
+        assert_eq!(LAYOUT.step, Some("Account"));
+        let layout_copy = LAYOUT;
+        assert!(layout_copy.disabled);
+        assert!(layout_copy.collapsible);
+        assert_eq!(LAYOUT.columns, Some(2));
+        let copied = LAYOUT;
+        assert_eq!(copied, LAYOUT);
+    }
+
+    #[test]
+    fn field_layout_each_new_hint_alone_is_not_empty() {
+        assert!(!FieldLayout::new().with_step(Some("S")).is_empty());
+        assert!(!FieldLayout::new().with_disabled(true).is_empty());
+        assert!(!FieldLayout::new().with_collapsible(true).is_empty());
+        assert!(!FieldLayout::new().with_columns(Some(1)).is_empty());
+        assert!(!FieldLayout::new().with_columns(Some(0)).is_empty());
+    }
+
+    #[test]
+    fn field_layout_clearing_new_hints_restores_empty() {
+        const CLEARED: FieldLayout = FieldLayout::new()
+            .with_step(Some("S"))
+            .with_disabled(true)
+            .with_collapsible(true)
+            .with_columns(Some(3))
+            .with_step(None)
+            .with_disabled(false)
+            .with_collapsible(false)
+            .with_columns(None);
+        assert!(CLEARED.is_empty());
+    }
+
+    #[test]
+    fn field_layout_new_builders_overwrite_previous_values() {
+        let layout = FieldLayout::new()
+            .with_step(Some("First"))
+            .with_step(Some("Second"))
+            .with_columns(Some(1))
+            .with_columns(Some(12))
+            .with_disabled(true)
+            .with_disabled(false);
+        assert_eq!(layout.step, Some("Second"));
+        assert_eq!(layout.columns, Some(12));
+        assert!(!layout.disabled);
+    }
+
+    #[test]
+    fn field_variant_layout_carries_new_hints() {
+        const FV: FieldVariant =
+            FieldVariant::new("email", "String", false, ComponentsBehaviour::Input).with_layout(
+                FieldLayout::new()
+                    .with_step(Some("Contact"))
+                    .with_disabled(true)
+                    .with_collapsible(true)
+                    .with_columns(Some(2)),
+            );
+        assert_eq!(FV.layout.step, Some("Contact"));
+        let fv_layout = FV.layout;
+        assert!(fv_layout.disabled);
+        assert!(fv_layout.collapsible);
+        assert_eq!(FV.layout.columns, Some(2));
+        assert!(!FV.layout.is_empty());
     }
 }

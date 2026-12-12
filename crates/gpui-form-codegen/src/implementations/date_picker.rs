@@ -9,7 +9,7 @@ impl super::ComponentLayout for DatePickerComponent {
         field_base_declarations_tokens: &mut TokenStream,
     ) {
         let FieldInformation::<DatePickerOptions> {
-            options: _,
+            options,
             name,
             r#type: _,
         } = &self.0;
@@ -20,12 +20,31 @@ impl super::ComponentLayout for DatePickerComponent {
             pub #field_name_ident: ::gpui::Entity<::gpui_form::runtime::date_picker::DatePickerState>,
         };
 
+        let min_chain = match &options.min {
+            Some(DateBound::Iso {
+                year, month, day, ..
+            }) => {
+                quote! { .min_date(::gpui_form::runtime::date_picker::civil_date(#year, #month, #day)) }
+            },
+            Some(DateBound::Expr { expr, .. }) => quote! { .min_date(#expr) },
+            None => quote! {},
+        };
+        let max_chain = match &options.max {
+            Some(DateBound::Iso {
+                year, month, day, ..
+            }) => {
+                quote! { .max_date(::gpui_form::runtime::date_picker::civil_date(#year, #month, #day)) }
+            },
+            Some(DateBound::Expr { expr, .. }) => quote! { .max_date(#expr) },
+            None => quote! {},
+        };
+
         let field_base_declaration = quote! {
             pub fn #field_name_ident(
                 window: &mut ::gpui::Window,
                 cx: &mut ::gpui::Context<'_, ::gpui_form::runtime::date_picker::DatePickerState>,
             ) -> ::gpui_form::runtime::date_picker::DatePickerState {
-                ::gpui_form::runtime::date_picker::DatePickerState::new(window, cx)
+                ::gpui_form::runtime::date_picker::DatePickerState::new(window, cx) #min_chain #max_chain
             }
         };
 
