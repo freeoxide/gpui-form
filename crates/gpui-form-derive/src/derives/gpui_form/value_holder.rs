@@ -1070,10 +1070,15 @@ fn phone_validator_builder_tokens(rule: &PhoneCountryRule) -> TokenStream {
             ..
         } => quote! {
             #validator::<_>::builder()
-                .maybe_country(::core::clone::Clone::clone(&self.#field))
+                .maybe_country(
+                    self.#field
+                        .as_ref()
+                        .map(::gpui_form::phone::PhoneCountry::phone_country_id)
+                )
                 .label(
-                    ::core::option::Option::clone(&self.#field)
-                        .map(|country| ::std::format!("{:?}", country))
+                    self.#field
+                        .as_ref()
+                        .map(::gpui_form::phone::PhoneCountry::phone_country_label)
                         .unwrap_or_default()
                 )
         },
@@ -1083,10 +1088,10 @@ fn phone_validator_builder_tokens(rule: &PhoneCountryRule) -> TokenStream {
             ..
         } => quote! {
             #validator::<_>::builder()
-                .maybe_country(::core::option::Option::Some(::core::clone::Clone::clone(
-                    &self.#field
-                )))
-                .label(::std::format!("{:?}", self.#field))
+                .maybe_country(::core::option::Option::Some(
+                    ::gpui_form::phone::PhoneCountry::phone_country_id(&self.#field)
+                ))
+                .label(::gpui_form::phone::PhoneCountry::phone_country_label(&self.#field))
         },
         PhoneCountryRule::StaticRegion { region, .. } => quote! {
             #validator::<_>::builder()

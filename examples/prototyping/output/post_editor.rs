@@ -13,6 +13,8 @@ use crate::address::AddressForm;
 /// - post_editor.tags_label
 /// - post_editor.tags_item_label
 /// - post_editor.tags_remove
+/// - post_editor.tags_move_up
+/// - post_editor.tags_move_down
 /// - post_editor.address_label
 #[allow(dead_code)]
 pub const POST_EDITOR_I18N_KEYS: &[&str] = &[
@@ -21,6 +23,8 @@ pub const POST_EDITOR_I18N_KEYS: &[&str] = &[
     "post_editor.tags_label",
     "post_editor.tags_item_label",
     "post_editor.tags_remove",
+    "post_editor.tags_move_up",
+    "post_editor.tags_move_down",
     "post_editor.address_label",
 ];
 use ::gpui::{
@@ -69,12 +73,14 @@ impl PostEditorForm {
         }
     }
     /// Repeatable-row control for this list field: one row per current
-    /// item (Remove button each) plus an Add button appending a default
-    /// item. Generated scaffold; edit freely.
+    /// item (Move Up / Move Down / Remove buttons each) plus an Add
+    /// button appending a default item. Generated scaffold; edit freely.
     fn tags_list_control(&self, cx: &mut Context<Self>) -> impl IntoElement {
         let mut rows = ::std::vec::Vec::new();
         for (index, item) in self.current_data.tags_items().iter().enumerate() {
             let remove_id = format!("{}-{}", "tags-remove", index);
+            let move_up_id = format!("{}-{}", "tags-move-up", index);
+            let move_down_id = format!("{}-{}", "tags-move-down", index);
             rows.push(
                 h_flex()
                     .justify_between()
@@ -91,25 +97,76 @@ impl PostEditorForm {
                             .child(format!("{:?}", item)),
                     )
                     .child(
-                        Button::new(remove_id)
-                            .label(
-                                {
-                                    let key: &str = "post_editor.tags_remove";
-                                    let translated = ::rust_i18n::t!(key);
-                                    if &*translated == key {
-                                        "Remove".to_string()
-                                    } else {
-                                        translated.into_owned()
-                                    }
-                                }
-                                    .clone(),
+                        h_flex()
+                            .child(
+                                Button::new(move_up_id)
+                                    .label(
+                                        {
+                                            let key: &str = "post_editor.tags_move_up";
+                                            let translated = ::rust_i18n::t!(key);
+                                            if &*translated == key {
+                                                "Move Up".to_string()
+                                            } else {
+                                                translated.into_owned()
+                                            }
+                                        }
+                                            .clone(),
+                                    )
+                                    .on_click(
+                                        cx
+                                            .listener(move |this, _, _, cx| {
+                                                if index > 0 {
+                                                    this.current_data.move_tags(index, index - 1);
+                                                }
+                                                cx.notify();
+                                            }),
+                                    ),
                             )
-                            .on_click(
-                                cx
-                                    .listener(move |this, _, _, cx| {
-                                        this.current_data.remove_tags(index);
-                                        cx.notify();
-                                    }),
+                            .child(
+                                Button::new(move_down_id)
+                                    .label(
+                                        {
+                                            let key: &str = "post_editor.tags_move_down";
+                                            let translated = ::rust_i18n::t!(key);
+                                            if &*translated == key {
+                                                "Move Down".to_string()
+                                            } else {
+                                                translated.into_owned()
+                                            }
+                                        }
+                                            .clone(),
+                                    )
+                                    .on_click(
+                                        cx
+                                            .listener(move |this, _, _, cx| {
+                                                if index + 1 < this.current_data.tags_items().len() {
+                                                    this.current_data.move_tags(index, index + 1);
+                                                }
+                                                cx.notify();
+                                            }),
+                                    ),
+                            )
+                            .child(
+                                Button::new(remove_id)
+                                    .label(
+                                        {
+                                            let key: &str = "post_editor.tags_remove";
+                                            let translated = ::rust_i18n::t!(key);
+                                            if &*translated == key {
+                                                "Remove".to_string()
+                                            } else {
+                                                translated.into_owned()
+                                            }
+                                        }
+                                            .clone(),
+                                    )
+                                    .on_click(
+                                        cx
+                                            .listener(move |this, _, _, cx| {
+                                                this.current_data.remove_tags(index);
+                                                cx.notify();
+                                            }),
+                                    ),
                             ),
                     ),
             );

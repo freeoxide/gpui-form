@@ -15,8 +15,9 @@ struct NameForm {
     name: String,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, koruma::Koruma)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, koruma::Koruma, serde::Serialize, serde::Deserialize,
+)]
 #[koruma(newtype)]
 pub struct RequestCode {
     #[koruma(koruma_collection::collection::LenValidation::<_>::builder().min(2).max(8))]
@@ -39,8 +40,9 @@ struct CodeForm {
     code: RequestCode,
 }
 
-#[derive(Clone, Debug, Default, PartialEq, Eq, koruma::Koruma)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, koruma::Koruma, serde::Serialize, serde::Deserialize,
+)]
 #[koruma(newtype)]
 pub struct Ticket {
     #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]

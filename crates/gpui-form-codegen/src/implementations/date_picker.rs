@@ -26,7 +26,10 @@ impl super::ComponentLayout for DatePickerComponent {
             }) => {
                 quote! { .min_date(::gpui_form::runtime::date_picker::civil_date(#year, #month, #day)) }
             },
-            Some(DateBound::Expr { expr, .. }) => quote! { .min_date(#expr) },
+            Some(DateBound::Expr { expr, .. }) => {
+                let expr = &**expr;
+                quote! { .min_date(#expr) }
+            },
             None => quote! {},
         };
         let max_chain = match &options.max {
@@ -35,7 +38,10 @@ impl super::ComponentLayout for DatePickerComponent {
             }) => {
                 quote! { .max_date(::gpui_form::runtime::date_picker::civil_date(#year, #month, #day)) }
             },
-            Some(DateBound::Expr { expr, .. }) => quote! { .max_date(#expr) },
+            Some(DateBound::Expr { expr, .. }) => {
+                let expr = &**expr;
+                quote! { .max_date(#expr) }
+            },
             None => quote! {},
         };
 

@@ -3,8 +3,17 @@ use gpui_form::core::FormFieldErrors;
 use gpui_form_derive::GpuiForm;
 use koruma_collection::collection::NonEmptyValidation;
 
-#[derive(Clone, Debug, Default, Eq, GpuiForm, PartialEq, koruma::Koruma)]
-#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[derive(
+    Clone,
+    Debug,
+    Default,
+    Eq,
+    GpuiForm,
+    PartialEq,
+    koruma::Koruma,
+    serde::Serialize,
+    serde::Deserialize,
+)]
 pub struct Address {
     #[gpui_form(component(input))]
     #[koruma(NonEmptyValidation::<_>::builder())]

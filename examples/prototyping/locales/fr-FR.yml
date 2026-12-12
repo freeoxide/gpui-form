@@ -8,6 +8,8 @@ post_editor:
   address_label: Adresse
   tags_item_label: Tag
   tags_label: Tags
+  tags_move_down: Déplacer vers le bas
+  tags_move_up: Déplacer vers le haut
   tags_remove: Retirer
   title_description: Titre
   title_label: Titre
