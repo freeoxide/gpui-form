@@ -129,6 +129,27 @@ impl FromMeta for NumberInputOptions {
     }
 }
 
+/// Sorted ISO 3166-1 alpha-2 codes supported by `phonenumber::country::Id`
+/// (245 codes, extracted from phonenumber 0.3.9 `country.rs`).
+pub const VALID_PHONE_REGIONS: &[&str] = &[
+    "AC", "AD", "AE", "AF", "AG", "AI", "AL", "AM", "AO", "AR", "AS", "AT", "AU", "AW", "AX", "AZ",
+    "BA", "BB", "BD", "BE", "BF", "BG", "BH", "BI", "BJ", "BL", "BM", "BN", "BO", "BQ", "BR", "BS",
+    "BT", "BW", "BY", "BZ", "CA", "CC", "CD", "CF", "CG", "CH", "CI", "CK", "CL", "CM", "CN", "CO",
+    "CR", "CU", "CV", "CW", "CX", "CY", "CZ", "DE", "DJ", "DK", "DM", "DO", "DZ", "EC", "EE", "EG",
+    "EH", "ER", "ES", "ET", "FI", "FJ", "FK", "FM", "FO", "FR", "GA", "GB", "GD", "GE", "GF", "GG",
+    "GH", "GI", "GL", "GM", "GN", "GP", "GQ", "GR", "GT", "GU", "GW", "GY", "HK", "HN", "HR", "HT",
+    "HU", "ID", "IE", "IL", "IM", "IN", "IO", "IQ", "IR", "IS", "IT", "JE", "JM", "JO", "JP", "KE",
+    "KG", "KH", "KI", "KM", "KN", "KP", "KR", "KW", "KY", "KZ", "LA", "LB", "LC", "LI", "LK", "LR",
+    "LS", "LT", "LU", "LV", "LY", "MA", "MC", "MD", "ME", "MF", "MG", "MH", "MK", "ML", "MM", "MN",
+    "MO", "MP", "MQ", "MR", "MS", "MT", "MU", "MV", "MW", "MX", "MY", "MZ", "NA", "NC", "NE", "NF",
+    "NG", "NI", "NL", "NO", "NP", "NR", "NU", "NZ", "OM", "PA", "PE", "PF", "PG", "PH", "PK", "PL",
+    "PM", "PR", "PS", "PT", "PW", "PY", "QA", "RE", "RO", "RS", "RU", "RW", "SA", "SB", "SC", "SD",
+    "SE", "SG", "SH", "SI", "SJ", "SK", "SL", "SM", "SN", "SO", "SR", "SS", "ST", "SV", "SX", "SY",
+    "SZ", "TA", "TC", "TD", "TG", "TH", "TJ", "TK", "TL", "TM", "TN", "TO", "TR", "TT", "TV", "TW",
+    "TZ", "UA", "UG", "US", "UY", "UZ", "VA", "VC", "VE", "VG", "VI", "VN", "VU", "WF", "WS", "XK",
+    "YE", "YT", "ZA", "ZM", "ZW",
+];
+
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct PhoneInputOptions {
     /// Sibling field whose selected country the number must match; any
@@ -215,9 +236,17 @@ impl FromMeta for PhoneInputOptions {
                     if raw.len() != 2 || !raw.bytes().all(|byte| byte.is_ascii_alphabetic()) {
                         return Err(DarlingError::custom(format!(
                             "invalid phone_input region `{raw}`: expected exactly 2 ASCII alphabetic characters (e.g. \"US\")"
-                        )));
+                        ))
+                        .with_span(&nv.value));
                     }
-                    region = Some(raw.to_ascii_uppercase());
+                    let upper = raw.to_ascii_uppercase();
+                    if VALID_PHONE_REGIONS.binary_search(&upper.as_str()).is_err() {
+                        return Err(DarlingError::custom(format!(
+                            "unknown ISO 3166-1 alpha-2 phone region `{upper}`: phone_input(region = ...) must name a region supported by phonenumber::country::Id (e.g. \"GB\" not \"UK\")"
+                        ))
+                        .with_span(&nv.value));
+                    }
+                    region = Some(upper);
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
                     return Err(DarlingError::unknown_field_path(&nv.path));
@@ -744,7 +773,9 @@ pub struct CustomOptions {
     /// Human-readable display name for placeholders/docs, when recorded.
     pub display_name: Option<String>,
     /// Whether a clear action may be offered for this component.
-    pub clearable: bool,
+    /// `None` when not explicitly set on the field (falls back to the
+    /// shape's `CLEARABLE` const); `Some(true/false)` when explicit.
+    pub clearable: Option<bool>,
     /// Repeatable `import = "path::To::Type"` suggested imports.
     pub suggested_imports: Vec<String>,
     /// How prototyping should render the component.
@@ -822,7 +853,7 @@ impl CustomOptions {
         let mut value_binding = false;
         let mut value_binding_seen = false;
         let mut display_name: Option<String> = None;
-        let mut clearable = false;
+        let mut clearable: Option<bool> = None;
         let mut clearable_seen = false;
         let mut suggested_imports: Vec<String> = Vec::new();
         let mut render_hint = CustomRenderHint::Default;
@@ -917,7 +948,7 @@ impl CustomOptions {
                         return Err(DarlingError::duplicate_field("clearable"));
                     }
                     clearable_seen = true;
-                    clearable = parse_custom_bool(&nv.value, "clearable")?;
+                    clearable = Some(parse_custom_bool(&nv.value, "clearable")?);
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path))
                     if path.is_ident("clearable") =>
@@ -926,7 +957,7 @@ impl CustomOptions {
                         return Err(DarlingError::duplicate_field("clearable"));
                     }
                     clearable_seen = true;
-                    clearable = true;
+                    clearable = Some(true);
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
                     if nv.path.is_ident("import") || nv.path.is_ident("imports") =>
@@ -937,6 +968,11 @@ impl CustomOptions {
                             ..
                         }) => suggested_imports.push(value.value()),
                         syn::Expr::Path(expr_path) => {
+                            let prefix = if expr_path.path.leading_colon.is_some() {
+                                "::"
+                            } else {
+                                ""
+                            };
                             let joined = expr_path
                                 .path
                                 .segments
@@ -944,7 +980,7 @@ impl CustomOptions {
                                 .map(|segment| segment.ident.to_string())
                                 .collect::<Vec<_>>()
                                 .join("::");
-                            suggested_imports.push(joined);
+                            suggested_imports.push(format!("{prefix}{joined}"));
                         },
                         other => {
                             return Err(DarlingError::custom(
@@ -1161,7 +1197,10 @@ impl FromMeta for ListItemSpec {
 }
 
 /// Reject an explicit `wraps_in_option` inside `list(item = custom(...))`:
-/// list item storage is always `Vec<T>`.
+/// list item storage is always `Vec<T>`. Also reject per-field custom
+/// introspection keys (display_name, clearable, import/imports, render_hint,
+/// wrapper): only shape/state, component, and value_binding are recorded on
+/// list custom items.
 fn reject_list_custom_wraps_in_option(items: &[darling::ast::NestedMeta]) -> darling::Result<()> {
     for item in items {
         let key = match item {
@@ -1173,6 +1212,18 @@ fn reject_list_custom_wraps_in_option(items: &[darling::ast::NestedMeta]) -> dar
         if key.is_some_and(|path| path.is_ident("wraps_in_option")) {
             return Err(DarlingError::custom(
                 "list(item = custom(...)) does not accept `wraps_in_option`: list item storage is Vec<T>",
+            ));
+        }
+        if key.is_some_and(|path| {
+            path.is_ident("display_name")
+                || path.is_ident("clearable")
+                || path.is_ident("import")
+                || path.is_ident("imports")
+                || path.is_ident("render_hint")
+                || path.is_ident("wrapper")
+        }) {
+            return Err(DarlingError::custom(
+                "list(item = custom(...)) does not support per-field custom introspection keys (display_name, clearable, import/imports, render_hint, wrapper) yet: only shape/state, component, and value_binding are recorded on list custom items",
             ));
         }
     }
@@ -1324,6 +1375,11 @@ impl FromMeta for ListOptions {
                     }
                     // Handles `item(custom(...))` (Meta::List delivery form).
                     let inner = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
+                    if inner.len() != 1 {
+                        return Err(DarlingError::custom(
+                            "list(item(...)) expects exactly one inner item entry (a component kind or custom(...)); duplicate or mixed entries such as item(custom(...), input) are not allowed",
+                        ));
+                    }
                     let mut parsed = false;
                     for inner_entry in &inner {
                         match inner_entry {
@@ -1347,7 +1403,11 @@ impl FromMeta for ListOptions {
                                 )?);
                                 parsed = true;
                             },
-                            _ => {},
+                            _ => {
+                                return Err(DarlingError::custom(
+                                    "list(item(...)) expects a component kind or custom(...)",
+                                ));
+                            },
                         }
                     }
                     if !parsed {
@@ -1639,11 +1699,15 @@ fn custom_render_hint_token(hint: CustomRenderHint) -> TokenStream {
 }
 
 fn custom_behaviour_tokens(options: &CustomOptions) -> TokenStream {
+    let shape = &options.shape;
     let display_name = match options.display_name.as_deref() {
         Some(name) => quote! { Some(#name) },
-        None => quote! { None },
+        None => quote! { <#shape as ::gpui_form::custom::CustomComponentShape>::DISPLAY_NAME },
     };
-    let clearable = options.clearable;
+    let clearable = match options.clearable {
+        Some(value) => quote! { #value },
+        None => quote! { <#shape as ::gpui_form::custom::CustomComponentShape>::CLEARABLE },
+    };
     let suggested_imports = &options.suggested_imports;
     let render_hint = custom_render_hint_token(options.render_hint);
     let wrapper = match options.wrapper.as_ref() {
@@ -2548,8 +2612,8 @@ mod tests {
             component.generate_field_layout("phone".to_string(), field_type("String"), None);
         let tokens = layout.field_base_declarations_tokens.to_string();
         assert!(
-            tokens.contains("validate_phone_number"),
-            "region validation: {tokens}"
+            tokens.contains("validate_phone_number_for_optional_country"),
+            "region validation must use strict optional-country helper matching value layer: {tokens}"
         );
         assert!(
             tokens.contains("parse_phone_country_code"),
@@ -2598,7 +2662,7 @@ mod tests {
         })
         .expect("custom introspection options parse");
         assert_eq!(options.display_name.as_deref(), Some("Tags"));
-        assert!(options.clearable);
+        assert_eq!(options.clearable, Some(true));
         assert_eq!(
             options.suggested_imports,
             vec!["crate::a::A", "crate::b::B"]
@@ -3049,7 +3113,7 @@ mod tests {
     #[test]
     fn list_item_custom_call_parses_shape_and_options() {
         let options = list_options_from_tokens(quote! {
-            item = custom(shape = crate::TagsShape, component = crate::TagsInput, display_name = "Tags", clearable, import = "crate::a::A")
+            item = custom(shape = crate::TagsShape, component = crate::TagsInput)
         })
         .expect("list(item = custom(...)) parses");
         assert_eq!(options.item, ListItemSpec::Custom);
@@ -3058,9 +3122,9 @@ mod tests {
             custom.shape.to_token_stream().to_string(),
             "crate :: TagsShape"
         );
-        assert_eq!(custom.display_name.as_deref(), Some("Tags"));
-        assert!(custom.clearable);
-        assert_eq!(custom.suggested_imports, vec!["crate::a::A"]);
+        assert_eq!(custom.display_name, None);
+        assert_eq!(custom.clearable, None);
+        assert!(custom.suggested_imports.is_empty());
 
         let component = Components::List(options);
         let behaviour = component
@@ -3111,6 +3175,91 @@ mod tests {
                 .contains("with_custom_value_binding (true)"),
             "{binding}"
         );
+    }
+
+    #[test]
+    fn phone_region_rejects_uk_and_zz() {
+        for bad in ["UK", "ZZ", "XX"] {
+            let tokens: proc_macro2::TokenStream =
+                format!("phone_input(region = \"{bad}\")").parse().unwrap();
+            let error = components_from_tokens(tokens).unwrap_err();
+            assert!(
+                error
+                    .to_string()
+                    .contains("unknown ISO 3166-1 alpha-2 phone region"),
+                "{bad}: {error}"
+            );
+        }
+        // valid still parses
+        assert!(components_from_tokens("phone_input(region = \"GB\")".parse().unwrap()).is_ok());
+    }
+
+    #[test]
+    fn custom_import_preserves_leading_colon() {
+        let options: CustomOptions =
+            options_from_tokens(quote! { shape = crate::TagsShape, import = ::foo::Bar })
+                .expect("leading colon import parses");
+        assert_eq!(options.suggested_imports, vec!["::foo::Bar"]);
+    }
+
+    #[test]
+    fn custom_behaviour_tokens_fall_back_to_shape_consts() {
+        let component = components_from_tokens("custom(shape = crate::TagsShape)".parse().unwrap())
+            .expect("custom parses");
+        let behaviour = component
+            .behaviour_tokens(&field_type("String"))
+            .to_string();
+        assert!(behaviour.contains("DISPLAY_NAME"), "{behaviour}");
+        assert!(behaviour.contains("CLEARABLE"), "{behaviour}");
+        // Explicit values win
+        let component2 = components_from_tokens(
+            "custom(shape = crate::TagsShape, display_name = \"Tags\", clearable = false)"
+                .parse()
+                .unwrap(),
+        )
+        .expect("explicit parses");
+        let behaviour2 = component2
+            .behaviour_tokens(&field_type("String"))
+            .to_string();
+        assert!(
+            behaviour2.contains("display_name : Some (\"Tags\")"),
+            "{behaviour2}"
+        );
+        assert!(behaviour2.contains("clearable : false"), "{behaviour2}");
+        assert!(!behaviour2.contains("CLEARABLE"), "{behaviour2}");
+    }
+
+    #[test]
+    fn list_item_mixed_duplicate_entries_rejected() {
+        let tokens: proc_macro2::TokenStream = "item(custom(shape = crate::TagsShape), input)"
+            .parse()
+            .unwrap();
+        let error = list_options_from_tokens(tokens).expect_err("mixed rejected");
+        assert!(
+            error.to_string().contains("exactly one"),
+            "unexpected: {error}"
+        );
+    }
+
+    #[test]
+    fn list_custom_introspection_keys_rejected() {
+        for source in [
+            "item = custom(shape = TagsShape, display_name = \"Tags\")",
+            "item = custom(shape = TagsShape, clearable)",
+            "item = custom(shape = TagsShape, import = \"crate::A\")",
+            "item = custom(shape = TagsShape, render_hint = placeholder)",
+            "item = custom(shape = TagsShape, wrapper = crate::Wrap)",
+        ] {
+            let tokens: proc_macro2::TokenStream = source.parse().unwrap();
+            let error = list_options_from_tokens(tokens).expect_err("introspection rejected");
+            assert!(
+                error
+                    .to_string()
+                    .contains("not support per-field custom introspection")
+                    || error.to_string().contains("does not support"),
+                "{source}: {error}"
+            );
+        }
     }
 
     #[test]

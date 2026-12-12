@@ -1,0 +1,5 @@
+error: unknown ISO 3166-1 alpha-2 phone region `UK`: phone_input(region = ...) must name a region supported by phonenumber::country::Id (e.g. "GB" not "UK")
+ --> tests/ui/phone_input_region_uk.rs:5:48
+  |
+5 |     #[gpui_form(component(phone_input(region = "UK")))]
+  |                                                ^^^^

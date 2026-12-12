@@ -136,6 +136,47 @@ fn dynamic(country: Id, phone: Option<&str>) -> DynamicCountryFormValueHolder {
     }
 }
 
+#[derive(GpuiForm)]
+struct RequiredIfPhoneNoKoruma {
+    #[gpui_form(component(switch))]
+    subscribe: bool,
+    #[gpui_form(component(phone_input(region = "FR")), required_if = subscribe)]
+    phone: Option<String>,
+}
+
+#[test]
+fn required_if_without_koruma_attr_does_not_enforce_phone_country() {
+    // No #[gpui_form(koruma)]: required_if forces koruma for conditional
+    // requiredness, but phone-country enforcement must stay off and schema
+    // metadata must agree (no PhoneCountryValidation recorded).
+    let schema = RequiredIfPhoneNoKorumaFormSchema::schema();
+    let phone = schema.field("phone").expect("phone field");
+    assert!(
+        !phone
+            .validations
+            .iter()
+            .any(|v| v.contains("PhoneCountryValidation")),
+        "phone validator must not be recorded without explicit koruma: {:?}",
+        phone.validations
+    );
+    let holder = RequiredIfPhoneNoKorumaFormValueHolder {
+        subscribe: true,
+        phone: Some("+1 415 550 2222".to_string()),
+    };
+    assert!(
+        holder.validate().is_ok(),
+        "wrong-country number must pass when phone enforcement is gated off; errors={:?}",
+        holder.validate_fields()
+    );
+    assert!(holder.validate_fields().is_empty());
+    // required_if still works:
+    let absent = RequiredIfPhoneNoKorumaFormValueHolder {
+        subscribe: true,
+        phone: None,
+    };
+    assert!(absent.validate().is_err());
+}
+
 #[test]
 fn dynamic_country_validates_against_the_sibling_country() {
     let us_number = dynamic(Id::US, Some("415 555 2671"));

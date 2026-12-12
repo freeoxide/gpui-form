@@ -89,6 +89,18 @@ fn serde_on_a_skip_field_is_rejected() {
 }
 
 #[test]
+fn list_nested_rejects_vec_option_items() {
+    let tests = trybuild::TestCases::new();
+    tests.compile_fail("tests/ui/list_nested_vec_option_rejected.rs");
+}
+
+#[test]
+fn phone_input_rejects_unknown_region_uk() {
+    let tests = trybuild::TestCases::new();
+    tests.compile_fail("tests/ui/phone_input_region_uk.rs");
+}
+
+#[test]
 fn phone_input_country_must_name_a_sibling_field() {
     let tests = trybuild::TestCases::new();
     tests.compile_fail("tests/ui/phone_country_unknown.rs");

@@ -374,10 +374,12 @@ pub enum FormSchemaComponent {
     },
     /// An editable `Vec<T>` field.
     List {
-        /// The scalar component kind rendered per item.
+        /// The component kind rendered per item: scalar kinds, `nested`,
+        /// or `custom`.
         item: crate::components::ComponentKind,
-        /// The nested item form struct name; `None` for scalar items (the
-        /// only shipped shape in v1 — nested item forms are reserved).
+        /// The item struct name for nested/custom items (the `Vec` inner
+        /// type for `nested`, the custom shape for `custom`); `None` for
+        /// scalar items.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         item_struct: Option<String>,
         /// Optional add-button label override from `list(add_label = "...")`.

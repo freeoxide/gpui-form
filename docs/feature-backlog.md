@@ -123,11 +123,10 @@ This is a form-generation feature more than a widget feature. The generated
 holder needs typed add/remove/reorder behavior, and prototyping needs to emit
 repeatable row scaffolding.
 
-Keep the first version conservative:
+Shipped scope (this item's follow-ups are done — see the status block above):
 
 - `Vec<T>` only.
-- Add/remove support before drag reordering.
-- Scalar item components before nested item forms.
+- Add/remove plus reorder (move/swap) and nested/custom item forms have shipped.
 
 ### 4. Layout and section metadata
 
@@ -137,7 +136,8 @@ Keep the first version conservative:
 > prototyping to consume (the prototyping generator groups by `section`,
 > prefers `label`, and emits `description` where it already produces help text).
 > The generated form code itself is unchanged; `width` is a hint, not a layout
-> engine. Richer layout (columns, collapsible sections) builds on this later.
+> engine. `columns` / `disabled` / `collapsible` hints have since shipped
+> (see the layout hints in the schema/prototyping surface).
 
 Add non-rendering hints that generated/prototyped forms can consume.
 

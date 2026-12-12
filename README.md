@@ -64,7 +64,7 @@ freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
 
 - `derive` (default) — `GpuiForm`, `SelectItem`, `CustomComponentState`, `InfiniteSelect`.
 - `inventory` — register `GpuiFormShape` metadata for prototyping/code generation.
-- `koruma` — enables `gpui_form::text::{SlugValidation, UuidValidation}` (see [Text validation](#text-validation-gpui_formtext-email-url)).
+- `koruma` — enables `gpui_form::text::{SlugValidation, UuidValidation}` (see [Text validation](#text-validation-gpui_formtext-email-and-url)).
 - `phone` — parser-backed phone helpers at `gpui_form::phone` (see [Phone Number Validation](#phone-number-validation)).
 - `serde` — `Serialize`/`Deserialize` on generated holders/patches, plus `#[gpui_form(serde(...))]` passthrough (see [Saving, Restoring, and Dirty Tracking](#saving-restoring-and-dirty-tracking)).
 
@@ -136,9 +136,9 @@ These component forms are currently supported:
 - `#[gpui_form(component(file_picker))]`
 - `#[gpui_form(component(textarea))]`
 - `#[gpui_form(component(textarea(min_rows = 2, max_rows = 6)))]`
-- `#[gpui_form(component(radio))]`
+- `#[gpui_form(component(radio))]` — the field type must be a real enum deriving `EnumIter` + `PartialEq` + `SelectItem` (and `Display`); prototyping calls `<T>::iter()`, so the consumer crate needs a direct `strum` dependency. A `String` radio field does not work.
 - `#[gpui_form(component(radio(horizontal)))]`
-- `#[gpui_form(component(slider))]`
+- `#[gpui_form(component(slider))]` — the field type must be a primitive numeric type (`i32`/`u32`/`f32`/`f64`, ...): generated code casts the `f32` slider value `as <field_type>`, so newtype/decimal field types are not supported for `slider`.
 - `#[gpui_form(component(slider(min = 0, max = 100, step = 5)))]`
 - `#[gpui_form(component(custom(shape = my::Shape)))]`
 - `#[gpui_form(component(custom(state = my::State)))]`
@@ -205,7 +205,9 @@ Use the bare form for a globally valid number, `phone_input(country =
 <field>)` to bind a phone field to a sibling country field, and
 `phone_input(region = "US")` for a static ISO region (exactly two ASCII
 letters, normalized to uppercase; `country` and `region` together are a
-compile error):
+compile error). Unknown region codes (e.g. `"UK"` or `"ZZ"`) are rejected
+at derive time against the ISO 3166-1 alpha-2 codes supported by
+`phonenumber::country::Id` — use `"GB"`, not `"UK"`.
 
 ```rs
 use gpui_form::{GpuiForm, SelectItem};
@@ -240,8 +242,14 @@ struct Contact {
 The phone value is stored as `Option<String>` in the generated value holder
 (the same storage as `component(input)`), and the generated input control
 accepts empty input so a partially typed field is not flagged mid-entry. With
-`region = "..."`, the entity validator parses the number with
-`parse_phone_country_code(region)` as the default country.
+`region = "..."`, the entity validator enforces the region strictly
+(`validate_phone_number_for_optional_country(Some(&value),
+parse_phone_country_code(region), region)`): empty input passes, a valid
+region number passes, and a wrong-country number (e.g. a US `+1...` number
+for `region = "FR"`) fails — 100% consistent with koruma value-layer validation.
+With `country = <field>`, the entity layer stays global (it cannot read the
+holder sibling); country enforcement for that form happens at the koruma
+value layer (below).
 
 **Value-layer enforcement (koruma):** when koruma validation is enabled on
 the struct (struct-level `#[gpui_form(koruma)]` or any mirrored
@@ -440,7 +448,10 @@ prototyping and tooling consume.
 At runtime the hints are reachable through `gpui_form::schema::FieldVariant` as
 a `gpui_form::schema::FieldLayout` (`with_step` / `with_disabled` /
 `with_collapsible` / `with_columns` const builders included), and the width
-enum is re-exported as `gpui_form::LayoutWidth` for ergonomic matching. The
+enum is re-exported as `gpui_form::LayoutWidth` for ergonomic matching.
+`FieldLayout::with_columns(0)` is a dumb schema carrier value: the derive
+rejects `columns = 0` at compile time, so `0` can only arise from a manually
+built schema value, never from `#[gpui_form(...)]`. The
 prototyping generator groups fields by `section`, prefers `label` over the
 field name, emits `description` where it already produces help text, and its
 nested-group generator honours `description` / `disabled` (dimmed) /
@@ -784,25 +795,31 @@ Field keys (`#[gpui_form(serde(...))]` on a component field):
 - `skip`, `skip_serializing`, `skip_deserializing`
 - `skip_serializing_if = "path"`
 - `with = "module"`, `serialize_with = "path"`, `deserialize_with = "path"`
-- `getter = "path"`
 - `bound = "..."` (and `bound(...)`)
 
-Struct keys (`#[gpui_form(serde(...))]` on the struct): `rename_all = "..."`,
-`deny_unknown_fields`, and `bound` (`bound = "..."` / `bound(...)`).
+Struct keys (`#[gpui_form(serde(...))]` on the struct): `rename_all = "..."` and
+split `rename_all(serialize = "...", deserialize = "...")`,
+`deny_unknown_fields`, and `bound` (`bound = "..."` / `bound(...)`). Split
+`rename_all` mirrors onto `<Name>FormPatch` exactly like split field `rename`.
 
 Boundaries — read these before reaching for a key:
 
 - **Holder-only scope.** Keys land verbatim on `<Name>FormValueHolder` fields /
   struct. Paths are evaluated against the **holder** field type
   (`Option<T>` when wrapped), not the source type: `default = "fn"` must
-  return the holder type, `getter` receives the holder value, and
-  `skip_serializing_if = "Option::is_none"` is only correct on
-  wrapped/optional holder fields.
+  return the holder type, and `skip_serializing_if = "Option::is_none"`
+  is only correct on wrapped/optional holder fields. `getter` is not
+  supported (serde only permits it with `remote`, which is not supported
+  here) and is rejected. Fields using `serde(with = ...)` /
+  `serialize_with` / `deserialize_with` still require a natively
+  serde-compatible holder field type, because the always-emitted
+  `<Name>FormPatch` derives `Serialize`/`Deserialize` over the holder
+  type (`with` functions are holder-scoped and never leak onto the patch).
 - **Patch wire-key mirroring only.** `<Name>FormPatch` copies just the
   wire identity across — field `rename`/`alias` and struct
   `rename_all`/`deny_unknown_fields` — alongside its own tri-state
   `#[serde(skip_serializing_if = "Option::is_none", default)]`. Everything
-  else (`default`, `skip*`, `*_with`, `getter`, `bound`, your
+  else (`default`, `skip*`, `*_with`, `bound`, your
   `skip_serializing_if`) stays holder-only, because on the patch it would be
   tested against the outer `Option<holder_type>` slot, not your value.
 - **Rejected keys.** `flatten`, `transparent`, `crate`, field-level
@@ -891,6 +908,7 @@ Two per-field helpers round out the facade:
 ```rs
 // Reset ONE field to its baseline value and clear its touched state
 // (root index plus any nested/item paths under it). Unknown paths are a no-op.
+// `reset_field(&path)` resets the entire root field named by path's first segment.
 // (Reset to the declared `default = ...` expression is not retained — see
 // docs/remaining-work-plan.md.)
 state.reset_field(&SettingsFormPath::username());
@@ -1288,10 +1306,13 @@ field keep working through `<field>_element_error(index)`.
 pub tags: Vec<String>,
 ```
 
-Custom items keep identity `Vec<T>` storage; the shape/component
-(`custom_shape` / `custom_component` / `custom_value_binding`) and any
-introspection metadata (see [Custom Components](#custom-components)) are
-recorded on the list's `FieldVariant`. Bare `item = custom` without a call
+Custom items keep identity `Vec<T>` storage; only shape/component and
+`value_binding` (`custom_shape` / `custom_component` /
+`custom_value_binding`) are recorded on the list's `FieldVariant`.
+Per-field introspection hints (`display_name`, `clearable`,
+`import`/`imports`, `render_hint`, `wrapper`) are rejected on list
+custom items (see [Custom Components](#custom-components) for the
+per-field forms). Bare `item = custom` without a call
 is a compile error guiding you to `custom(shape = ...)`, and
 `wraps_in_option` inside a list custom is rejected (list storage is the
 `Vec` itself).
@@ -1314,11 +1335,18 @@ assert!(state.is_touched(&PostEditorFormPath::tags(0)));
 ```
 
 Direct holder mutation (`current_mut().remove_tags(..)`) cannot remap touched
-paths — prefer the facade list ops when touched state matters.
+paths — prefer the facade list ops when touched state matters. Holder list
+ops follow `Vec` semantics and panic on out-of-bounds indices:
+`remove_<field>(index)`, `insert_<field>(index, v)` (valid `0..=len`), 
+`move_<field>(from, to)` (`Vec::remove(from)` then `Vec::insert(to, ..)`, so
+`to == len` after removal panics — move to `len - 1` for the end), and
+`swap_<field>(a, b)` all require in-range indices.
 
 ### Boundaries
 
-- `Vec<T>` only (no other collections).
+- `Vec<T>` only (no other collections). `Vec<Option<T>>` with
+  `list(item = nested)` is rejected at derive time (a plain named struct
+  item type is required).
 - No per-item `Entity`s are generated for list/nested items — rows are
   app- or prototyping-authored (prototyping emits Debug/custom rows with
   Add/Remove/Move Up/Move Down). Per-item entity management and fallible
@@ -1570,10 +1598,12 @@ pub framed_tags: Vec<String>,
 Shapes can also declare the first two facts once on the trait itself:
 `CustomComponentShape` carries defaulted consts
 `const DISPLAY_NAME: Option<&'static str> = None` and
-`const CLEARABLE: bool = false` next to `COMPONENT_PATH`. The per-field
-attributes above are what lands in `CustomComponentBehaviour`/schema export;
-the trait consts let a shape publish its defaults to any tooling that reads
-the trait directly.
+`const CLEARABLE: bool = false` next to `COMPONENT_PATH`. When a field
+omits `display_name` / `clearable`, schema/codegen falls back to the
+shape's `DISPLAY_NAME` / `CLEARABLE` consts automatically
+(`<<Shape> as CustomComponentShape>::DISPLAY_NAME` / `::CLEARABLE` flows
+into `CustomComponentBehaviour`); explicit per-field values always win.
+Tooling that reads the trait directly sees the same defaults.
 
 Runtime helpers are available from both:
 

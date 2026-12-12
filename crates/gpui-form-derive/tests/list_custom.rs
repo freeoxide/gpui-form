@@ -18,9 +18,7 @@ impl gpui_form::custom::CustomComponentShape for TagShape {
 struct Labelled {
     #[gpui_form(component(list(item = custom(
         shape = TagShape,
-        component = crate::TagInput,
-        display_name = "Tag",
-        clearable
+        component = crate::TagInput
     ))))]
     tags: Vec<String>,
 }
@@ -39,6 +37,37 @@ fn custom_list_item_exports_schema_metadata() {
     );
     assert_eq!(tags.custom_shape.as_deref(), Some("TagShape"));
     assert_eq!(tags.custom_component.as_deref(), Some("crate :: TagInput"));
+}
+
+pub struct FancyShape;
+impl gpui_form::custom::CustomComponentShape for FancyShape {
+    type State = String;
+    fn new(_window: &mut gpui::Window, _cx: &mut gpui::Context<'_, Self::State>) -> Self::State {
+        String::new()
+    }
+    const DISPLAY_NAME: Option<&'static str> = Some("Fancy");
+    const CLEARABLE: bool = true;
+}
+#[derive(GpuiForm)]
+struct FancyForm {
+    #[gpui_form(component(custom(shape = FancyShape)))]
+    fancy: String,
+}
+#[test]
+fn custom_shape_display_name_and_clearable_flow_into_schema() {
+    let schema = FancyFormFormSchema::schema();
+    let fancy = schema.field("fancy").expect("fancy field");
+    match &fancy.component {
+        gpui_form::schema::registry::FormSchemaComponent::Custom {
+            display_name,
+            clearable,
+            ..
+        } => {
+            assert_eq!(display_name.as_deref(), Some("Fancy"));
+            assert!(*clearable);
+        },
+        other => panic!("expected Custom, got {other:?}"),
+    }
 }
 
 #[test]

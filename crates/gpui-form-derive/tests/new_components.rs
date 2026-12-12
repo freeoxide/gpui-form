@@ -1,6 +1,33 @@
 use gpui_form::schema::components::CustomRenderHint;
 use gpui_form::schema::registry::{FormSchema, FormSchemaComponent};
-use gpui_form_derive::GpuiForm;
+use gpui_form_derive::{GpuiForm, SelectItem};
+use strum::EnumIter;
+
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    Default,
+    EnumIter,
+    Eq,
+    PartialEq,
+    SelectItem,
+    serde::Serialize,
+    serde::Deserialize,
+)]
+pub enum RadioChoice {
+    #[default]
+    Alpha,
+    Beta,
+}
+impl std::fmt::Display for RadioChoice {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Alpha => "Alpha",
+            Self::Beta => "Beta",
+        })
+    }
+}
 
 pub struct BioShape;
 
@@ -33,13 +60,13 @@ struct TextForms {
     notes: String,
 
     #[gpui_form(component(radio))]
-    choice: String,
+    choice: RadioChoice,
 
     #[gpui_form(component(radio(horizontal)))]
-    level: String,
+    level: RadioChoice,
 
     #[gpui_form(component(radio(horizontal = true)))]
-    size: String,
+    size: RadioChoice,
 }
 
 #[derive(GpuiForm)]

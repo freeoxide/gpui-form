@@ -25,6 +25,16 @@ fn custom_behaviour(field: &FieldVariant) -> Option<CustomComponentBehaviour> {
     }
 }
 
+fn short_path_ident(path: &syn::Path) -> TokenStream {
+    match path.segments.last() {
+        Some(segment) if path.segments.len() > 1 || path.leading_colon.is_some() => {
+            let ident = &segment.ident;
+            quote! { #ident }
+        },
+        _ => quote! { #path },
+    }
+}
+
 fn placeholder_tokens(
     field: &ResolvedField<'_>,
     display_name: Option<&'static str>,
@@ -70,18 +80,25 @@ fn placeholder_tokens(
 impl FieldCodeGenerator for CustomCodeGenerator {
     fn generate_imports(&self, field: &FieldVariant) -> Vec<ImportItem> {
         let mut items = Vec::new();
+        let behaviour = custom_behaviour(field);
+        let is_placeholder = matches!(
+            behaviour.map(|b| b.render_hint),
+            Some(CustomRenderHint::Placeholder)
+        );
 
-        if let Some(path) = field.custom_component
+        if !is_placeholder
+            && let Some(path) = field.custom_component
             && path.contains("::")
         {
             items.push(ImportItem::path(path));
         }
 
-        if let Some(behaviour) = custom_behaviour(field) {
+        if let Some(behaviour) = behaviour {
             for import in behaviour.suggested_imports {
                 items.push(ImportItem::path(import));
             }
-            if let Some(wrapper) = behaviour.wrapper
+            if !is_placeholder
+                && let Some(wrapper) = behaviour.wrapper
                 && wrapper.contains("::")
             {
                 items.push(ImportItem::path(wrapper));
@@ -122,17 +139,20 @@ impl FieldCodeGenerator for CustomCodeGenerator {
 
         let placeholder = placeholder_tokens(field, display_name, clearable);
         let component_new = field.custom_component_path().map(|component_path| {
-            quote! { #component_path::new(&self.fields.#field_in_struct_name_ident) }
+            let short = short_path_ident(component_path);
+            quote! { #short::new(&self.fields.#field_in_struct_name_ident) }
         });
 
         let child_tokens = match render_hint {
             CustomRenderHint::Placeholder => placeholder,
             CustomRenderHint::Wrapper => match (field.custom_wrapper(), &component_new) {
                 (Some(wrapper), Some(component_new)) => {
-                    quote! { #wrapper::new(#component_new) }
+                    let short = short_path_ident(wrapper);
+                    quote! { #short::new(#component_new) }
                 },
                 (Some(wrapper), None) => {
-                    quote! { #wrapper::new(&self.fields.#field_in_struct_name_ident) }
+                    let short = short_path_ident(wrapper);
+                    quote! { #short::new(&self.fields.#field_in_struct_name_ident) }
                 },
                 (None, Some(component_new)) => component_new.clone(),
                 (None, None) => placeholder,
@@ -426,8 +446,9 @@ mod tests {
         let field = crate::implementations::ResolvedField::new(&FIELDS[0]).unwrap();
         let rendered = compact(&generator.generate_render_child(&field, &SHAPE).to_string());
         assert!(
-            rendered.contains("crate::wrap::TagWrap::new(crate::widgets::TagsInput::new(&self.fields.tags_custom))"),
-            "the Wrapper hint should wrap the component call: {rendered}"
+            rendered.contains("TagWrap::new(TagsInput::new(&self.fields.tags_custom))")
+                && !rendered.contains("crate::wrap::TagWrap::new"),
+            "the Wrapper hint should render through the short imported idents so imports are used: {rendered}"
         );
     }
 
@@ -455,6 +476,14 @@ mod tests {
         assert!(
             !rendered.contains("TagsInput::new"),
             "the Placeholder hint should never emit the component call: {rendered}"
+        );
+        let imports = generator.generate_imports(&FIELDS[0]);
+        assert!(
+            imports
+                .iter()
+                .all(|i| i.path != "crate::widgets::TagsInput"),
+            "Placeholder must not import the component it never renders: {:?}",
+            imports.iter().map(|i| i.path).collect::<Vec<_>>()
         );
         assert!(
             rendered.contains("\"Tags\"") && rendered.contains("\"tags\""),
@@ -487,8 +516,8 @@ mod tests {
         let rendered = compact(&generator.generate_render_child(&field, &SHAPE).to_string());
 
         assert!(
-            rendered.contains("crate::wrap::TagWrap::new(&self.fields.tags_custom)"),
-            "without a known component the wrapper should wrap the entity: {rendered}"
+            rendered.contains("TagWrap::new(&self.fields.tags_custom)"),
+            "without a known component the wrapper should wrap the entity via its short imported ident: {rendered}"
         );
     }
 }

@@ -188,15 +188,21 @@ pub struct SliderBehaviour {
 
 impl SliderBehaviour {
     pub fn min_f32(&self) -> Option<f32> {
-        self.min.and_then(|value| value.parse::<f32>().ok())
+        self.min
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
     }
 
     pub fn max_f32(&self) -> Option<f32> {
-        self.max.and_then(|value| value.parse::<f32>().ok())
+        self.max
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|v| v.is_finite())
     }
 
     pub fn step_f32(&self) -> Option<f32> {
-        self.step.and_then(|value| value.parse::<f32>().ok())
+        self.step
+            .and_then(|value| value.parse::<f32>().ok())
+            .filter(|v| v.is_finite() && *v > 0.0)
     }
 }
 
@@ -255,10 +261,13 @@ pub struct NestedBehaviour {
 /// Stays `Copy` — behaviours box nothing (the inventory `const` contract).
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct ListBehaviour {
-    /// The scalar component kind rendered per item (`item = input`, ...).
+    /// The component kind rendered per item: scalar kinds
+    /// (`item = input`, ...), `nested` (item form struct), or `custom`
+    /// (item custom shape).
     pub item: ComponentKind,
-    /// The nested/custom item struct name (e.g. `"Contact"`); `None` for
-    /// scalar items.
+    /// The nested/custom item struct name (e.g. `"Contact"` for nested
+    /// items, the custom shape name for custom items, taken from the
+    /// `Vec` inner type or `custom(shape = ...)`); `None` for scalar items.
     pub item_struct: Option<&'static str>,
     /// Optional add-button label override from `list(add_label = "...")`;
     /// generators fall back to the `{form}.{field}_add` i18n key.
@@ -529,6 +538,69 @@ mod tests {
         );
         assert!(ComponentsBehaviour::Slider(BEHAVIOUR).subscribable());
         assert!(!ComponentsBehaviour::Slider(BEHAVIOUR).focusable());
+    }
+
+    #[test]
+    fn slider_f32_helpers_filter_non_finite_and_non_positive_step() {
+        for bad in ["NaN", "inf", "-inf", "infinity"] {
+            assert_eq!(
+                SliderBehaviour {
+                    min: Some(bad),
+                    max: None,
+                    step: None
+                }
+                .min_f32(),
+                None,
+                "{bad}"
+            );
+            assert_eq!(
+                SliderBehaviour {
+                    min: None,
+                    max: Some(bad),
+                    step: None
+                }
+                .max_f32(),
+                None,
+                "{bad}"
+            );
+            assert_eq!(
+                SliderBehaviour {
+                    min: None,
+                    max: None,
+                    step: Some(bad)
+                }
+                .step_f32(),
+                None,
+                "{bad}"
+            );
+        }
+        assert_eq!(
+            SliderBehaviour {
+                min: None,
+                max: None,
+                step: Some("0")
+            }
+            .step_f32(),
+            None
+        );
+        assert_eq!(
+            SliderBehaviour {
+                min: None,
+                max: None,
+                step: Some("-1")
+            }
+            .step_f32(),
+            None
+        );
+        assert_eq!(
+            SliderBehaviour {
+                min: Some("-5"),
+                max: Some("5"),
+                step: Some("0.5")
+            }
+            .step_f32(),
+            Some(0.5)
+        );
     }
 
     #[test]

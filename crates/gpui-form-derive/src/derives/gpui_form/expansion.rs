@@ -269,21 +269,36 @@ pub fn expand_gpui_form(
                 Some(item) => {
                     let is_nested_item = matches!(&field.component, Some(Components::List(opts)) if opts.item == ListItemSpec::Nested);
                     if is_nested_item {
-                        match nested_form_holder_type(&item) {
-                            Some(holder_item) => FieldComposition::List {
-                                item: Box::new(item),
-                                holder_item,
-                                is_nested: true,
-                            },
-                            None => {
-                                composition_errors.push(syn::Error::new_spanned(
+                        // Reject Vec<Option<T>> / generic item types: a nested
+                        // list item must be a plain named struct path without
+                        // generic arguments (e.g. Contact, domain::Contact).
+                        let is_plain_named = matches!(&item, syn::Type::Path(tp) if matches!(tp.path.segments.last(), Some(seg) if seg.ident != "Option" && matches!(seg.arguments, syn::PathArguments::None)));
+                        if !is_plain_named {
+                            composition_errors.push(syn::Error::new_spanned(
+                                &field.ty,
+                                format!(
+                                    "`component(list(item = nested))` on field `{field_name_str}` requires a plain named struct item type (e.g. Vec<Contact> or Vec<domain::Contact>); found `{}` — Vec<Option<T>> and generic item types are not supported",
+                                    item.to_token_stream()
+                                ),
+                            ));
+                            FieldComposition::Flat
+                        } else {
+                            match nested_form_holder_type(&item) {
+                                Some(holder_item) => FieldComposition::List {
+                                    item: Box::new(item),
+                                    holder_item,
+                                    is_nested: true,
+                                },
+                                None => {
+                                    composition_errors.push(syn::Error::new_spanned(
                                     &field.ty,
                                     format!(
                                         "`component(list(item = nested))` on field `{field_name_str}` requires a named struct item type; found a non-path type"
                                     ),
                                 ));
-                                FieldComposition::Flat
-                            },
+                                    FieldComposition::Flat
+                                },
+                            }
                         }
                     } else {
                         FieldComposition::List {
@@ -529,6 +544,17 @@ pub fn expand_gpui_form(
         return first.to_compile_error();
     }
 
+    // Phone-country value-layer enforcement keys off explicit koruma only:
+    // a required_if-forced koruma derive must not gain a phone validator
+    // (schema metadata already gates on koruma_explicitly_enabled). Sibling
+    // references were validated above; clear the rules here so holder,
+    // field-errors, and validation-issue-key emission all agree.
+    if !koruma_explicitly_enabled {
+        for field in &mut field_optionality {
+            field.phone_country = None;
+        }
+    }
+
     if !cfg!(feature = "serde")
         && (parsed.serde.is_some() || fields_iter.iter().any(|field| field.serde.is_some()))
     {
@@ -550,10 +576,14 @@ pub fn expand_gpui_form(
                 .push(rule.validator().to_string());
         }
         if field.composition.is_nested_list() && field.validation.is_nested {
-            koruma_validations
+            let entry = koruma_validations
                 .entry(field.field_name.to_string())
-                .or_default()
-                .push(format!("{}FormNestedListValidation", struct_name));
+                .or_default();
+            // The raw NestedValidation marker is stripped from the holder
+            // for nested lists; schema metadata must record only the
+            // synthetic <Name>FormNestedListValidation actually emitted.
+            entry.retain(|v| v != "NestedValidation");
+            entry.push(format!("{}FormNestedListValidation", struct_name));
         }
     }
 

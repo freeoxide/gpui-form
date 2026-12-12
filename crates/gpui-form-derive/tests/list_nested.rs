@@ -172,6 +172,25 @@ fn error_for_routes_item_and_joined_item_paths() {
 }
 
 #[test]
+fn nested_list_schema_metadata_records_only_synthetic_validator() {
+    let schema = TeamFormSchema::schema();
+    let contacts = schema.field("contacts").expect("contacts field");
+    assert!(
+        !contacts.validations.iter().any(|v| v == "NestedValidation"),
+        "stale NestedValidation must be suppressed: {:?}",
+        contacts.validations
+    );
+    assert!(
+        contacts
+            .validations
+            .iter()
+            .any(|v| v == "TeamFormNestedListValidation"),
+        "synthetic validator recorded: {:?}",
+        contacts.validations
+    );
+}
+
+#[test]
 fn valid_nested_list_passes_and_agrees_with_validate() {
     let holder = TeamFormValueHolder {
         contacts: vec![ContactFormValueHolder {

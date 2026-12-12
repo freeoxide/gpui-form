@@ -1453,8 +1453,9 @@ mod tests {
         let imports = generator.generate_imports(&FIELDS[0]);
         assert_eq!(
             imports.len(),
-            1,
-            "the nested form scaffold is imported by convention"
+            2,
+            "the nested form scaffold and v_flex are imported"
         );
+        assert!(imports.iter().any(|i| i.path.contains("v_flex")));
     }
 }

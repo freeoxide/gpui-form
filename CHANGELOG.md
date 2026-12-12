@@ -84,9 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - GPUI stack train (PRs #18/#19 and companions): `gpui-kit` 0.8.1 → 0.13.0,
   `gpui-pre` 0.3.9 → 0.3.16, workspace `jiff` 0.2 → 1.0. (Note:
   gpui-pre 0.3.16 still pulls a transitive jiff 0.2, so two jiff lines
-  coexist in the lock.) Only source change on the stack bump itself:
-  forms-demo awaits the kit async `open_window` helper; dialog calls now
-  return `DialogId`.
+  coexist in the lock.) forms-demo detaches the kit `open_window` Task via
+  `.detach_and_log_err(cx)`.
 - **Breaking (0.x minor): schema payload shapes.** `ComponentsBehaviour::Custom`
   unit → `ComponentsBehaviour::Custom(CustomComponentBehaviour)` and
   `ComponentsBehaviour::DatePicker` unit →

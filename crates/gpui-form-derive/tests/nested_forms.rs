@@ -34,6 +34,53 @@ struct Resident {
     address: Address,
 }
 
+pub mod domain {
+    use gpui_form_derive::GpuiForm;
+    #[derive(
+        Clone,
+        Debug,
+        Default,
+        Eq,
+        GpuiForm,
+        PartialEq,
+        koruma::Koruma,
+        serde::Serialize,
+        serde::Deserialize,
+    )]
+    pub struct Address {
+        #[gpui_form(component(input))]
+        #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+        pub city: String,
+    }
+    #[derive(GpuiForm, koruma::Koruma)]
+    pub struct Resident {
+        #[gpui_form(component(input))]
+        #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+        pub name: String,
+        #[gpui_form(component(nested))]
+        #[koruma(nested)]
+        pub address: Address,
+    }
+}
+
+#[test]
+fn module_qualified_single_nested_errors_accessor_compiles_and_works() {
+    let holder = domain::ResidentFormValueHolder {
+        name: Some("ada".to_string()),
+        address: domain::AddressFormValueHolder::default(),
+    };
+    let errors = holder.validate_fields();
+    let nested = errors
+        .address()
+        .expect("module-qualified nested errors accessor must compile and populate");
+    assert!(!::koruma::ValidationError::is_empty(nested));
+    assert!(
+        errors
+            .error_for(&domain::ResidentFormPath::address_root())
+            .is_some()
+    );
+}
+
 #[test]
 fn nested_holder_field_is_the_nested_forms_holder() {
     let holder = ResidentFormValueHolder::default();

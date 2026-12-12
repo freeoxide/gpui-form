@@ -830,6 +830,13 @@ impl RenderOnce for DateRangePicker {
 
 /// Construct a civil date without depending on `jiff` directly, for
 /// macro-generated bounds: `::gpui_form::runtime::date_picker::civil_date(...)`.
+///
+/// # Panics
+///
+/// Panics (or fails const evaluation) on an invalid calendar date such
+/// as `civil_date(2023, 2, 29)`. When called from codegen the date is
+/// validated at macro time (`DateBound` ISO parsing), so generated
+/// bounds are always valid; direct callers must pass a real calendar date.
 pub const fn civil_date(year: i16, month: i8, day: i8) -> JiffDate {
     jiff::civil::date(year, month, day)
 }

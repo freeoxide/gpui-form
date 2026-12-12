@@ -172,11 +172,6 @@ impl<'a> FormShapeAdapter<'a> {
         let mut prev_section: Option<&'static str> = None;
         for field in &generated_fields {
             let current_section = field._resolved.layout().section;
-            if field._resolved.raw().is_nested() || field._resolved.raw().is_list() {
-                prev_section = current_section;
-                render_children_items.push(field.render_child.clone());
-                continue;
-            }
             if current_section.is_some() && current_section != prev_section {
                 let heading = current_section.unwrap_or_default();
                 render_children_items.push(quote! {
@@ -234,8 +229,13 @@ impl<'a> FormShapeAdapter<'a> {
         let field_path_items: Vec<TokenStream> = generated_fields
             .iter()
             .map(|field| {
-                let field_ident = field._resolved.field_ident();
-                quote! { #form_path_ident::#field_ident().to_string() }
+                let ctor_ident =
+                    if field._resolved.raw().is_nested() || field._resolved.raw().is_list() {
+                        format_ident!("{}_root", field._resolved.field_name())
+                    } else {
+                        field._resolved.field_ident().clone()
+                    };
+                quote! { #form_path_ident::#ctor_ident().to_string() }
             })
             .collect();
 
@@ -929,6 +929,85 @@ mod tests {
         assert!(
             compact.contains("field().label(\"Account\")"),
             "section heading should reuse the field() builder: {compact}"
+        );
+    }
+
+    #[test]
+    fn render_children_emits_heading_when_section_starts_with_nested_field() {
+        const LAYOUT_ACCOUNT: FieldLayout = FieldLayout::new().with_section(Some("Account"));
+        const FIELDS: [FieldVariant; 2] = [
+            FieldVariant::new(
+                "address",
+                "Address",
+                false,
+                ComponentsBehaviour::Nested(gpui_form_schema::components::NestedBehaviour {
+                    form_struct: "Address",
+                }),
+            )
+            .with_layout(LAYOUT_ACCOUNT),
+            input_field("username", LAYOUT_ACCOUNT),
+        ];
+        const SHAPE: GpuiFormShape =
+            GpuiFormShape::new("Demo", &FIELDS, "examples/some-lib/src/demo.rs", false);
+        let parts = FormShapeAdapter::new(&SHAPE)
+            .parts()
+            .expect("valid shapes should generate parts");
+        let render = parts.render_children.to_string();
+        assert!(
+            render.matches("Account").count() >= 1,
+            "section heading must be emitted even when section starts with nested field: {render}"
+        );
+        let compact = compact(&parts.debug_child.to_string());
+        assert!(
+            compact.contains("DemoFormPath::address_root().to_string()"),
+            "nested debug path uses *_root ctor: {compact}"
+        );
+        assert!(
+            !compact.contains("DemoFormPath::address().to_string()"),
+            "zero-arg address() is invalid: {compact}"
+        );
+    }
+
+    #[test]
+    fn debug_child_uses_root_ctor_for_nested_and_list_fields() {
+        const FIELDS: [FieldVariant; 3] = [
+            FieldVariant::new(
+                "address",
+                "Address",
+                false,
+                ComponentsBehaviour::Nested(gpui_form_schema::components::NestedBehaviour {
+                    form_struct: "Address",
+                }),
+            ),
+            FieldVariant::new(
+                "tags",
+                "Vec<String>",
+                false,
+                ComponentsBehaviour::List(gpui_form_schema::components::ListBehaviour {
+                    item: gpui_form_schema::components::ComponentKind::Input,
+                    item_struct: None,
+                    add_label: None,
+                }),
+            ),
+            FieldVariant::new("username", "String", false, ComponentsBehaviour::Input),
+        ];
+        const SHAPE: GpuiFormShape =
+            GpuiFormShape::new("Demo", &FIELDS, "examples/some-lib/src/demo.rs", false);
+        let parts = FormShapeAdapter::new(&SHAPE)
+            .parts()
+            .expect("valid shapes should generate parts");
+        let compact = compact(&parts.debug_child.to_string());
+        assert!(
+            compact.contains("DemoFormPath::address_root().to_string()"),
+            "{compact}"
+        );
+        assert!(
+            compact.contains("DemoFormPath::tags_root().to_string()"),
+            "{compact}"
+        );
+        assert!(
+            compact.contains("DemoFormPath::username().to_string()"),
+            "{compact}"
         );
     }
 

@@ -251,7 +251,6 @@ impl FromMeta for SerdeFieldAttrs {
             "with",
             "serialize_with",
             "deserialize_with",
-            "getter",
             "bound",
         ];
         const WORD_KEYS: &[&str] = &["default", "skip", "skip_serializing", "skip_deserializing"];
@@ -261,6 +260,12 @@ impl FromMeta for SerdeFieldAttrs {
             match item {
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
                     let key = serde_key_of_path(&nv.path);
+                    if key == "getter" {
+                        return Err(DarlingError::custom(
+                            "`getter` is not supported in `#[gpui_form(serde(...))]`: serde only permits `getter` together with `remote`, which is not supported on the generated value holder",
+                        )
+                        .with_span(&nv.path));
+                    }
                     if !VALUE_KEYS.contains(&key.as_str()) {
                         return Err(serde_rejected_key_error(&key));
                     }
@@ -340,6 +345,34 @@ impl FromMeta for SerdeStructAttrs {
                     let key = serde_key_of_path(path);
                     serde_check_duplicate(&key, &mut seen)?;
                     attrs.segments.push((key, quote! { #path }));
+                },
+                darling::ast::NestedMeta::Meta(syn::Meta::List(list))
+                    if list.path.is_ident("rename_all") =>
+                {
+                    serde_check_duplicate("rename_all", &mut seen)?;
+                    let inner = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
+                    for inner_item in &inner {
+                        match inner_item {
+                            darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
+                                if nv.path.is_ident("serialize")
+                                    || nv.path.is_ident("deserialize") => {},
+                            _ => {
+                                return Err(DarlingError::custom(
+                                    "`rename_all(...)` in `#[gpui_form(serde(...))]` only accepts `serialize = \"...\"` and `deserialize = \"...\"`",
+                                ));
+                            },
+                        }
+                    }
+                    if inner.is_empty() {
+                        return Err(DarlingError::custom(
+                            "`rename_all(...)` in `#[gpui_form(serde(...))]` requires a `serialize` and/or `deserialize` rename",
+                        ));
+                    }
+                    let path = &list.path;
+                    let tokens = &list.tokens;
+                    attrs
+                        .segments
+                        .push(("rename_all".to_string(), quote! { #path(#tokens) }));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list))
                     if list.path.is_ident("bound") =>

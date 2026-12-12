@@ -110,7 +110,7 @@ impl FieldCodeGenerator for TextareaCodeGenerator {
                         let text = state.read(_cx).value();
                         #update_current_data
                     }
-                    _ => {}
+                    InputEvent::PressEnter { .. } | InputEvent::Focus | InputEvent::Blur => {}
                 }
             }
         };
@@ -164,8 +164,14 @@ mod tests {
             "textarea handlers should keep explicit match arms: {compact}"
         );
         assert!(
-            compact.contains("_=>{}"),
-            "textarea handlers should include a noop fallback arm: {compact}"
+            compact.contains("InputEvent::PressEnter")
+                && compact.contains("InputEvent::Focus")
+                && compact.contains("InputEvent::Blur"),
+            "textarea handlers should match remaining InputEvent variants explicitly: {compact}"
+        );
+        assert!(
+            !compact.contains("_=>{}"),
+            "no unreachable wildcard arm: {compact}"
         );
     }
 

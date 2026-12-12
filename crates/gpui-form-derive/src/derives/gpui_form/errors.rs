@@ -147,21 +147,21 @@ fn nested_form_accessor(
     if !matches!(field.composition, FieldComposition::Nested { .. }) {
         return None;
     }
-    let Type::Path(type_path) = inner else {
+    let Type::Path(_) = inner else {
         return None;
     };
-    let holder_name = type_path.path.segments.last()?.ident.to_string();
-    let nested_struct = holder_name.strip_suffix("FormValueHolder")?;
-    let nested_errors_ident = format_ident!("{nested_struct}FormFieldErrors");
+    // Preserve any module prefix (e.g. `domain::AddressFormValueHolder` ->
+    // `domain::AddressFormFieldErrors`), exactly like the nested-list helper.
+    let nested_errors_type = nested_item_errors_type(inner);
     let accessor_ident = format_ident!("{name}_errors");
 
     Some(quote! {
         /// Re-key this field's nested validation error into the nested form's
         /// own path-keyed map: `errors.#accessor_ident()?.error_for(&..FormPath::city())`.
-        pub fn #accessor_ident(&self) -> ::core::option::Option<#nested_errors_ident> {
+        pub fn #accessor_ident(&self) -> ::core::option::Option<#nested_errors_type> {
             self.#name
                 .as_ref()
-                .map(#nested_errors_ident::from_koruma_errors)
+                .map(#nested_errors_type::from_koruma_errors)
         }
     })
 }

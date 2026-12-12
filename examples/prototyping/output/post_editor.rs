@@ -1,7 +1,7 @@
 use ::some_lib::structs::post::*;
 use ::gpui::{Subscription, div};
 use ::gpui::prelude::FluentBuilder as _;
-use ::gpui_kit::component::{ActiveTheme as _, h_flex};
+use ::gpui_kit::component::{ActiveTheme as _, h_flex, v_flex};
 use ::gpui_kit::component::button::Button;
 use ::gpui_kit::component::form::field;
 use ::gpui_kit::component::input::{Input, InputEvent, InputState};
@@ -34,7 +34,6 @@ use ::gpui::{
 use ::gpui_kit::component::Disableable as _;
 use ::gpui_kit::component::separator::Separator;
 use ::gpui_kit::component::form::v_form;
-use ::gpui_kit::component::v_flex;
 use ::some_lib::structs::form_action::FormAction;
 const CONTEXT: &str = "PostEditorForm";
 fn localize(cx: &impl ::std::borrow::Borrow<App>, key: &str) -> String {
@@ -100,18 +99,15 @@ impl PostEditorForm {
                         h_flex()
                             .child(
                                 Button::new(move_up_id)
-                                    .label(
-                                        {
-                                            let key: &str = "post_editor.tags_move_up";
-                                            let translated = ::rust_i18n::t!(key);
-                                            if &*translated == key {
-                                                "Move Up".to_string()
-                                            } else {
-                                                translated.into_owned()
-                                            }
+                                    .label({
+                                        let key: &str = "post_editor.tags_move_up";
+                                        let translated = ::rust_i18n::t!(key);
+                                        if &*translated == key {
+                                            "Move Up".to_string()
+                                        } else {
+                                            translated.into_owned()
                                         }
-                                            .clone(),
-                                    )
+                                    })
                                     .on_click(
                                         cx
                                             .listener(move |this, _, _, cx| {
@@ -124,18 +120,15 @@ impl PostEditorForm {
                             )
                             .child(
                                 Button::new(move_down_id)
-                                    .label(
-                                        {
-                                            let key: &str = "post_editor.tags_move_down";
-                                            let translated = ::rust_i18n::t!(key);
-                                            if &*translated == key {
-                                                "Move Down".to_string()
-                                            } else {
-                                                translated.into_owned()
-                                            }
+                                    .label({
+                                        let key: &str = "post_editor.tags_move_down";
+                                        let translated = ::rust_i18n::t!(key);
+                                        if &*translated == key {
+                                            "Move Down".to_string()
+                                        } else {
+                                            translated.into_owned()
                                         }
-                                            .clone(),
-                                    )
+                                    })
                                     .on_click(
                                         cx
                                             .listener(move |this, _, _, cx| {
@@ -148,18 +141,15 @@ impl PostEditorForm {
                             )
                             .child(
                                 Button::new(remove_id)
-                                    .label(
-                                        {
-                                            let key: &str = "post_editor.tags_remove";
-                                            let translated = ::rust_i18n::t!(key);
-                                            if &*translated == key {
-                                                "Remove".to_string()
-                                            } else {
-                                                translated.into_owned()
-                                            }
+                                    .label({
+                                        let key: &str = "post_editor.tags_remove";
+                                        let translated = ::rust_i18n::t!(key);
+                                        if &*translated == key {
+                                            "Remove".to_string()
+                                        } else {
+                                            translated.into_owned()
                                         }
-                                            .clone(),
-                                    )
+                                    })
                                     .on_click(
                                         cx
                                             .listener(move |this, _, _, cx| {
@@ -175,23 +165,20 @@ impl PostEditorForm {
             .gap_2()
             .child(
                 field()
-                    .label(
-                        {
-                            let key: &str = "post_editor.tags_label";
-                            let translated = ::rust_i18n::t!(key);
-                            if &*translated == key {
-                                "Tags".to_string()
-                            } else {
-                                translated.into_owned()
-                            }
+                    .label({
+                        let key: &str = "post_editor.tags_label";
+                        let translated = ::rust_i18n::t!(key);
+                        if &*translated == key {
+                            "Tags".to_string()
+                        } else {
+                            translated.into_owned()
                         }
-                            .clone(),
-                    ),
+                    }),
             )
             .children(rows)
             .child(
                 Button::new("tags-add")
-                    .label("Add another tag".to_string().clone())
+                    .label("Add another tag".to_string())
                     .on_click(
                         cx
                             .listener(|this, _, _, cx| {
@@ -424,8 +411,8 @@ impl Render for PostEditorForm {
             .child(
                 format!(
                     "field_paths: {}", vec![PostEditorFormPath::title().to_string(),
-                    PostEditorFormPath::tags().to_string(), PostEditorFormPath::address()
-                    .to_string()] .join(", ")
+                    PostEditorFormPath::tags_root().to_string(),
+                    PostEditorFormPath::address_root().to_string()] .join(", ")
                 ),
             )
             .child(format!("value_holder: {:?}", self.current_data))

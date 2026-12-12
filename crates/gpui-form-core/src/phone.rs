@@ -132,23 +132,36 @@ impl core::fmt::Display for PhoneNumberValidationError {
         match self {
             Self::Required => write!(f, "Phone number is required"),
             Self::Invalid { default_country } => {
-                write!(f, "Not a valid phone number for {default_country:?}")
+                let country = match default_country {
+                    Some(id) => format!("{id:?}"),
+                    None => "the selected country".to_string(),
+                };
+                write!(f, "Not a valid phone number for {country}")
             },
             Self::Parse {
                 default_country,
                 message,
-            } => write!(
-                f,
-                "Could not parse phone number for {default_country:?}: {message}"
-            ),
+            } => {
+                let country = match default_country {
+                    Some(id) => format!("{id:?}"),
+                    None => "the selected country".to_string(),
+                };
+                write!(f, "Could not parse phone number for {country}: {message}")
+            },
             Self::WrongCountry {
                 selected_label,
                 parsed_country,
                 ..
-            } => write!(
-                f,
-                "Phone number country {parsed_country:?} does not match selected country: {selected_label}"
-            ),
+            } => {
+                let parsed = match parsed_country {
+                    Some(id) => format!("{id:?}"),
+                    None => "the selected country".to_string(),
+                };
+                write!(
+                    f,
+                    "Phone number country {parsed} does not match selected country: {selected_label}"
+                )
+            },
             Self::InvalidForCountry { selected_label, .. } => {
                 write!(f, "Not a valid {selected_label} phone number")
             },
@@ -537,6 +550,63 @@ mod tests {
             PhoneNumberValidation::Invalid(PhoneNumberValidationError::Required)
         ));
         assert!(!result.is_valid_or_empty());
+    }
+
+    #[test]
+    fn error_messages_format_country_without_option_wrapper() {
+        let none_err = PhoneNumberValidationError::Invalid {
+            default_country: None,
+        };
+        assert_eq!(
+            none_err.to_string(),
+            "Not a valid phone number for the selected country"
+        );
+        let some_err = PhoneNumberValidationError::Invalid {
+            default_country: Some(country::US),
+        };
+        assert_eq!(some_err.to_string(), "Not a valid phone number for US");
+        let parse_none = PhoneNumberValidationError::Parse {
+            default_country: None,
+            message: "boom".to_string(),
+        };
+        assert!(
+            parse_none
+                .to_string()
+                .starts_with("Could not parse phone number for the selected country:")
+        );
+        let wrong = PhoneNumberValidationError::WrongCountry {
+            selected_country: country::FR,
+            selected_label: "France".to_string(),
+            parsed_country: Some(country::US),
+        };
+        assert_eq!(
+            wrong.to_string(),
+            "Phone number country US does not match selected country: France"
+        );
+        let wrong_none = PhoneNumberValidationError::WrongCountry {
+            selected_country: country::FR,
+            selected_label: "France".to_string(),
+            parsed_country: None,
+        };
+        assert!(wrong_none.to_string().contains("the selected country"));
+        let result = validate_phone_number("not-a-phone", None);
+        let msg = result.message();
+        assert!(!msg.contains("None") && !msg.contains("Some("), "{msg}");
+        let result_us = validate_phone_number("not-a-phone", Some(country::US));
+        assert!(
+            result_us.message().contains("US") && !result_us.message().contains("Some("),
+            "{}",
+            result_us.message()
+        );
+    }
+
+    #[test]
+    fn parse_phone_country_code_works_for_valid_codes() {
+        assert_eq!(parse_phone_country_code("GB"), Some(country::GB));
+        assert_eq!(parse_phone_country_code("FR"), Some(country::FR));
+        assert_eq!(parse_phone_country_code("US"), Some(country::US));
+        assert_eq!(parse_phone_country_code("UK"), None);
+        assert_eq!(parse_phone_country_code("ZZ"), None);
     }
 
     #[test]

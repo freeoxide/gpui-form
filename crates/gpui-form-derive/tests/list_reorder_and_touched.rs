@@ -92,6 +92,36 @@ fn facade_list_ops_delegate_and_remap_per_item_touched() {
 }
 
 #[test]
+fn facade_optional_list_ops_on_none_do_not_remap_touched() {
+    let mut state = OptionalTagsFormFormState::new(OptionalTagsFormFormValueHolder::default());
+    assert!(state.current().tags.is_none());
+    state.touch(&OptionalTagsFormFormPath::tags(1));
+    assert!(state.is_touched(&OptionalTagsFormFormPath::tags(1)));
+    state.remove_tags(0);
+    assert!(
+        state.is_touched(&OptionalTagsFormFormPath::tags(1)),
+        "remove on None must not remap"
+    );
+    assert!(!state.is_touched(&OptionalTagsFormFormPath::tags(0)));
+    state.move_tags(1, 0);
+    assert!(
+        state.is_touched(&OptionalTagsFormFormPath::tags(1)),
+        "move on None must not remap"
+    );
+    state.swap_tags(1, 2);
+    assert!(
+        state.is_touched(&OptionalTagsFormFormPath::tags(1)),
+        "swap on None must not remap"
+    );
+    state.insert_tags(0, "x".to_string());
+    assert!(
+        state.is_touched(&OptionalTagsFormFormPath::tags(1)),
+        "insert on None must not remap"
+    );
+    assert!(state.current().tags.is_none());
+}
+
+#[test]
 fn touched_fields_roots_only_match_declaration_order() {
     let mut state = ProfileFormState::new(ProfileFormValueHolder::default());
     state.touch(&ProfileFormPath::name());

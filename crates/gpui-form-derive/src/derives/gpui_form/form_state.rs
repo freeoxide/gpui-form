@@ -210,36 +210,77 @@ pub fn generate_form_state(
                 let insert_name = format_ident!("insert_{}", field_name);
                 let move_name = format_ident!("move_{}", field_name);
                 let swap_name = format_ident!("swap_{}", field_name);
-                Some(quote! {
-                    /// Append one item to this list field (delegates to the holder).
-                    pub fn #add_name(&mut self, value: #holder_item) {
-                        self.current_mut().#add_name(value);
-                    }
+                if f.was_optional {
+                    Some(quote! {
+                        /// Append one item to this list field (delegates to the holder).
+                        pub fn #add_name(&mut self, value: #holder_item) {
+                            self.current_mut().#add_name(value);
+                        }
 
-                    /// Remove the item at `index`, remapping per-item touched paths.
-                    pub fn #remove_name(&mut self, index: usize) {
-                        self.current_mut().#remove_name(index);
-                        self.touched.on_list_remove(#field_name_str, index);
-                    }
+                        /// Remove the item at `index`, remapping per-item touched paths. No-op (no remap) when the optional list is `None`.
+                        pub fn #remove_name(&mut self, index: usize) {
+                            if self.state.current().#field_name.is_some() {
+                                self.current_mut().#remove_name(index);
+                                self.touched.on_list_remove(#field_name_str, index);
+                            }
+                        }
 
-                    /// Insert one item at `index`, remapping per-item touched paths.
-                    pub fn #insert_name(&mut self, index: usize, value: #holder_item) {
-                        self.current_mut().#insert_name(index, value);
-                        self.touched.on_list_insert(#field_name_str, index);
-                    }
+                        /// Insert one item at `index`, remapping per-item touched paths. No-op (no remap) when the optional list is `None`.
+                        pub fn #insert_name(&mut self, index: usize, value: #holder_item) {
+                            if self.state.current().#field_name.is_some() {
+                                self.current_mut().#insert_name(index, value);
+                                self.touched.on_list_insert(#field_name_str, index);
+                            }
+                        }
 
-                    /// Move the item at `from` to `to`, remapping per-item touched paths.
-                    pub fn #move_name(&mut self, from: usize, to: usize) {
-                        self.current_mut().#move_name(from, to);
-                        self.touched.on_list_move(#field_name_str, from, to);
-                    }
+                        /// Move the item at `from` to `to`, remapping per-item touched paths. No-op (no remap) when the optional list is `None`.
+                        pub fn #move_name(&mut self, from: usize, to: usize) {
+                            if self.state.current().#field_name.is_some() {
+                                self.current_mut().#move_name(from, to);
+                                self.touched.on_list_move(#field_name_str, from, to);
+                            }
+                        }
 
-                    /// Swap the items at `a` and `b`, remapping per-item touched paths.
-                    pub fn #swap_name(&mut self, a: usize, b: usize) {
-                        self.current_mut().#swap_name(a, b);
-                        self.touched.on_list_swap(#field_name_str, a, b);
-                    }
-                })
+                        /// Swap the items at `a` and `b`, remapping per-item touched paths. No-op (no remap) when the optional list is `None`.
+                        pub fn #swap_name(&mut self, a: usize, b: usize) {
+                            if self.state.current().#field_name.is_some() {
+                                self.current_mut().#swap_name(a, b);
+                                self.touched.on_list_swap(#field_name_str, a, b);
+                            }
+                        }
+                    })
+                } else {
+                    Some(quote! {
+                        /// Append one item to this list field (delegates to the holder).
+                        pub fn #add_name(&mut self, value: #holder_item) {
+                            self.current_mut().#add_name(value);
+                        }
+
+                        /// Remove the item at `index`, remapping per-item touched paths.
+                        pub fn #remove_name(&mut self, index: usize) {
+                            self.current_mut().#remove_name(index);
+                            self.touched.on_list_remove(#field_name_str, index);
+                        }
+
+                        /// Insert one item at `index`, remapping per-item touched paths.
+                        pub fn #insert_name(&mut self, index: usize, value: #holder_item) {
+                            self.current_mut().#insert_name(index, value);
+                            self.touched.on_list_insert(#field_name_str, index);
+                        }
+
+                        /// Move the item at `from` to `to`, remapping per-item touched paths.
+                        pub fn #move_name(&mut self, from: usize, to: usize) {
+                            self.current_mut().#move_name(from, to);
+                            self.touched.on_list_move(#field_name_str, from, to);
+                        }
+
+                        /// Swap the items at `a` and `b`, remapping per-item touched paths.
+                        pub fn #swap_name(&mut self, a: usize, b: usize) {
+                            self.current_mut().#swap_name(a, b);
+                            self.touched.on_list_swap(#field_name_str, a, b);
+                        }
+                    })
+                }
             },
             _ => None,
         })
@@ -361,6 +402,22 @@ pub fn generate_form_state(
             }
         })
         .collect();
+
+    let known_field_names: Vec<String> = non_skipped
+        .iter()
+        .map(|f| f.field_name.to_string())
+        .collect();
+    let known_multi_guard = if known_field_names.is_empty() {
+        quote! { field.path().segments().len() > 1 && false }
+    } else {
+        quote! {
+            field.path().segments().len() > 1
+                && matches!(
+                    field.path().segments().first(),
+                    Some(::gpui_form::core::PathSegment::Name(#(#known_field_names)|*))
+                )
+        }
+    };
 
     quote! {
         /// Per-form patch: changed holder-typed field values between two holders (`Option` per field; `Some(None)` = changed to cleared; skipped fields absent).
@@ -490,7 +547,7 @@ pub fn generate_form_state(
             pub fn touch(&mut self, field: &#path_ident) {
                 if let Some(index) = field.field_index() {
                     self.touched.touch_index(index);
-                } else {
+                } else if #known_multi_guard {
                     self.touched.touch_path(field.path().clone());
                 }
             }
@@ -499,7 +556,7 @@ pub fn generate_form_state(
             pub fn is_touched(&self, field: &#path_ident) -> bool {
                 match field.field_index() {
                     Some(index) => self.touched.is_touched_index(index),
-                    None => self.touched.is_touched_path(field.path()),
+                    None => #known_multi_guard && self.touched.is_touched_path(field.path()),
                 }
             }
 
@@ -508,7 +565,7 @@ pub fn generate_form_state(
             pub fn clear_touched(&mut self, field: &#path_ident) {
                 if let Some(index) = field.field_index() {
                     self.touched.clear_index(index);
-                } else {
+                } else if #known_multi_guard {
                     self.touched.clear_path(field.path());
                 }
             }

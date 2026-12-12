@@ -246,6 +246,45 @@ fn struct_deny_unknown_fields_rejects_unknown_keys_on_holder() {
     );
 }
 
+#[derive(GpuiForm)]
+#[gpui_form(serde(rename_all(serialize = "camelCase", deserialize = "snake_case")))]
+struct SplitRenameForm {
+    #[gpui_form(component(input))]
+    display_name: String,
+    #[gpui_form(component(input))]
+    email_address: String,
+}
+
+#[test]
+fn struct_split_rename_all_serialize_and_deserialize() {
+    let holder = SplitRenameFormFormValueHolder::from(SplitRenameForm {
+        display_name: "Ada".to_string(),
+        email_address: "a@b.c".to_string(),
+    });
+    let json = serde_json::to_string(&holder).expect("serialize holder");
+    assert!(
+        json.contains("\"displayName\""),
+        "serialize camelCase: {json}"
+    );
+    assert!(json.contains("\"emailAddress\""), "{json}");
+    let restored: SplitRenameFormFormValueHolder =
+        serde_json::from_str(r#"{"display_name":"Grace","email_address":"g@b.c"}"#)
+            .expect("deserialize snake_case");
+    assert_eq!(restored.display_name.as_deref(), Some("Grace"));
+    assert_eq!(restored.email_address.as_deref(), Some("g@b.c"));
+    // Patch mirrors the split rename_all
+    let empty = SplitRenameFormFormValueHolder::default();
+    let patch = SplitRenameFormFormPatch::between(&empty, &holder);
+    let patch_json = serde_json::to_string(&patch).expect("serialize patch");
+    assert!(
+        patch_json.contains("\"displayName\""),
+        "patch serialize rename mirrors: {patch_json}"
+    );
+    let restored_patch: SplitRenameFormFormPatch =
+        serde_json::from_str(r#"{"display_name":"Lin"}"#).expect("patch deserialize snake");
+    assert_eq!(restored_patch.display_name, Some(Some("Lin".to_string())));
+}
+
 #[test]
 fn field_skip_serializing_omits_the_key_but_deserialize_still_reads_it() {
     let holder = SkipSerFormFormValueHolder::from(SkipSerForm {

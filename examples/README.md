@@ -86,12 +86,13 @@ async availability check on the email field implements the
 `AsyncFieldValidation` contract with a generation guard against stale
 completions; and the facade's snapshot-compare validation cache feeds a live
 `is_valid` footer indicator. Standalone runtime
-components add a date picker and a multiple-mode file picker whose pluralized
+components add a date picker (the demo's `birth_date` field also shows
+`date_picker(min = "1900-01-01")` runtime bounds) and a multiple-mode file picker whose pluralized
 count text follows the locale. Milestone M3 adds a nested `Address` form
 (two app-owned inputs writing into the nested
-`AddressFormValueHolder`, touched tracking keyed through the nested root
-path `address_root()` — composed `address.city`-style paths have no dense
-field index in v1) and a tags list with a rendered new-tag editor plus
+`AddressFormValueHolder`, per-item/nested touched tracking keyed through the nested root
+path `address_root()`; composed `address.city`-style and `tags.<index>` paths
+are recorded by full path) and a tags list with a rendered new-tag editor plus
 add/remove buttons over the generated
 `add_tags`/`remove_tags`/`tags_items` holder API — per-item `each(...)`
 failures render with their failing indices, and the count text follows the

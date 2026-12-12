@@ -65,8 +65,13 @@ impl TouchedFields {
         (0..self.field_count).filter(|&index| self.is_touched_index(index))
     }
 
+    /// Number of touched entries: root indices plus nested/item paths.
+    ///
+    /// This matches `touched_indices().count() + nested_paths.len()`
+    /// (and the facade's `touched_fields().len()`), so a nested-only
+    /// touch reports 1, consistent with `is_any_touched()`.
     pub fn touched_count(&self) -> usize {
-        self.touched_indices().count()
+        self.touched_indices().count() + self.nested_paths.len()
     }
 
     pub fn is_any_touched(&self) -> bool {
@@ -107,10 +112,14 @@ impl TouchedFields {
 
     /// A list item was inserted at `index` for `field_name`: nested paths
     /// at `index` or later shift up by one.
+    ///
+    /// Only top-level `[Name(field_name), Index(i), ...]` paths are
+    /// remapped (the generated facade's paths have this shape); an
+    /// out-of-range index saturates at `usize::MAX` instead of overflowing.
     pub fn on_list_insert(&mut self, field_name: &str, index: usize) {
         self.remap_list_index(field_name, |idx| {
             if idx >= index {
-                Some(idx + 1)
+                Some(idx.saturating_add(1))
             } else {
                 Some(idx)
             }
@@ -507,6 +516,43 @@ mod tests {
         copy.clear_path(&nested("contacts", 1, "email"));
         assert!(touched.is_touched_path(&nested("contacts", 1, "email")));
         assert!(!copy.is_touched_path(&nested("contacts", 1, "email")));
+    }
+
+    #[test]
+    fn nested_only_touched_counts_as_one() {
+        let mut touched = TouchedFields::new(2);
+        touched.touch_path(nested("contacts", 1, "email"));
+        assert!(touched.is_any_touched());
+        assert_eq!(touched.touched_count(), 1);
+        touched.touch_index(0);
+        assert_eq!(touched.touched_count(), 2);
+    }
+
+    #[test]
+    fn on_list_insert_at_usize_max_does_not_overflow() {
+        let mut touched = TouchedFields::new(0);
+        touched.touch_path(nested("contacts", usize::MAX, "email"));
+        touched.touch_path(nested("contacts", 0, "email"));
+        touched.on_list_insert("contacts", usize::MAX);
+        assert!(touched.is_touched_path(&nested("contacts", usize::MAX, "email")));
+        assert!(touched.is_touched_path(&nested("contacts", 0, "email")));
+        touched.on_list_insert("contacts", 0);
+        assert!(touched.is_touched_path(&nested("contacts", 1, "email")));
+        assert_eq!(touched.touched_count(), 2);
+    }
+
+    #[test]
+    fn list_remappers_out_of_range_are_no_ops_or_saturating() {
+        let mut touched = TouchedFields::new(0);
+        touched.touch_path(nested("contacts", 1, "email"));
+        touched.on_list_remove("contacts", 99);
+        assert_eq!(rendered(&touched), vec!["contacts.1.email"]);
+        touched.on_list_swap("contacts", 88, 99);
+        assert_eq!(rendered(&touched), vec!["contacts.1.email"]);
+        touched.on_list_move("contacts", 88, 99);
+        assert_eq!(rendered(&touched), vec!["contacts.1.email"]);
+        touched.on_list_insert("contacts", usize::MAX);
+        assert_eq!(rendered(&touched), vec!["contacts.1.email"]);
     }
 
     #[test]

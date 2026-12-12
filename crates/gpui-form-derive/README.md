@@ -55,9 +55,9 @@ Supported component forms:
 - `#[gpui_form(component(file_picker))]`
 - `#[gpui_form(component(textarea))]`
 - `#[gpui_form(component(textarea(min_rows = 2, max_rows = 6)))]`
-- `#[gpui_form(component(radio))]`
+- `#[gpui_form(component(radio))]` — field type must be an enum deriving `EnumIter` + `PartialEq` + `SelectItem` (and `Display`); consumer crates need a direct `strum` dependency (prototyping calls `<T>::iter()`).
 - `#[gpui_form(component(radio(horizontal)))]`
-- `#[gpui_form(component(slider))]`
+- `#[gpui_form(component(slider))]` — field type must be a primitive numeric type; generated code casts the `f32` slider value `as <field_type>`, so newtype/decimal slider fields are unsupported.
 - `#[gpui_form(component(slider(min = 0, max = 100, step = 5)))]`
 - `#[gpui_form(component(custom(shape = my::Shape)))]`
 - `#[gpui_form(component(custom(state = my::State)))]`

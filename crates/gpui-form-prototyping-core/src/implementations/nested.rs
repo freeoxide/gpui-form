@@ -36,6 +36,10 @@ impl FieldCodeGenerator for NestedCodeGenerator {
             items.push(ImportItem::path(COLLAPSIBLE_IMPORT));
         }
 
+        if !field.layout.collapsible {
+            items.push(ImportItem::path("::gpui_kit::component::v_flex"));
+        }
+
         items
     }
 
@@ -251,8 +255,12 @@ mod tests {
             "no layout hints should mean no collapsible/disabled rendering: {rendered}"
         );
         assert!(
-            generator.generate_imports(&FIELDS[0]).len() == 1,
-            "only the scaffold import should be emitted without hints"
+            generator.generate_imports(&FIELDS[0]).len() == 2
+                && generator
+                    .generate_imports(&FIELDS[0])
+                    .iter()
+                    .any(|i| i.path.contains("v_flex")),
+            "only the scaffold and v_flex imports should be emitted without hints"
         );
     }
 }

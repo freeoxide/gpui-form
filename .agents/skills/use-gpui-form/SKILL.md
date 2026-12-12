@@ -65,7 +65,8 @@ sections by name instead of transcribing them.
   `file_picker` for native path selection on `PathBuf` fields.
 - `textarea` for multi-line text (optional `min_rows`/`max_rows`);
   `radio` for enum choice groups (optional `horizontal`; value-only, enum
-  derives `SelectItem`); `slider` for numeric ranges (optional
+  must derive `EnumIter` + `PartialEq` + `SelectItem` (and `Display`), with a
+  direct `strum` dependency in the consumer crate); `slider` for numeric ranges on primitive numeric fields only (optional
   `min`/`max`/`step`).
 - `custom(...)` when the app owns the state/widget contract (state derive,
   `custom_component_shape!`, optional `value_binding`).

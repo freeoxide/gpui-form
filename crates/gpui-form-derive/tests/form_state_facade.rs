@@ -89,8 +89,13 @@ fn touch_and_query_touched_fields() {
 
     state.touch(&ProfileFormPath::new(&["nope"]));
     assert!(
-        state.is_touched(&ProfileFormPath::new(&["nope"])),
-        "paths without a dense index are recorded by full path"
+        !state.is_touched(&ProfileFormPath::new(&["nope"])),
+        "unknown single-segment paths are a safe no-op"
+    );
+    assert_eq!(
+        state.touched_fields().len(),
+        1,
+        "unknown path must not be recorded"
     );
     state.clear_touched(&ProfileFormPath::new(&["nope"]));
     assert!(!state.is_touched(&ProfileFormPath::new(&["nope"])));
@@ -161,11 +166,13 @@ fn empty_form_emits_bare_facade_and_patch() {
     assert!(state.patch().is_empty());
 
     state.touch(&BlankFormPath::new(&["anything"]));
-    assert!(state.is_touched(&BlankFormPath::new(&["anything"])));
-    assert_eq!(
-        state.touched_fields(),
-        vec![BlankFormPath::new(&["anything"])],
-        "full-path touched entries surface on empty forms too"
+    assert!(
+        !state.is_touched(&BlankFormPath::new(&["anything"])),
+        "unknown single-segment path on empty form is a no-op"
+    );
+    assert!(
+        state.touched_fields().is_empty(),
+        "unknown path must not be recorded"
     );
     assert!(!state.is_field_dirty(&BlankFormPath::new(&["anything"])));
     state.reset_field(&BlankFormPath::new(&["anything"]));

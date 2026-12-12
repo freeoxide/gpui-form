@@ -174,12 +174,15 @@ its own, but cannot fully reconstruct the source struct via `into_original`
 
 - **Field** (`SerdeFieldAttrs`): value keys `rename`, `alias` (repeatable —
   duplicates allowed only here), `default`, `skip_serializing_if`, `with`,
-  `serialize_with`, `deserialize_with`, `getter`, `bound`; word keys
+  `serialize_with`, `deserialize_with`, `bound` (`getter` is rejected: serde
+  only permits it with `remote`, which is unsupported); word keys
   `default`, `skip`, `skip_serializing`, `skip_deserializing`; list forms
   `rename(serialize = ..., deserialize = ...)` (at least one required) and
   `bound(...)`. Everything else — `flatten`, `transparent`, `crate`,
   `rename_all*`, … — is rejected with a spanned holder-scope error.
-- **Struct** (`SerdeStructAttrs`): `rename_all`, `bound` (name-value or
+- **Struct** (`SerdeStructAttrs`): `rename_all` (name-value or split
+  `rename_all(serialize = ..., deserialize = ...)`, mirroring field-level
+  split `rename` and mirrored onto the patch), `bound` (name-value or
   list), and word `deny_unknown_fields`; all else rejected the same way.
 
 Guards in `expansion.rs` (spanned errors, boundary-explicit): `serde(...)`
@@ -197,14 +200,16 @@ resolve in the consumer crate):
   same splice that carries mirrored koruma attrs); struct tokens land beside
   the holder struct. Paths therefore evaluate against the **holder** field
   type (`Option<T>` when wrapped) — documented as the holder-type trap
-  (`getter` receives the holder value, `default = "fn"` must return the
-  holder type).
+  (`default = "fn"` must return the holder type; `with`/`*_with` fields
+  still require a serde-compatible holder type for the patch, see below).
 - **Patch**: never verbatim. `patch_segments()` filters fields to
   `rename`/`alias` and `patch_tokens()` filters the struct to
   `rename_all`/`deny_unknown_fields` (wire-key identity), merged alongside
   the patch's own tri-state `#[serde(skip_serializing_if = "Option::is_none", default)]`
   in `form_state.rs`. Copying e.g. a user `skip_serializing_if` onto the
   patch slot would test the outer `Option<holder_type>`, not the value.
+  Consequently `serde(with/*_with)` fields still require a natively
+  serde-compatible holder field type for `<Name>FormPatch` to compile.
 - **Scope**: generated holder/patch only. The source struct's own serde
   derives are untouched; nothing is recorded in `FieldVariant`/schema export.
 

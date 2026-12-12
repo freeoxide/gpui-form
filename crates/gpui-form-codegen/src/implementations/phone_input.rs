@@ -23,11 +23,11 @@ impl super::ComponentLayout for PhoneInputComponent {
         let validation_logic = match options.region.as_deref() {
             Some(region) => quote! {
                 .validate(|value, _| {
-                    ::gpui_form::phone::validate_phone_number(
-                        value,
+                    ::gpui_form::phone::validate_phone_number_for_optional_country(
+                        Some(&value),
                         ::gpui_form::phone::parse_phone_country_code(#region),
+                        #region,
                     )
-                    .is_valid_or_empty()
                 })
             },
             None => quote! {

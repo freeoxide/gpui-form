@@ -21,6 +21,7 @@ pub struct ListCodeGenerator;
 const IMPORTS: &[ImportItem] = &[
     ImportItem::path("::gpui_kit::component::button::Button"),
     ImportItem::path("::gpui_kit::component::h_flex"),
+    ImportItem::path("::gpui_kit::component::v_flex"),
 ];
 
 impl FieldCodeGenerator for ListCodeGenerator {
@@ -60,12 +61,17 @@ impl FieldCodeGenerator for ListCodeGenerator {
         let move_down_button_prefix = format!("{field_name_str}-move-down");
         let add_button_id = format!("{field_name_str}-add");
         let item_type = list_item_type(field)?;
-        let add_value = match field.list_item_struct() {
-            Some(item_struct) => {
-                let holder_ident = format_ident!("{}FormValueHolder", item_struct);
-                quote! { <#holder_ident as ::core::default::Default>::default() }
-            },
-            None => quote! { <#item_type as ::core::default::Default>::default() },
+        let is_nested_item = matches!(
+            field.behaviour(),
+            ComponentsBehaviour::List(behaviour) if behaviour.item == ComponentKind::Nested
+        );
+        let add_value = if is_nested_item {
+            // `add_<field>` is non-generic over the concrete holder item
+            // type, so `Default::default()` infers it with no import of the
+            // (possibly cross-module) item holder type.
+            quote! { ::core::default::Default::default() }
+        } else {
+            quote! { <#item_type as ::core::default::Default>::default() }
         };
         let row_content = match custom_item_reference(field) {
             Some(reference) => quote! { format!("Custom item `{}`: {:?}", #reference, item) },
@@ -106,7 +112,7 @@ impl FieldCodeGenerator for ListCodeGenerator {
                                 h_flex()
                                     .child(
                                         Button::new(move_up_id)
-                                            .label(#move_up_label.clone())
+                                            .label(#move_up_label)
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 if index > 0 {
                                                     this.current_data.#move_fn(index, index - 1);
@@ -116,7 +122,7 @@ impl FieldCodeGenerator for ListCodeGenerator {
                                     )
                                     .child(
                                         Button::new(move_down_id)
-                                            .label(#move_down_label.clone())
+                                            .label(#move_down_label)
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 if index + 1 < this.current_data.#items_fn().len() {
                                                     this.current_data.#move_fn(index, index + 1);
@@ -126,7 +132,7 @@ impl FieldCodeGenerator for ListCodeGenerator {
                                     )
                                     .child(
                                         Button::new(remove_id)
-                                            .label(#remove_label.clone())
+                                            .label(#remove_label)
                                             .on_click(cx.listener(move |this, _, _, cx| {
                                                 this.current_data.#remove_fn(index);
                                                 cx.notify();
@@ -137,11 +143,11 @@ impl FieldCodeGenerator for ListCodeGenerator {
                 }
                 v_flex()
                     .gap_2()
-                    .child(field().label(#group_label.clone()))
+                    .child(field().label(#group_label))
                     .children(rows)
                     .child(
                         Button::new(#add_button_id)
-                            .label(#add_label.clone())
+                            .label(#add_label)
                             .on_click(cx.listener(|this, _, _, cx| {
                                 this.current_data.#add_fn(#add_value);
                                 cx.notify();
@@ -264,8 +270,12 @@ mod tests {
         let compact = members_for(&FIELDS[0], &SHAPE);
 
         assert!(
-            compact.contains("<ContactFormValueHolderas::core::default::Default>::default()"),
-            "nested list Add should append the item holder default: {compact}"
+            compact.contains("add_contacts(::core::default::Default::default())"),
+            "nested list Add should append Default::default() inferred from add_contacts signature (no holder import): {compact}"
+        );
+        assert!(
+            !compact.contains("ContactFormValueHolder"),
+            "nested list Add must not name the unimported holder type: {compact}"
         );
         assert!(
             compact.contains("this.current_data.move_contacts(index,index-1)"),

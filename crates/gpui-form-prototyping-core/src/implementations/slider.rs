@@ -117,7 +117,7 @@ impl FieldCodeGenerator for SliderCodeGenerator {
                         #dependent_resets
                         cx.notify();
                     }
-                    _ => {}
+                    SliderEvent::Release(_) => {}
                 }
             }
         };

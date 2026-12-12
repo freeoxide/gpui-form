@@ -70,8 +70,8 @@ Components (`component(...)`):
   `date_picker(min = <expr>, max = <expr>)` (ISO literals or expressions)
 - `file_picker`
 - `textarea`, `textarea(min_rows = 2, max_rows = 6)`
-- `radio`, `radio(horizontal)` (value-only; enum must derive `SelectItem`)
-- `slider`, `slider(min = 0, max = 100, step = 5)`
+- `radio`, `radio(horizontal)` (value-only; enum must derive `EnumIter` + `PartialEq` + `SelectItem` (and `Display`); consumer needs a direct `strum` dep)
+- `slider`, `slider(min = 0, max = 100, step = 5)` (primitive numeric field types only; newtype/decimal unsupported)
 - `custom(shape = my::Shape)`
 - `custom(state = my::State)`
 - `custom(shape = my::Shape, component = my::ui::Widget)`
