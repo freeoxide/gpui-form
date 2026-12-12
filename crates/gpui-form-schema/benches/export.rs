@@ -50,6 +50,7 @@ const FIELDS: [FieldVariant; 12] = [
         true,
         ComponentsBehaviour::PhoneInput(PhoneInputBehaviour {
             country_field: Some("country"),
+            region: None,
         }),
     ),
     FieldVariant::new(
