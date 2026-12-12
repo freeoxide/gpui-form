@@ -16,6 +16,13 @@ pub trait CustomComponentShape {
     /// [`crate::custom_component_shape!`] `component = …` or
     /// `#[gpui_form_custom(component = …)]`; a field-level `component = …` wins.
     const COMPONENT_PATH: Option<&'static str> = None;
+
+    /// Optional human-readable display name for the component, for
+    /// tooling and generated UI labels.
+    const DISPLAY_NAME: Option<&'static str> = None;
+
+    /// Whether the component value can be cleared by the user.
+    const CLEARABLE: bool = false;
 }
 
 /// Value update emitted by a custom component adapter.
@@ -137,5 +144,10 @@ mod tests {
             <ComponentTestShape as CustomComponentShape>::COMPONENT_PATH,
             Some("TestState")
         );
+        assert_eq!(<PlainTestShape as CustomComponentShape>::DISPLAY_NAME, None);
+        let plain_clearable = <PlainTestShape as CustomComponentShape>::CLEARABLE;
+        let component_clearable = <ComponentTestShape as CustomComponentShape>::CLEARABLE;
+        assert!(!plain_clearable);
+        assert!(!component_clearable);
     }
 }

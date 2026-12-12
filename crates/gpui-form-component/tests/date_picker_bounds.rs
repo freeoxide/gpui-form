@@ -2,7 +2,7 @@ use gpui::{
     AppContext as _, Context, Entity, IntoElement, Modifiers, Render, TestAppContext, Window,
 };
 use gpui_form_component::date_picker::{
-    DatePicker, DatePickerState, DateRangePicker, DateRangePickerState,
+    DatePicker, DatePickerState, DateRangePicker, DateRangePickerState, civil_date,
 };
 use jiff::civil::date;
 
@@ -56,8 +56,8 @@ fn picker_range(
 fn seeded_date_picker(window: &mut Window, cx: &mut Context<DatePickerView>) -> DatePickerView {
     let state = cx.new(|cx| {
         DatePickerState::new(window, cx)
-            .min_date(date(2025, 1, 5))
-            .max_date(date(2025, 1, 20))
+            .with_min_date(date(2025, 1, 5))
+            .with_max_date(date(2025, 1, 20))
     });
     state.update(cx, |state, cx| {
         state.set_date(date(2025, 1, 10), window, cx);
@@ -72,8 +72,8 @@ fn seeded_date_range_picker(
 ) -> DateRangePickerView {
     let state = cx.new(|cx| {
         DateRangePickerState::new(window, cx)
-            .min_date(date(2025, 1, 5))
-            .max_date(date(2025, 1, 20))
+            .with_min_date(date(2025, 1, 5))
+            .with_max_date(date(2025, 1, 20))
     });
     state.update(cx, |state, cx| {
         state.set_range(date(2025, 1, 10), None, window, cx);
@@ -173,4 +173,93 @@ async fn range_picker_rejects_out_of_bounds_ends_and_completes_in_bounds_ranges(
         (Some(date(2025, 1, 6)), Some(date(2025, 1, 18))),
         "in-bounds endpoints must complete and commit the range"
     );
+}
+
+#[test]
+fn civil_date_constructs_jiff_dates_in_const_context() {
+    const BOUND: jiff::civil::Date = civil_date(2025, 1, 5);
+    assert_eq!(BOUND, date(2025, 1, 5));
+    assert_eq!(civil_date(2024, 2, 29), date(2024, 2, 29));
+}
+
+#[gpui::test]
+async fn set_min_and_max_date_update_date_picker_bounds(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+
+    let (state, cx) = cx.add_window_view(DatePickerState::new);
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date(), None);
+        assert_eq!(state.max_date(), None);
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(date(2025, 1, 5), cx);
+        state.set_max_date(date(2025, 1, 20), cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date(), Some(date(2025, 1, 5)));
+        assert_eq!(state.max_date(), Some(date(2025, 1, 20)));
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(date(2025, 1, 3), cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date(), Some(date(2025, 1, 3)));
+        assert_eq!(state.max_date(), Some(date(2025, 1, 20)));
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(None::<jiff::civil::Date>, cx);
+        state.set_max_date(None::<jiff::civil::Date>, cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date(), None);
+        assert_eq!(state.max_date(), None);
+    });
+}
+
+#[gpui::test]
+async fn set_min_and_max_date_update_range_picker_bounds(cx: &mut TestAppContext) {
+    cx.update(gpui_kit::init);
+
+    let (state, cx) = cx.add_window_view(DateRangePickerState::new);
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date(), None);
+        assert_eq!(state.max_date(), None);
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_min_date(date(2025, 1, 5), cx);
+        state.set_max_date(date(2025, 1, 20), cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date(), Some(date(2025, 1, 5)));
+        assert_eq!(state.max_date(), Some(date(2025, 1, 20)));
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_max_date(date(2025, 1, 31), cx);
+        state.set_min_date(None::<jiff::civil::Date>, cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date(), None);
+        assert_eq!(state.max_date(), Some(date(2025, 1, 31)));
+    });
+
+    state.update_in(cx, |state, _window, cx| {
+        state.set_max_date(None::<jiff::civil::Date>, cx);
+    });
+    cx.read(|app| {
+        let state = state.read(app);
+        assert_eq!(state.min_date(), None);
+        assert_eq!(state.max_date(), None);
+    });
 }

@@ -1446,7 +1446,7 @@ mod tests {
         assert_eq!(
             SignupFormValueHolder::validation_issue_key("LenValidation"),
             "validation.len",
-            "M3: the tags each(LenValidation) element validator promotes LenValidation into the emitted kind match; kinds that live only inside newtype validators still fall back to validation.invalid"
+            "the tags each(LenValidation) element validator promotes LenValidation into the emitted kind match; kinds that live only inside newtype validators still fall back to validation.invalid"
         );
         assert_eq!(
             SignupFormValueHolder::validation_issue_key("OnlyInsideNewtypeValidation"),
