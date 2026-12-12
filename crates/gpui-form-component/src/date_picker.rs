@@ -133,7 +133,7 @@ impl DatePickerState {
     /// Builder form of [`Self::set_min_date`]: set the earliest selectable
     /// date; earlier calendar days render disabled and reject clicks.
     /// Default: no lower bound.
-    pub fn with_min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
+    pub fn min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.min_date = date.into();
         self
     }
@@ -141,18 +141,18 @@ impl DatePickerState {
     /// Builder form of [`Self::set_max_date`]: set the latest selectable
     /// date; later calendar days render disabled and reject clicks.
     /// Default: no upper bound.
-    pub fn with_max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
+    pub fn max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.max_date = date.into();
         self
     }
 
     /// The earliest selectable date, if a lower bound is set.
-    pub fn min_date(&self) -> Option<JiffDate> {
+    pub fn min_date_bound(&self) -> Option<JiffDate> {
         self.min_date
     }
 
     /// The latest selectable date, if an upper bound is set.
-    pub fn max_date(&self) -> Option<JiffDate> {
+    pub fn max_date_bound(&self) -> Option<JiffDate> {
         self.max_date
     }
 
@@ -291,7 +291,7 @@ impl DateRangePickerState {
     /// Builder form of [`Self::set_min_date`]: set the earliest selectable
     /// date; earlier calendar days render disabled and reject clicks.
     /// Default: no lower bound.
-    pub fn with_min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
+    pub fn min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.min_date = date.into();
         self
     }
@@ -299,18 +299,18 @@ impl DateRangePickerState {
     /// Builder form of [`Self::set_max_date`]: set the latest selectable
     /// date; later calendar days render disabled and reject clicks.
     /// Default: no upper bound.
-    pub fn with_max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
+    pub fn max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.max_date = date.into();
         self
     }
 
     /// The earliest selectable date, if a lower bound is set.
-    pub fn min_date(&self) -> Option<JiffDate> {
+    pub fn min_date_bound(&self) -> Option<JiffDate> {
         self.min_date
     }
 
     /// The latest selectable date, if an upper bound is set.
-    pub fn max_date(&self) -> Option<JiffDate> {
+    pub fn max_date_bound(&self) -> Option<JiffDate> {
         self.max_date
     }
 
@@ -1011,8 +1011,8 @@ mod tests {
     ) {
         let (state, cx) = cx.add_window_view(|window, cx| {
             DatePickerState::new(window, cx)
-                .with_min_date(date(2025, 1, 5))
-                .with_max_date(date(2025, 1, 20))
+                .min_date(date(2025, 1, 5))
+                .max_date(date(2025, 1, 20))
         });
 
         cx.read(|app| {
@@ -1041,8 +1041,8 @@ mod tests {
     ) {
         let (state, cx) = cx.add_window_view(|window, cx| {
             DateRangePickerState::new(window, cx)
-                .with_min_date(date(2025, 1, 5))
-                .with_max_date(date(2025, 1, 20))
+                .min_date(date(2025, 1, 5))
+                .max_date(date(2025, 1, 20))
         });
 
         cx.read(|app| {

@@ -1,0 +1,5 @@
+error: #[gpui_form(serde(...))] cannot be used on a skip field because skipped fields are not emitted on the generated value holder
+ --> tests/ui/serde_on_skip_rejected.rs:9:18
+  |
+9 |     internal_id: u32,
+  |                  ^^^

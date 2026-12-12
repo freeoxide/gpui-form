@@ -56,8 +56,8 @@ fn picker_range(
 fn seeded_date_picker(window: &mut Window, cx: &mut Context<DatePickerView>) -> DatePickerView {
     let state = cx.new(|cx| {
         DatePickerState::new(window, cx)
-            .with_min_date(date(2025, 1, 5))
-            .with_max_date(date(2025, 1, 20))
+            .min_date(date(2025, 1, 5))
+            .max_date(date(2025, 1, 20))
     });
     state.update(cx, |state, cx| {
         state.set_date(date(2025, 1, 10), window, cx);
@@ -72,8 +72,8 @@ fn seeded_date_range_picker(
 ) -> DateRangePickerView {
     let state = cx.new(|cx| {
         DateRangePickerState::new(window, cx)
-            .with_min_date(date(2025, 1, 5))
-            .with_max_date(date(2025, 1, 20))
+            .min_date(date(2025, 1, 5))
+            .max_date(date(2025, 1, 20))
     });
     state.update(cx, |state, cx| {
         state.set_range(date(2025, 1, 10), None, window, cx);
@@ -189,8 +189,8 @@ async fn set_min_and_max_date_update_date_picker_bounds(cx: &mut TestAppContext)
     let (state, cx) = cx.add_window_view(DatePickerState::new);
     cx.read(|app| {
         let state = state.read(app);
-        assert_eq!(state.min_date(), None);
-        assert_eq!(state.max_date(), None);
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), None);
     });
 
     state.update_in(cx, |state, _window, cx| {
@@ -199,8 +199,8 @@ async fn set_min_and_max_date_update_date_picker_bounds(cx: &mut TestAppContext)
     });
     cx.read(|app| {
         let state = state.read(app);
-        assert_eq!(state.min_date(), Some(date(2025, 1, 5)));
-        assert_eq!(state.max_date(), Some(date(2025, 1, 20)));
+        assert_eq!(state.min_date_bound(), Some(date(2025, 1, 5)));
+        assert_eq!(state.max_date_bound(), Some(date(2025, 1, 20)));
     });
 
     state.update_in(cx, |state, _window, cx| {
@@ -208,8 +208,8 @@ async fn set_min_and_max_date_update_date_picker_bounds(cx: &mut TestAppContext)
     });
     cx.read(|app| {
         let state = state.read(app);
-        assert_eq!(state.min_date(), Some(date(2025, 1, 3)));
-        assert_eq!(state.max_date(), Some(date(2025, 1, 20)));
+        assert_eq!(state.min_date_bound(), Some(date(2025, 1, 3)));
+        assert_eq!(state.max_date_bound(), Some(date(2025, 1, 20)));
     });
 
     state.update_in(cx, |state, _window, cx| {
@@ -218,8 +218,8 @@ async fn set_min_and_max_date_update_date_picker_bounds(cx: &mut TestAppContext)
     });
     cx.read(|app| {
         let state = state.read(app);
-        assert_eq!(state.min_date(), None);
-        assert_eq!(state.max_date(), None);
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), None);
     });
 }
 
@@ -230,8 +230,8 @@ async fn set_min_and_max_date_update_range_picker_bounds(cx: &mut TestAppContext
     let (state, cx) = cx.add_window_view(DateRangePickerState::new);
     cx.read(|app| {
         let state = state.read(app);
-        assert_eq!(state.min_date(), None);
-        assert_eq!(state.max_date(), None);
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), None);
     });
 
     state.update_in(cx, |state, _window, cx| {
@@ -240,8 +240,8 @@ async fn set_min_and_max_date_update_range_picker_bounds(cx: &mut TestAppContext
     });
     cx.read(|app| {
         let state = state.read(app);
-        assert_eq!(state.min_date(), Some(date(2025, 1, 5)));
-        assert_eq!(state.max_date(), Some(date(2025, 1, 20)));
+        assert_eq!(state.min_date_bound(), Some(date(2025, 1, 5)));
+        assert_eq!(state.max_date_bound(), Some(date(2025, 1, 20)));
     });
 
     state.update_in(cx, |state, _window, cx| {
@@ -250,8 +250,8 @@ async fn set_min_and_max_date_update_range_picker_bounds(cx: &mut TestAppContext
     });
     cx.read(|app| {
         let state = state.read(app);
-        assert_eq!(state.min_date(), None);
-        assert_eq!(state.max_date(), Some(date(2025, 1, 31)));
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), Some(date(2025, 1, 31)));
     });
 
     state.update_in(cx, |state, _window, cx| {
@@ -259,7 +259,7 @@ async fn set_min_and_max_date_update_range_picker_bounds(cx: &mut TestAppContext
     });
     cx.read(|app| {
         let state = state.read(app);
-        assert_eq!(state.min_date(), None);
-        assert_eq!(state.max_date(), None);
+        assert_eq!(state.min_date_bound(), None);
+        assert_eq!(state.max_date_bound(), None);
     });
 }

@@ -121,6 +121,11 @@ pub fn generate_field_path(
                 }
             }
 
+            /// Wrap a shared [`::gpui_form::core::FieldPath`] in this form's typed path type.
+            pub fn from_field_path(path: ::gpui_form::core::FieldPath) -> Self {
+                Self(path)
+            }
+
             /// Build a path from an explicit slice of static segments (mirrors [`::gpui_form::core::FieldPath::new`]).
             pub fn new(segments: &[&'static str]) -> Self {
                 Self(::gpui_form::core::FieldPath::new(segments))

@@ -88,6 +88,11 @@ fn touch_and_query_touched_fields() {
     assert_eq!(touched[0].to_string(), "name");
 
     state.touch(&ProfileFormPath::new(&["nope"]));
+    assert!(
+        state.is_touched(&ProfileFormPath::new(&["nope"])),
+        "paths without a dense index are recorded by full path"
+    );
+    state.clear_touched(&ProfileFormPath::new(&["nope"]));
     assert!(!state.is_touched(&ProfileFormPath::new(&["nope"])));
 
     state.clear_touched(&ProfileFormPath::name());
@@ -156,8 +161,15 @@ fn empty_form_emits_bare_facade_and_patch() {
     assert!(state.patch().is_empty());
 
     state.touch(&BlankFormPath::new(&["anything"]));
-    assert!(!state.is_any_touched());
+    assert!(state.is_touched(&BlankFormPath::new(&["anything"])));
+    assert_eq!(
+        state.touched_fields(),
+        vec![BlankFormPath::new(&["anything"])],
+        "full-path touched entries surface on empty forms too"
+    );
     assert!(!state.is_field_dirty(&BlankFormPath::new(&["anything"])));
+    state.reset_field(&BlankFormPath::new(&["anything"]));
+    assert!(!state.is_dirty());
 }
 
 #[test]

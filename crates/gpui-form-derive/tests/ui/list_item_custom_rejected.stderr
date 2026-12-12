@@ -1,5 +1,0 @@
-error: Unexpected type `call`
- --> tests/ui/list_item_custom_rejected.rs:5:39
-  |
-5 |     #[gpui_form(component(list(item = custom(shape = crate::TagsShape))))]
-  |                                       ^^^^^^

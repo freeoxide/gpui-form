@@ -4704,6 +4704,7 @@ dependencies = [
  "es-fluent-build",
  "koruma",
  "rust_decimal",
+ "url",
 ]
 
 [[package]]
