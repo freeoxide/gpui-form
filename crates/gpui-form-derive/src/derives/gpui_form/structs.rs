@@ -139,12 +139,18 @@ pub enum PhoneCountryRule {
         validator: Ident,
         region: String,
     },
+    /// Bare `phone_input` (no country, no region): global validation.
+    Global {
+        validator: Ident,
+    },
 }
 
 impl PhoneCountryRule {
     pub fn validator(&self) -> &Ident {
         match self {
-            Self::Sibling { validator, .. } | Self::StaticRegion { validator, .. } => validator,
+            Self::Sibling { validator, .. }
+            | Self::StaticRegion { validator, .. }
+            | Self::Global { validator } => validator,
         }
     }
 }
@@ -177,9 +183,57 @@ impl SerdeFieldAttrs {
     pub fn patch_segments(&self) -> Vec<TokenStream> {
         self.segments
             .iter()
-            .filter(|(key, _)| key == "rename" || key == "alias")
+            .filter(|(key, _)| {
+                matches!(
+                    key.as_str(),
+                    "rename" | "alias" | "skip" | "skip_serializing" | "skip_deserializing"
+                )
+            })
             .map(|(_, tokens)| tokens.clone())
             .collect()
+    }
+
+    pub fn has(&self, key: &str) -> bool {
+        self.segments
+            .iter()
+            .any(|(segment_key, _)| segment_key == key)
+    }
+
+    pub fn has_bound(&self) -> bool {
+        self.has("bound")
+    }
+
+    /// Verbatim bound segment tokens, for mirroring onto the patch field.
+    pub fn bound_token(&self) -> Option<TokenStream> {
+        self.segments
+            .iter()
+            .find(|(segment_key, _)| segment_key == "bound")
+            .map(|(_, tokens)| tokens.clone())
+    }
+
+    /// Bound strings applying to serialize (serialize is true) or
+    /// deserialize (serialize is false); a plain bound applies to both.
+    pub fn bound_strings_for(&self, serialize: bool) -> Vec<String> {
+        bound_strings_from_segments(&self.segments, serialize)
+    }
+
+    /// String-literal value of a `key = "..."` segment, if present.
+    pub fn lit_str_value(&self, key: &str) -> Option<String> {
+        let (_, tokens) = self
+            .segments
+            .iter()
+            .find(|(segment_key, _)| segment_key == key)?;
+        let meta: syn::Meta = syn::parse2(tokens.clone()).ok()?;
+        if let syn::Meta::NameValue(nv) = meta
+            && let syn::Expr::Lit(syn::ExprLit {
+                lit: syn::Lit::Str(lit),
+                ..
+            }) = nv.value
+        {
+            Some(lit.value())
+        } else {
+            None
+        }
     }
 }
 
@@ -203,13 +257,16 @@ impl SerdeStructAttrs {
         quote! { #[serde(#(#segments),*)] }
     }
 
-    /// Only wire-key identity segments (`rename_all`,
-    /// `deny_unknown_fields`) mirror onto the patch struct.
+    /// Wire-key identity segments (`rename_all`, `deny_unknown_fields`)
+    /// plus any user `bound` mirror onto the patch struct, so the patch
+    /// derive carries the same serde bounds the holder carries.
     pub fn patch_tokens(&self) -> TokenStream {
         let segments: Vec<TokenStream> = self
             .segments
             .iter()
-            .filter(|(key, _)| key == "rename_all" || key == "deny_unknown_fields")
+            .filter(|(key, _)| {
+                key == "rename_all" || key == "deny_unknown_fields" || key == "bound"
+            })
             .map(|(_, tokens)| tokens.clone())
             .collect();
         if segments.is_empty() {
@@ -218,6 +275,58 @@ impl SerdeStructAttrs {
             quote! { #[serde(#(#segments),*)] }
         }
     }
+
+    /// Bound strings applying to serialize (serialize is true) or
+    /// deserialize (serialize is false); a plain bound applies to both.
+    pub fn bound_strings_for(&self, serialize: bool) -> Vec<String> {
+        bound_strings_from_segments(&self.segments, serialize)
+    }
+}
+
+fn bound_strings_from_segments(segments: &[(String, TokenStream)], serialize: bool) -> Vec<String> {
+    use syn::parse::Parser as _;
+    let mut strings = Vec::new();
+    for (key, tokens) in segments {
+        if key != "bound" {
+            continue;
+        }
+        let Ok(meta) = syn::parse2::<syn::Meta>(tokens.clone()) else {
+            continue;
+        };
+        match meta {
+            syn::Meta::NameValue(nv) => {
+                if let syn::Expr::Lit(syn::ExprLit {
+                    lit: syn::Lit::Str(lit),
+                    ..
+                }) = nv.value
+                {
+                    strings.push(lit.value());
+                }
+            },
+            syn::Meta::List(list) => {
+                let Ok(items) = syn::punctuated::Punctuated::<syn::MetaNameValue, syn::token::Comma>::parse_terminated.parse2(list.tokens) else {
+                    continue;
+                };
+                for nv in items {
+                    let matches = if serialize {
+                        nv.path.is_ident("serialize")
+                    } else {
+                        nv.path.is_ident("deserialize")
+                    };
+                    if matches
+                        && let syn::Expr::Lit(syn::ExprLit {
+                            lit: syn::Lit::Str(lit),
+                            ..
+                        }) = nv.value
+                    {
+                        strings.push(lit.value());
+                    }
+                }
+            },
+            _ => {},
+        }
+    }
+    strings
 }
 
 fn serde_rejected_key_error(key: &str) -> DarlingError {
@@ -231,6 +340,31 @@ fn serde_key_of_path(path: &syn::Path) -> String {
         .last()
         .map(|segment| segment.ident.to_string())
         .unwrap_or_default()
+}
+
+fn serde_getter_error(path: &syn::Path) -> DarlingError {
+    DarlingError::custom(
+        "`getter` is not supported in `#[gpui_form(serde(...))]`: serde only permits `getter` together with `remote`, which is not supported on the generated value holder",
+    )
+    .with_span(path)
+}
+
+fn serde_bound_empty_error(key: &str) -> DarlingError {
+    let noun = if key == "rename" { "rename" } else { "bound" };
+    DarlingError::custom(format!(
+        "`{key}(...)` in `#[gpui_form(serde(...))]` requires a `serialize` and/or `deserialize` {noun}"
+    ))
+}
+
+fn serde_unqualified_key(path: &syn::Path) -> darling::Result<String> {
+    let key = serde_key_of_path(path);
+    if !path.is_ident(&key) {
+        return Err(DarlingError::custom(format!(
+            "`{key}` in `#[gpui_form(serde(...))]` must be an unqualified serde key; multi-segment paths such as `foo::{key}` are not supported"
+        ))
+        .with_span(path));
+    }
+    Ok(key)
 }
 
 fn serde_check_duplicate(key: &str, seen: &mut Vec<String>) -> darling::Result<()> {
@@ -259,12 +393,18 @@ impl FromMeta for SerdeFieldAttrs {
         for item in items {
             match item {
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    let key = serde_key_of_path(&nv.path);
+                    let key = serde_unqualified_key(&nv.path)?;
                     if key == "getter" {
-                        return Err(DarlingError::custom(
-                            "`getter` is not supported in `#[gpui_form(serde(...))]`: serde only permits `getter` together with `remote`, which is not supported on the generated value holder",
-                        )
-                        .with_span(&nv.path));
+                        return Err(serde_getter_error(&nv.path));
+                    }
+                    if key == "bound"
+                        && let syn::Expr::Lit(syn::ExprLit {
+                            lit: syn::Lit::Str(lit),
+                            ..
+                        }) = &nv.value
+                        && lit.value().is_empty()
+                    {
+                        return Err(serde_bound_empty_error(&key));
                     }
                     if !VALUE_KEYS.contains(&key.as_str()) {
                         return Err(serde_rejected_key_error(&key));
@@ -275,7 +415,10 @@ impl FromMeta for SerdeFieldAttrs {
                     attrs.segments.push((key, quote! { #path = #value }));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    let key = serde_key_of_path(path);
+                    let key = serde_unqualified_key(path)?;
+                    if key == "getter" {
+                        return Err(serde_getter_error(path));
+                    }
                     if !WORD_KEYS.contains(&key.as_str()) {
                         return Err(serde_rejected_key_error(&key));
                     }
@@ -300,17 +443,19 @@ impl FromMeta for SerdeFieldAttrs {
                             },
                         }
                     }
-                    if key == "rename" && inner.is_empty() {
-                        return Err(DarlingError::custom(
-                            "`rename(...)` in `#[gpui_form(serde(...))]` requires a `serialize` and/or `deserialize` rename",
-                        ));
+                    if (key == "rename" || key == "bound") && inner.is_empty() {
+                        return Err(serde_bound_empty_error(&key));
                     }
                     let path = &list.path;
                     let tokens = &list.tokens;
                     attrs.segments.push((key, quote! { #path(#tokens) }));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(serde_rejected_key_error(&serde_key_of_path(&list.path)));
+                    let key = serde_unqualified_key(&list.path)?;
+                    if key == "getter" {
+                        return Err(serde_getter_error(&list.path));
+                    }
+                    return Err(serde_rejected_key_error(&key));
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
@@ -333,7 +478,16 @@ impl FromMeta for SerdeStructAttrs {
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
                     if nv.path.is_ident("rename_all") || nv.path.is_ident("bound") =>
                 {
-                    let key = serde_key_of_path(&nv.path);
+                    let key = serde_unqualified_key(&nv.path)?;
+                    if key == "bound"
+                        && let syn::Expr::Lit(syn::ExprLit {
+                            lit: syn::Lit::Str(lit),
+                            ..
+                        }) = &nv.value
+                        && lit.value().is_empty()
+                    {
+                        return Err(serde_bound_empty_error(&key));
+                    }
                     serde_check_duplicate(&key, &mut seen)?;
                     let path = &nv.path;
                     let value = &nv.value;
@@ -378,6 +532,24 @@ impl FromMeta for SerdeStructAttrs {
                     if list.path.is_ident("bound") =>
                 {
                     serde_check_duplicate("bound", &mut seen)?;
+                    let inner = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
+                    for inner_item in &inner {
+                        match inner_item {
+                            darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
+                                if nv.path.is_ident("serialize")
+                                    || nv.path.is_ident("deserialize") => {},
+                            _ => {
+                                return Err(DarlingError::custom(
+                                    "`bound(...)` in `#[gpui_form(serde(...))]` only accepts `serialize = \"...\"` and `deserialize = \"...\"`",
+                                ));
+                            },
+                        }
+                    }
+                    if inner.is_empty() {
+                        return Err(DarlingError::custom(
+                            "`bound(...)` in `#[gpui_form(serde(...))]` requires a `serialize` and/or `deserialize` bound",
+                        ));
+                    }
                     let path = &list.path;
                     let tokens = &list.tokens;
                     attrs
@@ -385,13 +557,25 @@ impl FromMeta for SerdeStructAttrs {
                         .push(("bound".to_string(), quote! { #path(#tokens) }));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(serde_rejected_key_error(&serde_key_of_path(&nv.path)));
+                    let key = serde_unqualified_key(&nv.path)?;
+                    if key == "getter" {
+                        return Err(serde_getter_error(&nv.path));
+                    }
+                    return Err(serde_rejected_key_error(&key));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(serde_rejected_key_error(&serde_key_of_path(path)));
+                    let key = serde_unqualified_key(path)?;
+                    if key == "getter" {
+                        return Err(serde_getter_error(path));
+                    }
+                    return Err(serde_rejected_key_error(&key));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(serde_rejected_key_error(&serde_key_of_path(&list.path)));
+                    let key = serde_unqualified_key(&list.path)?;
+                    if key == "getter" {
+                        return Err(serde_getter_error(&list.path));
+                    }
+                    return Err(serde_rejected_key_error(&key));
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
@@ -475,13 +659,32 @@ impl RequiredIfCondition {
     /// `when(...)` argument for the mirrored koruma attr; evaluated in
     /// koruma's `validate(&self)` on the holder, so `self.<sibling>` is the
     /// sibling's live holder value.
-    pub fn when_argument_tokens(self, sibling: &Ident) -> TokenStream {
+    pub fn when_argument_tokens(
+        self,
+        sibling: &Ident,
+        sibling_default: Option<TokenStream>,
+    ) -> TokenStream {
         match self {
             Self::Bool => quote! { ::core::clone::Clone::clone(&self.#sibling) },
             Self::SomeTrue => {
-                quote! { self.#sibling.as_ref().is_some_and(|value| *value) }
+                if let Some(default) = sibling_default {
+                    quote! {
+                        match self.#sibling.as_ref() {
+                            ::core::option::Option::Some(value) => *value,
+                            ::core::option::Option::None => #default,
+                        }
+                    }
+                } else {
+                    quote! { self.#sibling.as_ref().is_some_and(|value| *value) }
+                }
             },
-            Self::IsSome => quote! { self.#sibling.is_some() },
+            Self::IsSome => {
+                if let Some(default) = sibling_default {
+                    quote! { ::core::option::Option::Some(#default).is_some() }
+                } else {
+                    quote! { self.#sibling.is_some() }
+                }
+            },
         }
     }
 }
@@ -491,6 +694,7 @@ impl FieldOptionality {
         !self.skip
             && self.wrap_in_option
             && !self.was_optional
+            && self.default_expr.is_none()
             && !self.validation.is_nested
             && matches!(self.composition, FieldComposition::Flat)
             && self.required_if.is_none()

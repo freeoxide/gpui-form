@@ -1,0 +1,5 @@
+error: `#[koruma(nested)]` on field `legacy` cannot be combined with `required_if` on the same field because koruma prohibits mixing `#[koruma(nested)]` with field validators
+  --> tests/ui/koruma_nested_with_required_if_rejected.rs:14:5
+   |
+14 |     legacy: Option<Inner>,
+   |     ^^^^^^

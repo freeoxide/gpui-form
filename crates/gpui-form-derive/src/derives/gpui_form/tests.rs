@@ -1347,7 +1347,7 @@ mod gpui_form_tests {
     }
 
     #[test]
-    fn bare_koruma_nested_on_flat_fields_keeps_pre_m3_emission() {
+    fn bare_koruma_nested_on_flat_fields_mirrors_marker_and_joins_error_map() {
         let expand = |tokens: proc_macro2::TokenStream| {
             let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
             expansion::expand_gpui_form(
@@ -1368,12 +1368,20 @@ mod gpui_form_tests {
         });
         let flat = compact_tokens(&flat);
         assert!(
-            !flat.contains("#[koruma(nested)]"),
-            "flat fields with a bare #[koruma(nested)] must NOT gain a mirrored marker (pre-M3 emission): {flat}"
+            flat.contains("#[koruma(nested)]"),
+            "flat fields with a bare #[koruma(nested)] must gain a mirrored marker so validation is never silently dropped: {flat}"
         );
         assert!(
-            !flat.contains("as::koruma::ValidateExt>::Error"),
-            "flat fields with a bare #[koruma(nested)] must not join the error map's nested slot: {flat}"
+            flat.contains("as::koruma::ValidateExt>::Error"),
+            "flat fields with a bare #[koruma(nested)] join the error map's nested slot: {flat}"
+        );
+        assert!(
+            flat.contains("LegacyFormPath::address()"),
+            "flat nested fields use the flat `address()` path constructor (no `address_root()`): {flat}"
+        );
+        assert!(
+            !flat.contains("LegacyFormPath::address_root()"),
+            "flat nested fields must not call the composed-only `address_root()` constructor: {flat}"
         );
 
         let composed = expand(quote! {
@@ -1388,6 +1396,66 @@ mod gpui_form_tests {
         assert!(
             composed.contains("#[koruma(nested)]"),
             "component(nested) fields keep the bare-marker mirroring: {composed}"
+        );
+    }
+
+    #[test]
+    fn flat_koruma_nested_with_required_if_or_phone_input_is_rejected() {
+        let expand = |tokens: proc_macro2::TokenStream| {
+            let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+            expansion::expand_gpui_form(
+                derive_input,
+                structs::GpuiFormOptions {
+                    generate_shape: true,
+                },
+            )
+            .to_string()
+        };
+
+        let required_if_case = expand(quote! {
+            #[derive(GpuiForm)]
+            #[gpui_form(koruma)]
+            struct Bad {
+                #[gpui_form(component(switch))]
+                flag: bool,
+
+                #[gpui_form(component(input), required_if = flag)]
+                #[koruma(nested)]
+                legacy: Option<Inner>,
+            }
+        });
+        assert!(
+            required_if_case.contains("`#[koruma(nested)]` on field `legacy` cannot be combined with `required_if` on the same field because koruma prohibits mixing `#[koruma(nested)]` with field validators"),
+            "flat #[koruma(nested)] + required_if on one field must fail with a clear error: {required_if_case}"
+        );
+
+        let phone_case = expand(quote! {
+            #[derive(GpuiForm)]
+            #[gpui_form(koruma)]
+            struct BadPhone {
+                #[gpui_form(component(input))]
+                country: Option<String>,
+
+                #[gpui_form(component(phone_input(country = country)))]
+                #[koruma(nested)]
+                phone: Option<Inner>,
+            }
+        });
+        assert!(
+            phone_case.contains("`#[koruma(nested)]` on field `phone` cannot be combined with `phone_input` on the same field because koruma prohibits mixing `#[koruma(nested)]` with field validators"),
+            "flat #[koruma(nested)] + phone_input on one field must fail with a clear error: {phone_case}"
+        );
+
+        let standalone = expand(quote! {
+            #[derive(GpuiForm, koruma::Koruma)]
+            struct Legacy {
+                #[koruma(nested)]
+                address: Address,
+            }
+        });
+        assert!(
+            !standalone.contains("cannot be combined with"),
+            "standalone flat #[koruma(nested)] must keep expanding: {standalone}"
         );
     }
 
@@ -1559,14 +1627,168 @@ mod gpui_form_tests {
             "field serde segments emit on the holder field: {compact}"
         );
         assert!(
-            compact.contains("#[serde(rename=\"user_name\",alias=\"handle\",skip_serializing_if=\"Option::is_none\",default)]pubname:Option<Option<String>>"),
-            "patch field merges rename/alias alongside the tri-state attrs only: {compact}"
+            compact.contains("#[serde(rename=\"user_name\",alias=\"handle\",deserialize_with=\"__gpui_form_patch_de_double_option_P\",skip_serializing_if=\"Option::is_none\",default)]pubname:Option<Option<String>>"),
+            "patch field merges rename/alias alongside the tri-state attrs (incl. the double-Option deserialize helper) only: {compact}"
         );
         assert!(
             compact.contains(
                 "#[serde(rename_all=\"camelCase\",deny_unknown_fields)]pubstructPFormPatch"
             ),
             "patch struct mirrors rename_all + deny_unknown_fields: {compact}"
+        );
+    }
+
+    #[test]
+    fn serde_getter_and_empty_bound_and_multi_segment_keys_are_rejected() {
+        let expand = |tokens: proc_macro2::TokenStream| {
+            let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+            expansion::expand_gpui_form(
+                derive_input,
+                structs::GpuiFormOptions {
+                    generate_shape: true,
+                },
+            )
+            .to_string()
+        };
+
+        let getter_word = expand(quote! {
+            #[derive(GpuiForm)]
+            struct P {
+                #[gpui_form(component(input), serde(getter))]
+                name: String,
+            }
+        });
+        assert!(
+            getter_word.contains("`getter` is not supported"),
+            "word-form getter must be rejected with the getter guidance: {getter_word}"
+        );
+
+        let getter_list = expand(quote! {
+            #[derive(GpuiForm)]
+            struct P {
+                #[gpui_form(component(input), serde(getter("name")))]
+                name: String,
+            }
+        });
+        assert!(
+            getter_list.contains("`getter` is not supported"),
+            "list-form getter must be rejected with the getter guidance: {getter_list}"
+        );
+
+        let getter_value = expand(quote! {
+            #[derive(GpuiForm)]
+            struct P {
+                #[gpui_form(component(input), serde(getter = "name"))]
+                name: String,
+            }
+        });
+        assert!(
+            getter_value.contains("`getter` is not supported"),
+            "value-form getter must be rejected with the getter guidance: {getter_value}"
+        );
+
+        let empty_bound_field = expand(quote! {
+            #[derive(GpuiForm)]
+            struct P {
+                #[gpui_form(component(input), serde(bound()))]
+                name: String,
+            }
+        });
+        assert!(
+            empty_bound_field.contains("requires a `serialize` and/or `deserialize` bound"),
+            "empty field bound() must be rejected: {empty_bound_field}"
+        );
+
+        let bad_bound_inner = expand(quote! {
+            #[derive(GpuiForm)]
+            struct P {
+                #[gpui_form(component(input), serde(bound(bogus = "String: Clone")))]
+                name: String,
+            }
+        });
+        assert!(
+            bad_bound_inner.contains("only accepts `serialize ="),
+            "field bound() inner items are validated: {bad_bound_inner}"
+        );
+
+        let empty_bound_struct = expand(quote! {
+            #[derive(GpuiForm)]
+            #[gpui_form(serde(bound()))]
+            struct P {
+                #[gpui_form(component(input))]
+                name: String,
+            }
+        });
+        assert!(
+            empty_bound_struct.contains("requires a `serialize` and/or `deserialize` bound"),
+            "empty struct bound() must be rejected: {empty_bound_struct}"
+        );
+
+        let bad_bound_struct_inner = expand(quote! {
+            #[derive(GpuiForm)]
+            #[gpui_form(serde(bound(bogus = "String: Clone")))]
+            struct P {
+                #[gpui_form(component(input))]
+                name: String,
+            }
+        });
+        assert!(
+            bad_bound_struct_inner.contains("only accepts `serialize ="),
+            "struct bound() inner items are validated: {bad_bound_struct_inner}"
+        );
+
+        let multi_segment_field = expand(quote! {
+            #[derive(GpuiForm)]
+            struct P {
+                #[gpui_form(component(input), serde(foo::rename = "user_name"))]
+                name: String,
+            }
+        });
+        assert!(
+            multi_segment_field.contains("must be an unqualified serde key"),
+            "multi-segment serde keys must be rejected at field level: {multi_segment_field}"
+        );
+
+        let multi_segment_struct = expand(quote! {
+            #[derive(GpuiForm)]
+            #[gpui_form(serde(foo::rename_all = "camelCase"))]
+            struct P {
+                #[gpui_form(component(input))]
+                name: String,
+            }
+        });
+        assert!(
+            multi_segment_struct.contains("must be an unqualified serde key"),
+            "multi-segment serde keys must be rejected at struct level: {multi_segment_struct}"
+        );
+    }
+
+    #[test]
+    fn malformed_koruma_attr_is_a_compile_error_not_silently_dropped() {
+        let tokens = quote! {
+            #[derive(GpuiForm)]
+            #[gpui_form(koruma)]
+            struct Bad {
+                #[gpui_form(component(input))]
+                #[koruma(TotallyBogus 12345 @@@)]
+                name: String,
+            }
+        };
+        let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+        let expanded = expansion::expand_gpui_form(
+            derive_input,
+            structs::GpuiFormOptions {
+                generate_shape: true,
+            },
+        )
+        .to_string();
+        assert!(
+            expanded.contains("compile_error"),
+            "malformed #[koruma(...)] must produce a compile error, got: {expanded}"
+        );
+        assert!(
+            !expanded.contains("pubstructBadFormValueHolder"),
+            "malformed #[koruma(...)] must not silently emit a holder: {expanded}"
         );
     }
 

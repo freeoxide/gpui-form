@@ -5,7 +5,7 @@ use syn::{DeriveInput, Ident, Type};
 
 use crate::derives::gpui_form::structs::{FieldComposition, FieldOptionality};
 use crate::derives::gpui_form::value_holder::{
-    form_base_type, should_wrap, validation_issue_key_for_kind,
+    effective_list_item_type, form_base_type, should_wrap, validation_issue_key_for_kind,
 };
 
 enum FieldErrorSlot {
@@ -172,7 +172,7 @@ pub(crate) fn participates_in_field_errors(field: &FieldOptionality) -> bool {
             || !field.validation.field_validators.is_empty()
             || !field.validation.element_validators.is_empty()
             || field.validation.is_newtype
-            || (field.composition.is_nested() && field.validation.is_nested)
+            || field.validation.is_nested
             || (field.composition.is_nested_list() && field.validation.is_nested)
             || field.phone_country.is_some()
             || field.required_if.is_some())
@@ -220,8 +220,9 @@ pub fn generate_field_errors(
     enum SlotRouting {
         Exact,
         Prefix,
+        PrefixFlat,
         List { indexed: bool },
-        NestedList,
+        NestedList { has_element_validators: bool },
     }
 
     let slots: Vec<FieldSlots> = participating
@@ -232,7 +233,9 @@ pub fn generate_field_errors(
             let newtype_with_validators = f.validation.is_newtype
                 && (f.needs_required_validation()
                     || !f.validation.field_validators.is_empty()
-                    || !f.validation.element_validators.is_empty());
+                    || !f.validation.element_validators.is_empty()
+                    || f.required_if.is_some()
+                    || f.phone_country.is_some());
 
             let slot = match &f.composition {
                 FieldComposition::List {
@@ -240,7 +243,7 @@ pub fn generate_field_errors(
                     is_nested: true,
                     ..
                 } if f.validation.is_nested => FieldErrorSlot::NestedList {
-                    holder_item: holder_item.clone(),
+                    holder_item: effective_list_item_type(f, holder_item),
                     wrapper: format_ident!(
                         "{}{}KorumaValidationError",
                         holder_ident,
@@ -354,7 +357,11 @@ pub fn generate_field_errors(
                                 .cloned()
                         },
                         issue_keys_body: quote! { vec!["validation.invalid"] },
-                        composition: SlotRouting::Prefix,
+                        composition: if f.composition.is_flat() {
+                            SlotRouting::PrefixFlat
+                        } else {
+                            SlotRouting::Prefix
+                        },
                         nested_accessor,
                         list_element_accessor: None,
                         failing_push: None,
@@ -426,14 +433,18 @@ pub fn generate_field_errors(
                     } else {
                         quote! { #(#whole_checks)||* }
                     };
-                    let element_keys: Vec<String> = f
-                        .validation
-                        .element_validators
-                        .iter()
-                        .map(|validator| {
-                            validation_issue_key_for_kind(&validator.name().to_string())
-                        })
-                        .collect();
+                    let element_mirrored = disambiguate_validators(
+                        f.validation
+                            .element_validators
+                            .iter()
+                            .map(|validator| validator.name().to_string())
+                            .collect(),
+                        f.validation
+                            .element_validators
+                            .iter()
+                            .map(|validator| snake_path(&validator.validator))
+                            .collect(),
+                    );
                     let issue_keys_body = {
                         let whole_checks = whole_validators.iter().map(|v| {
                             let getter = &v.getter;
@@ -444,15 +455,16 @@ pub fn generate_field_errors(
                                 }
                             }
                         });
-                        let element_check = if element_keys.is_empty() {
-                            quote! {}
-                        } else {
+                        let element_checks = element_mirrored.iter().map(|v| {
+                            let getter = &v.getter;
+                            let key = &v.key;
                             quote! {
-                                if !whole.element_errors().is_empty() {
-                                    #( keys.push(#element_keys); )*
+                                if whole.element_errors().iter().any(|(_, e)| e.#getter().is_some()) {
+                                    keys.push(#key);
                                 }
                             }
-                        };
+                        });
+                        let element_check = quote! { #(#element_checks)* };
                         quote! {
                             let mut keys = Vec::new();
                             if let Some(whole) = &field.whole {
@@ -542,7 +554,7 @@ pub fn generate_field_errors(
                     };
                     let item_errors_accessor = format_ident!("{}_item_errors", name);
                     let failing_items_accessor = format_ident!("{}_failing_items", name);
-                    let extra_accessors = vec![
+                    let mut extra_accessors = vec![
                         quote! {
                             /// The nested error map for item `index` of this
                             /// list field, when that item failed.
@@ -566,12 +578,48 @@ pub fn generate_field_errors(
                             }
                         },
                     ];
+                    if has_element_validators {
+                        let element_error_ident = format_ident!(
+                            "{}{}ElementKorumaValidationError",
+                            holder_ident,
+                            name.to_string().to_upper_camel_case()
+                        );
+                        let element_accessor = format_ident!("{}_element_error", name);
+                        extra_accessors.push(quote! {
+                            /// The element error for item `index`, when that
+                            /// item failed its `each(...)` validators.
+                            pub fn #element_accessor(
+                                &self,
+                                index: usize,
+                            ) -> ::core::option::Option<&#element_error_ident> {
+                                self.#name.as_ref()?.whole()?.element_errors().iter()
+                                    .find(|(failed_at, _)| *failed_at == index)
+                                    .map(|(_, error)| error)
+                            }
+                        });
+                    }
                     let name_root_ctor = format_ident!("{}_root", name);
+                    let element_indices = if has_element_validators {
+                        quote! {
+                            if let Some(whole) = &slot.whole {
+                                indices.extend(
+                                    whole.element_errors().iter().map(|(failed_at, _)| *failed_at)
+                                );
+                            }
+                        }
+                    } else {
+                        quote! {}
+                    };
                     let failing_push = quote! {
                         if let Some(slot) = &self.#name {
-                            for (failed_at, _) in &slot.items {
+                            let mut indices: Vec<usize> =
+                                slot.items.iter().map(|(failed_at, _)| *failed_at).collect();
+                            #element_indices
+                            indices.sort_unstable();
+                            indices.dedup();
+                            for failed_at in indices {
                                 failing.push((
-                                    #path_ident::#name(*failed_at),
+                                    #path_ident::#name(failed_at),
                                     #error_enum_ident::#variant(slot),
                                 ));
                             }
@@ -587,7 +635,9 @@ pub fn generate_field_errors(
                         slot_inner: quote! { #slot_ident },
                         populate,
                         issue_keys_body,
-                        composition: SlotRouting::NestedList,
+                        composition: SlotRouting::NestedList {
+                            has_element_validators,
+                        },
                         nested_accessor: None,
                         list_element_accessor: None,
                         failing_push: Some(failing_push),
@@ -611,13 +661,20 @@ pub fn generate_field_errors(
                     };
 
                     let field_validators = mirrored_field_validators(f);
-                    let element_keys: Vec<String> = f
-                        .validation
-                        .element_validators
-                        .iter()
-                        .map(|validator| validation_issue_key_for_kind(&validator.name().to_string()))
-                        .collect();
-                    let issue_keys_body = if field_validators.is_empty() && element_keys.is_empty()
+                    let element_mirrored = disambiguate_validators(
+                        f.validation
+                            .element_validators
+                            .iter()
+                            .map(|validator| validator.name().to_string())
+                            .collect(),
+                        f.validation
+                            .element_validators
+                            .iter()
+                            .map(|validator| snake_path(&validator.validator))
+                            .collect(),
+                    );
+                    let issue_keys_body =
+                        if field_validators.is_empty() && element_mirrored.is_empty()
                     {
                         quote! { Vec::new() }
                     } else {
@@ -630,15 +687,16 @@ pub fn generate_field_errors(
                                 }
                             }
                         });
-                        let element_checks = if element_keys.is_empty() {
-                            quote! {}
-                        } else {
+                        let element_checks_iter = element_mirrored.iter().map(|v| {
+                            let getter = &v.getter;
+                            let key = &v.key;
                             quote! {
-                                if !field.element_errors().is_empty() {
-                                    #( keys.push(#element_keys); )*
+                                if field.element_errors().iter().any(|(_, e)| e.#getter().is_some()) {
+                                    keys.push(#key);
                                 }
                             }
-                        };
+                        });
+                        let element_checks = quote! { #(#element_checks_iter)* };
                         quote! {
                             let mut keys = Vec::new();
                             #(#field_checks)*
@@ -776,21 +834,38 @@ pub fn generate_field_errors(
                     [::gpui_form::core::PathSegment::Name(#name_str)] =>
                         self.#name.as_ref().map(#error_enum_ident::#variant),
                 },
-                SlotRouting::Prefix => quote! {
+                SlotRouting::Prefix | SlotRouting::PrefixFlat => quote! {
                     [::gpui_form::core::PathSegment::Name(#name_str), ..] =>
                         self.#name.as_ref().map(#error_enum_ident::#variant),
                 },
-                SlotRouting::NestedList => quote! {
+                SlotRouting::NestedList {
+                    has_element_validators,
+                } => {
+                    let element_check = if has_element_validators {
+                        quote! {
+                            || slot.whole.as_ref().is_some_and(|whole| {
+                                whole
+                                    .element_errors()
+                                    .iter()
+                                    .any(|(failed_at, _)| failed_at == index)
+                            })
+                        }
+                    } else {
+                        quote! {}
+                    };
+                    quote! {
                     [
                         ::gpui_form::core::PathSegment::Name(#name_str),
                         ::gpui_form::core::PathSegment::Index(index),
                         ..
                     ] => match self.#name.as_ref() {
-                        ::core::option::Option::Some(slot) => slot
-                            .items
-                            .iter()
-                            .any(|(failed_at, _)| failed_at == index)
-                            .then(|| #error_enum_ident::#variant(slot)),
+                        ::core::option::Option::Some(slot) => (
+                            slot.items
+                                .iter()
+                                .any(|(failed_at, _)| failed_at == index)
+                            #element_check
+                        )
+                        .then(|| #error_enum_ident::#variant(slot)),
                         ::core::option::Option::None => ::core::option::Option::None,
                     },
                     [::gpui_form::core::PathSegment::Name(#name_str)] =>
@@ -801,6 +876,7 @@ pub fn generate_field_errors(
                                     .map(#error_enum_ident::#variant),
                             _ => ::core::option::Option::None,
                         },
+                    }
                 },
                 SlotRouting::List { indexed } => {
                     let root_arm = quote! {
@@ -840,8 +916,8 @@ pub fn generate_field_errors(
                 return custom.clone();
             }
             let root_ctor = match s.composition {
-                SlotRouting::Exact => name.clone(),
-                SlotRouting::Prefix | SlotRouting::List { .. } | SlotRouting::NestedList => {
+                SlotRouting::Exact | SlotRouting::PrefixFlat => name.clone(),
+                SlotRouting::Prefix | SlotRouting::List { .. } | SlotRouting::NestedList { .. } => {
                     format_ident!("{}_root", name)
                 },
             };
@@ -868,8 +944,8 @@ pub fn generate_field_errors(
             let name = &s.name;
             let variant = &s.variant;
             let root_ident = match s.composition {
-                SlotRouting::Exact => name.clone(),
-                SlotRouting::Prefix | SlotRouting::List { .. } | SlotRouting::NestedList => {
+                SlotRouting::Exact | SlotRouting::PrefixFlat => name.clone(),
+                SlotRouting::Prefix | SlotRouting::List { .. } | SlotRouting::NestedList { .. } => {
                     format_ident!("{}_root", name)
                 },
             };

@@ -216,3 +216,113 @@ fn error_enum_payload_borrows_the_koruma_error() {
         panic!("expected the Code variant with the koruma wrapper payload");
     }
 }
+
+#[derive(GpuiForm, koruma::Koruma)]
+#[gpui_form(koruma)]
+struct NewtypeRequiredIfForm {
+    #[gpui_form(component(switch))]
+    flag: bool,
+
+    #[gpui_form(component(input), required_if = flag)]
+    #[koruma(newtype)]
+    code: Option<RequestCode>,
+}
+
+#[test]
+fn newtype_with_required_if_validates_both_layers() {
+    let absent = NewtypeRequiredIfFormFormValueHolder {
+        flag: true,
+        code: None,
+    };
+    assert!(
+        absent.validate().is_err(),
+        "required_if fires for absent newtype"
+    );
+    let errors = absent.validate_fields();
+    let error = errors
+        .error_for(&NewtypeRequiredIfFormFormPath::code())
+        .expect("absent required newtype surfaces an error");
+    assert_eq!(error.issue_keys(), vec!["validation.required"]);
+
+    let short = NewtypeRequiredIfFormFormValueHolder {
+        flag: true,
+        code: Some(RequestCode {
+            value: "A".to_string(),
+        }),
+    };
+    assert!(short.validate().is_err(), "inner newtype validation fires");
+    let errors = short.validate_fields();
+    let error = errors
+        .error_for(&NewtypeRequiredIfFormFormPath::code())
+        .expect("short newtype surfaces an error");
+    assert_eq!(error.issue_keys(), vec!["validation.invalid"]);
+
+    let ok = NewtypeRequiredIfFormFormValueHolder {
+        flag: false,
+        code: None,
+    };
+    assert!(ok.validate().is_ok());
+}
+
+#[derive(
+    Clone, Debug, Default, PartialEq, Eq, koruma::Koruma, serde::Serialize, serde::Deserialize,
+)]
+#[koruma(newtype)]
+pub struct PhoneCode {
+    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+    pub value: String,
+}
+
+impl AsRef<str> for PhoneCode {
+    fn as_ref(&self) -> &str {
+        &self.value
+    }
+}
+
+#[derive(GpuiForm, koruma::Koruma)]
+#[gpui_form(koruma)]
+struct NewtypePhoneForm {
+    #[gpui_form(component(phone_input(region = "US")))]
+    #[koruma(newtype)]
+    phone: Option<PhoneCode>,
+}
+
+#[test]
+fn newtype_with_phone_input_validates_both_layers() {
+    let valid = NewtypePhoneFormFormValueHolder {
+        phone: Some(PhoneCode {
+            value: "415 555 2671".to_string(),
+        }),
+    };
+    assert!(valid.validate().is_ok());
+
+    let invalid = NewtypePhoneFormFormValueHolder {
+        phone: Some(PhoneCode {
+            value: "not-a-phone".to_string(),
+        }),
+    };
+    assert!(invalid.validate().is_err(), "phone layer fires");
+    let errors = invalid.validate_fields();
+    let error = errors
+        .error_for(&NewtypePhoneFormFormPath::phone())
+        .expect("phone failure surfaces");
+    assert_eq!(error.issue_keys(), vec!["validation.phone_number"]);
+
+    let empty = NewtypePhoneFormFormValueHolder {
+        phone: Some(PhoneCode {
+            value: String::new(),
+        }),
+    };
+    assert!(empty.validate().is_err(), "inner newtype layer fires");
+    let errors = empty.validate_fields();
+    let error = errors
+        .error_for(&NewtypePhoneFormFormPath::phone())
+        .expect("inner failure surfaces");
+    assert_eq!(error.issue_keys(), vec!["validation.invalid"]);
+
+    let absent = NewtypePhoneFormFormValueHolder { phone: None };
+    assert!(
+        absent.validate().is_ok(),
+        "optional newtype phone may be absent"
+    );
+}

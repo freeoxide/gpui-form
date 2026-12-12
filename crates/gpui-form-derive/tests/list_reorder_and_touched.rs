@@ -118,7 +118,65 @@ fn facade_optional_list_ops_on_none_do_not_remap_touched() {
         state.is_touched(&OptionalTagsFormFormPath::tags(1)),
         "insert on None must not remap"
     );
+    assert_eq!(
+        state.current().tags,
+        Some(vec!["x".to_string()]),
+        "insert on None creates the list"
+    );
+}
+
+#[test]
+fn facade_insert_on_none_creates_list_without_corrupting_touched() {
+    let mut state = OptionalTagsFormFormState::new(OptionalTagsFormFormValueHolder::default());
     assert!(state.current().tags.is_none());
+    state.touch(&OptionalTagsFormFormPath::tags(1));
+    state.insert_tags(0, "x".to_string());
+    assert_eq!(state.current().tags, Some(vec!["x".to_string()]));
+    assert!(
+        state.is_touched(&OptionalTagsFormFormPath::tags(1)),
+        "pre-existing touched paths survive an insert onto None"
+    );
+    assert!(!state.is_touched(&OptionalTagsFormFormPath::tags(0)));
+}
+
+#[test]
+fn holder_move_out_of_bounds_panics_without_mutating() {
+    let mut holder = TagsFormFormValueHolder {
+        tags: vec!["a".to_string(), "b".to_string()],
+    };
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        holder.move_tags(0, 5);
+    }));
+    assert!(result.is_err(), "move to an out-of-bounds index panics");
+    assert_eq!(
+        holder.tags_items(),
+        &["a", "b"],
+        "element 0 is retained when the target index is out of bounds"
+    );
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        holder.move_tags(5, 5);
+    }));
+    assert!(
+        result.is_err(),
+        "move(5, 5) panics on out-of-bounds indices"
+    );
+    assert_eq!(holder.tags_items(), &["a", "b"]);
+
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        holder.move_tags(5, 0);
+    }));
+    assert!(result.is_err(), "move from an out-of-bounds index panics");
+    assert_eq!(holder.tags_items(), &["a", "b"]);
+
+    let mut optional = OptionalTagsFormFormValueHolder {
+        tags: Some(vec!["only".to_string()]),
+    };
+    let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        optional.move_tags(0, 3);
+    }));
+    assert!(result.is_err(), "optional-list move to OOB panics");
+    assert_eq!(optional.tags_items(), &["only"]);
 }
 
 #[test]
@@ -191,4 +249,36 @@ fn validate_field_reruns_whole_form_validation_and_filters_by_path() {
 
     state.current_mut().name = Some("ada".to_string());
     assert!(state.validate_field(&ProfileFormPath::name()).is_none());
+}
+
+#[derive(GpuiForm)]
+struct FlatOnlyTouchForm {
+    #[gpui_form(component(input))]
+    email: String,
+
+    #[gpui_form(component(input))]
+    name: String,
+}
+
+#[derive(GpuiForm)]
+struct OtherTouchForm {
+    #[gpui_form(component(input))]
+    bogus: String,
+}
+
+#[test]
+fn flat_only_form_ignores_bogus_multi_segment_touch_paths() {
+    let mut state = FlatOnlyTouchFormFormState::new(FlatOnlyTouchFormFormValueHolder::default());
+    let joined = FlatOnlyTouchFormFormPath::email().join(&OtherTouchFormFormPath::bogus());
+    state.touch(&joined);
+    assert!(
+        !state.is_touched(&joined),
+        "multi-segment paths are never known on a flat-only form"
+    );
+    assert!(state.touched_fields().is_empty());
+    assert!(!state.is_any_touched());
+
+    state.touch(&FlatOnlyTouchFormFormPath::email());
+    assert!(state.is_touched(&FlatOnlyTouchFormFormPath::email()));
+    assert_eq!(state.touched_fields().len(), 1);
 }

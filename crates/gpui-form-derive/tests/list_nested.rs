@@ -273,3 +273,111 @@ fn whole_vector_len_validator_still_fires_alongside_nested_items() {
         .collect();
     assert_eq!(generic, failing_paths);
 }
+
+#[derive(GpuiForm)]
+#[gpui_form(koruma)]
+pub struct Named {
+    #[gpui_form(component(input))]
+    pub name: String,
+}
+
+impl AsRef<str> for NamedFormValueHolder {
+    fn as_ref(&self) -> &str {
+        self.name.as_deref().unwrap_or("")
+    }
+}
+
+impl koruma_collection::collection::HasLen for NamedFormValueHolder {
+    fn len(&self) -> usize {
+        self.name.as_deref().unwrap_or("").chars().count()
+    }
+}
+
+#[derive(GpuiForm)]
+struct NamedTeam {
+    #[gpui_form(component(list(item = nested)))]
+    #[koruma(nested)]
+    #[koruma(each(koruma_collection::collection::LenValidation::<_>::builder().min(2).max(20)))]
+    #[koruma(each(koruma_collection::collection::NonEmptyValidation::<_>::builder()))]
+    members: Vec<Named>,
+}
+
+fn named(name: &str) -> NamedFormValueHolder {
+    NamedFormValueHolder {
+        name: Some(name.to_string()),
+    }
+}
+
+#[test]
+fn nested_list_each_only_failure_surfaces_element_error_and_routes() {
+    // "x" passes nested validation (present) but fails the each Len validator.
+    let holder = NamedTeamFormValueHolder {
+        members: vec![named("ada"), named("x")],
+    };
+    assert!(holder.validate().is_err());
+    let errors = holder.validate_fields();
+    assert_eq!(errors.is_empty(), holder.validate().is_ok());
+
+    assert!(
+        errors.members_element_error(0).is_none(),
+        "item 0 passes each validators"
+    );
+    assert!(
+        errors.members_element_error(1).is_some(),
+        "item 1 fails each validators"
+    );
+    assert!(
+        errors.error_for(&NamedTeamFormPath::members(1)).is_some(),
+        "indexed error_for routes each-only failures"
+    );
+    assert!(errors.error_for(&NamedTeamFormPath::members(0)).is_none());
+
+    let failing: Vec<String> = errors
+        .failing_fields()
+        .map(|(path, _)| path.to_string())
+        .collect();
+    assert!(
+        failing.iter().any(|path| path == "members.1"),
+        "failing_fields includes the each-only item: {failing:?}"
+    );
+
+    let error = errors
+        .error_for(&NamedTeamFormPath::members(1))
+        .expect("item 1 error");
+    assert_eq!(
+        error.issue_keys(),
+        vec!["validation.len"],
+        "only the failing each validator contributes its key"
+    );
+}
+
+#[test]
+fn nested_list_each_failure_deduplicates_items_and_keys_accurately() {
+    let holder = NamedTeamFormValueHolder {
+        members: vec![named("")],
+    };
+    let errors = holder.validate_fields();
+    assert!(errors.members_element_error(0).is_some());
+    let failing: Vec<String> = errors
+        .failing_fields()
+        .map(|(path, _)| path.to_string())
+        .collect();
+    assert_eq!(
+        failing.iter().filter(|path| *path == "members.0").count(),
+        1,
+        "an item failing both nested and each is emitted once: {failing:?}"
+    );
+    let error = errors
+        .error_for(&NamedTeamFormPath::members(0))
+        .expect("item 0 error");
+    assert!(
+        error.issue_keys().contains(&"validation.len"),
+        "{:?}",
+        error.issue_keys()
+    );
+    assert!(
+        error.issue_keys().contains(&"validation.non_empty"),
+        "{:?}",
+        error.issue_keys()
+    );
+}

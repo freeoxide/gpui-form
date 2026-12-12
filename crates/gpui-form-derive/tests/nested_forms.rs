@@ -23,6 +23,14 @@ pub struct Address {
     pub zip: Option<String>,
 }
 
+impl std::str::FromStr for Address {
+    type Err = ();
+
+    fn from_str(_text: &str) -> Result<Self, Self::Err> {
+        Ok(Self::default())
+    }
+}
+
 #[derive(GpuiForm, koruma::Koruma)]
 struct Resident {
     #[gpui_form(component(input))]
@@ -271,26 +279,92 @@ struct FlatNestedOnlyForm {
 }
 
 #[test]
-fn flat_koruma_nested_field_stays_unvalidated_like_pre_m3() {
+fn flat_koruma_nested_field_validates_inner_struct() {
     let holder = FlatNestedOnlyFormFormValueHolder::default();
     assert!(
-        holder.validate().is_ok(),
-        "flat koruma(nested)-only fields must not gain new validate() failures"
+        holder.validate().is_err(),
+        "flat #[koruma(nested)] must validate the inner struct, never be silently dropped"
     );
     assert_eq!(
         holder.validate_fields().is_empty(),
         holder.validate().is_ok()
     );
-    assert!(
-        holder
-            .validate_fields()
-            .error_for(&FlatNestedOnlyFormFormPath::legacy())
-            .is_none()
-    );
+    let errors = holder.validate_fields();
+    let error = errors
+        .error_for(&FlatNestedOnlyFormFormPath::legacy())
+        .expect("flat nested failure populates validate_fields");
+    assert_eq!(error.issue_keys(), vec!["validation.invalid"]);
+    assert_eq!(error.path().to_string(), "legacy");
+
+    let valid = FlatNestedOnlyFormFormValueHolder {
+        legacy: Address {
+            city: "Paris".to_string(),
+            zip: None,
+        },
+    };
+    assert!(valid.validate().is_ok());
+    assert!(valid.validate_fields().is_empty());
 
     let composed = ResidentFormValueHolder {
         name: Some("ada".to_string()),
         address: AddressFormValueHolder::default(),
     };
     assert!(composed.validate().is_err());
+}
+
+#[derive(GpuiForm, koruma::Koruma)]
+#[gpui_form(koruma)]
+struct FlatNestedControllerForm {
+    #[gpui_form(component(input))]
+    #[koruma(nested)]
+    address: Option<Address>,
+
+    #[gpui_form(component(input), required_if = address)]
+    city_note: Option<String>,
+}
+
+#[test]
+fn flat_koruma_nested_controller_combined_with_required_if() {
+    // The flat nested field itself validates its inner struct...
+    let invalid_inner = FlatNestedControllerFormFormValueHolder {
+        address: Some(Address::default()),
+        city_note: Some("near the office".to_string()),
+    };
+    assert!(
+        invalid_inner.validate().is_err(),
+        "inner struct validation fires"
+    );
+    let errors = invalid_inner.validate_fields();
+    assert!(
+        errors
+            .error_for(&FlatNestedControllerFormFormPath::address())
+            .is_some(),
+        "invalid inner populates validate_fields"
+    );
+
+    // ...and as a required_if controller, a present address makes
+    // `city_note` required.
+    let absent_note = FlatNestedControllerFormFormValueHolder {
+        address: Some(Address {
+            city: "Paris".to_string(),
+            zip: None,
+        }),
+        city_note: None,
+    };
+    assert!(absent_note.validate().is_err(), "required_if fires");
+    let errors = absent_note.validate_fields();
+    let error = errors
+        .error_for(&FlatNestedControllerFormFormPath::city_note())
+        .expect("required_if failure populates validate_fields");
+    assert_eq!(error.issue_keys(), vec!["validation.required"]);
+
+    let valid = FlatNestedControllerFormFormValueHolder {
+        address: Some(Address {
+            city: "Paris".to_string(),
+            zip: None,
+        }),
+        city_note: Some("near the office".to_string()),
+    };
+    assert!(valid.validate().is_ok());
+    assert!(valid.validate_fields().is_empty());
 }
