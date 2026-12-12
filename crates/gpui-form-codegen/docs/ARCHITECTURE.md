@@ -37,22 +37,58 @@ crate.
 - `SwitchOptions`
 - `SelectOptions`
 - `InfiniteSelectOptions`
-- `CustomOptions`
+- `CustomOptions` (plus introspection: `display_name`, `clearable`,
+  repeatable `import = "..."` / `imports`, `render_hint`, `wrapper`; a
+  `wrapper` without an explicit hint implies `Wrapper`, and
+  `render_hint = wrapper` without a wrapper — or a wrapper with an
+  incompatible explicit hint — is a spanned compile error)
 - `NestedOptions` (milestone M3: word-only marker — the field's own type
   names the nested form struct)
-- `ListOptions` + `ListItemSpec` (milestone M3: `list(item = <scalar kind>)`
-  with an optional `add_label`; `item = nested` and `item = custom(...)` are
-  parse-time rejections per the backlog's v1 sequencing)
-- `DatePickerOptions`
+- `ListOptions` + `ListItemSpec` (`list(item = <kind>)` with an optional
+  `add_label`; kinds now include `textarea`/`radio`/`slider`, `nested`, and
+  `custom(...)` carried as a parallel `ListOptions.custom: Option<CustomOptions>`
+  so `ListItemSpec` stays `Copy`. Bare `item = custom` is rejected with
+  `custom(shape = ...)` guidance; `wraps_in_option` inside a list custom is
+  rejected because list storage is the `Vec`. Behaviour emission: nested
+  items set `item_struct` from the `Vec` inner type, custom items from the
+  shape's last segment, scalars `None`)
+- `DatePickerOptions` (`min`/`max` as `DateBound::{Iso, Expr}`; ISO literals
+  strictly validated `YYYY-MM-DD` incl. leap years, both-ISO `min > max`
+  rejected, unknown keys rejected)
+- `TextareaOptions` (`min_rows`/`max_rows`, each >= 1, `min <= max`)
+- `RadioOptions` (`horizontal`, bare flag or `= bool`)
+- `SliderOptions` (`min`/`max`/`step` numeric literals — int/float/negated/
+  parenthesized/quoted-string; finite, `step > 0`, `min <= max`; canonical
+  digit strings kept for the schema payload, field `default` threaded in
+  like select)
 - `FilePickerOptions`
 
 Important parse-time responsibilities:
 
 - `number_input(as = ...)` stores validation-type overrides
 - `phone_input(country = ...)` stores the sibling country field as
-  `PhoneInputBehaviour::country_field` metadata; its `ComponentLayout`
-  implementation emits an `InputState` validated through the headless
-  `gpui_form::phone` helpers (so generated forms need the facade `phone` feature)
+  `PhoneInputBehaviour::country_field` metadata; `phone_input(region = "XX")`
+  (quoted or bare, exactly 2 ASCII alphabetic, normalized uppercase;
+  `country`+`region` together and unknown keys are compile errors) stores
+  `PhoneInputBehaviour::region`. The `ComponentLayout` emits an `InputState`
+  validated through the headless `gpui_form::phone` helpers — with a region,
+  `validate_phone_number(value, parse_phone_country_code(region)).is_valid_or_empty()`,
+  otherwise the country-less validator (generated forms need the facade
+  `phone` feature). Value-layer (koruma) enforcement is the derive's job.
+- `date_picker(min = ..., max = ...)` layout emits
+  `.min_date(::gpui_form::runtime::date_picker::civil_date(y, m, d))` /
+  `.max_date(...)` for ISO literals and `.min_date(<expr>)` verbatim for
+  expressions; behaviour tokens emit `DatePickerBehaviour { min, max }` as
+  canonical strings
+- `textarea(...)` layout emits `Entity<TextareaState>` and chains
+  `auto_grow(min, max)` / `(min, min)` / `(1, max)` by which bounds are set.
+  gpui-kit 0.13 `TextareaState` has **no** `.validate(...)` builder (that
+  lives only on the single-line `InputMode` impl), so no validate chain is
+  emitted — unlike `input.rs`
+- `radio(...)` layout is a no-op (value-only kind: no entity, no subscription)
+- `slider(...)` layout emits `Entity<SliderState>` via `SliderState::new()`
+  (no window/cx) chaining `.min/.max/.step` and `.default_value((expr) as f32)`
+  when the field declares a default
 - `select(...)` and `infinite_select(...)` store behavior options plus field
   defaults
 - `custom(...)` validates that exactly one of `shape = ...` or `state = ...` is
@@ -68,7 +104,10 @@ crate's darling layer (`structs.rs::ComponentField`), not here — this crate's
 `Components` enum parses the `component(...)` list only, and those attributes
 sit beside it at the field level. Their metadata lands on
 `FieldVariant::depends_on`/`required_if` (see `gpui-form-schema`); nothing in
-this crate consumes them.
+this crate consumes them. The same split now covers the layout/wizard hints
+(`step`/`disabled`/`collapsible`/`columns`, also derive-parsed onto
+`FieldLayout`) and the `serde(...)` passthrough (derive-parsed, holder-only;
+this crate never sees it).
 
 ## Component Layout Emission
 

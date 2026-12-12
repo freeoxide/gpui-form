@@ -41,6 +41,7 @@ Supported component forms:
 - `#[gpui_form(component(number_input(as = f64)))]`
 - `#[gpui_form(component(phone_input))]` (requires the `gpui-form` `phone` feature)
 - `#[gpui_form(component(phone_input(country = <field>)))]` (requires the `gpui-form` `phone` feature)
+- `#[gpui_form(component(phone_input(region = "US")))]` (requires the `gpui-form` `phone` feature)
 - `#[gpui_form(component(checkbox))]`
 - `#[gpui_form(component(switch))]`
 - `#[gpui_form(component(select))]`
@@ -49,7 +50,15 @@ Supported component forms:
 - `#[gpui_form(component(infinite_select))]`
 - `#[gpui_form(component(infinite_select(searchable, max_depth = 3)))]`
 - `#[gpui_form(component(date_picker))]`
+- `#[gpui_form(component(date_picker(min = "2026-01-01", max = "2026-12-31")))]`
+- `#[gpui_form(component(date_picker(min = <expr>, max = <expr>)))]`
 - `#[gpui_form(component(file_picker))]`
+- `#[gpui_form(component(textarea))]`
+- `#[gpui_form(component(textarea(min_rows = 2, max_rows = 6)))]`
+- `#[gpui_form(component(radio))]`
+- `#[gpui_form(component(radio(horizontal)))]`
+- `#[gpui_form(component(slider))]`
+- `#[gpui_form(component(slider(min = 0, max = 100, step = 5)))]`
 - `#[gpui_form(component(custom(shape = my::Shape)))]`
 - `#[gpui_form(component(custom(state = my::State)))]`
 - `#[gpui_form(component(custom(shape = my::Shape, component = my::ui::Widget)))]`
@@ -59,8 +68,13 @@ Supported component forms:
   struct (milestone M3; the holder stores the nested form's
   `<Name>FormValueHolder` and converts through its `From` impls)
 - `#[gpui_form(component(list(item = input)))]` — an editable `Vec<T>` with a
-  scalar item component (milestone M3; optional `add_label = "..."` overrides
-  the add-control label). v1 rejects `item = nested` and `item = custom(...)`
+  scalar item component (optional `add_label = "..."` overrides the add-control
+  label). Scalar kinds include `textarea`, `radio`, and `slider`
+- `#[gpui_form(component(list(item = nested)))]` — `Vec<ItemFormValueHolder>`
+  with elementwise conversions and, under `#[koruma(nested)]`, per-item errors
+  via `<field>_item_errors(index)` / `<field>_failing_items()`
+- `#[gpui_form(component(list(item = custom(shape = my::Shape))))]` — custom
+  items recorded on the list variant (`custom_shape`/`custom_component`)
 
 Supporting field attributes:
 
@@ -76,6 +90,15 @@ Supporting field attributes:
 - `#[gpui_form(placeholder = "<str>")]` — placeholder text for inputs
 - `#[gpui_form(width = full | half | third)]` — relative width hint; accepts a
   bare ident or a quoted string
+- `#[gpui_form(step = "<str>")]` — wizard step name (see `FormSchema::steps()`)
+- `#[gpui_form(disabled)]` / `#[gpui_form(collapsible)]` — metadata-only group hints
+- `#[gpui_form(columns = N)]` — grid column hint (`N >= 1`; `0` is a compile error)
+- `#[gpui_form(serde(...))]` — whitelisted serde passthrough to the generated
+  holder (field: rename/split-rename/repeatable alias/default/skip*/skip_serializing_if/
+  with/*_with/getter/bound; struct: rename_all/deny_unknown_fields/bound). Requires
+  this crate's `serde` feature; rejected on `skip` fields and fields without
+  `component(...)`; `flatten`/`transparent`/`crate` are compile errors. The patch
+  mirrors only wire keys (`rename`/`alias`, `rename_all`/`deny_unknown_fields`)
 - `#[gpui_form(depends_on = <field>)]` — records a sibling-field dependency as
   schema metadata (reset-on-parent-change consumers read it; the derive emits
   no event wiring)
@@ -91,6 +114,7 @@ Supporting struct attributes:
 - `#[gpui_form(empty)]`
 - `#[gpui_form(koruma)]`
 - `#[gpui_form(koruma(fluent))]`
+- `#[gpui_form(serde(rename_all = "...", deny_unknown_fields, bound = "..."))]` (struct-level serde passthrough; see field `serde(...)` above)
 
 Behavior notes:
 
@@ -124,13 +148,14 @@ Behavior notes:
   reaches the shared primitive via `Deref`/`AsRef`/`into_path`, and also
   exposes the declaration-order tables `FIELD_NAMES` / `FIELD_COUNT` /
   `all_paths()` / `field_index()` / `path_for_index()` that field-level state
-  keys on (dense indices exist only for FLAT v1 single-segment paths naming a
-  real field; hand-built multi-segment or unknown paths return `None`). It is
-  the typed naming foundation for the field-level validation (#6) and
-  field-level diff (#9) surfaces below, and for the upcoming schema export
-  (#14) and nested/list paths (#2/#3). FLAT v1: each
-  constructor names a single field; typed nested/list composition arrives with
-  #2/#3 (hand-built multi-segment paths via `new(&["a","b"])` work today).
+  keys on (dense indices exist only for single-segment paths naming a real
+  field; hand-built multi-segment or list-item paths return `None` from
+  `field_index()` — per-item touched paths are recorded separately on the
+  facade). It is the typed naming foundation for the field-level validation
+  (#6) and field-level diff (#9) surfaces below and the schema export (#14).
+  Typed nested/list composition (#2/#3) ships as `<field>_root()` plus
+  `<field>(index)` / consuming appenders and cross-form `join` (hand-built
+  multi-segment paths via `new(&["a","b"])` also work).
   `FieldPath` is unconditional — the path type is emitted without any feature
   flag
 - every form also emits a `<Name>FormState` facade and a `<Name>FormPatch`
@@ -160,6 +185,36 @@ Behavior notes:
   hint, not a layout engine. Hints on `#[gpui_form(skip)]` fields are ignored
   because no `FieldVariant` is emitted for skipped fields. Section grouping is
   order-preserving (consecutive same-section fields).
+
+Behavior notes for the newer surfaces:
+
+- `phone_input(country = <field>)` / `phone_input(region = "US")`: with koruma
+  enabled on the struct, the derive emits one
+  `<Name>FormPhoneCountryValidation<T>` per form delegating to
+  `gpui_form::phone::validate_phone_number_for_optional_country` (issue key
+  `validation.phone_number`). The sibling is existence/flat/self/skipped-checked
+  and must implement `PhoneCountry` (`phone_country_id()` / `phone_country_label()`);
+  `phonenumber::country::Id` implements it directly, so `country::Id` siblings
+  work. Static regions use `parse_phone_country_code(region)`. Without koruma
+  the binding is metadata/entity-layer only.
+- `list(item = nested)`: holder conversions are elementwise; raw
+  `#[koruma(nested)]` is stripped from the Vec field and replaced by a generated
+  `<Name>FormNestedListValidation` over the whole `Vec<ItemHolder>`, driving
+  `<field>_item_errors(index)` / `<field>_failing_items()` and typed-index
+  `error_for`. Holder list ops are `add_<field>` / `remove_<field>` /
+  `insert_<field>` / `move_<field>` / `swap_<field>` / `<field>_items()` /
+  `<field>_items_mut()`; the facade mirrors the first five and remaps per-item
+  touched paths.
+- `<Name>FormState` also gains `reset_field(&path)` (reset one field to its
+  baseline value, clearing root + nested/item touched) and, on koruma facades,
+  `validate_field(&path)` (re-run whole-form validation, return that field's error).
+- `custom(...)` introspection: `display_name`, `clearable`, repeatable
+  `import = "..."`, `render_hint = default|component_new|placeholder|wrapper`,
+  and `wrapper = <path>` (implies `wrapper` hint when unset) record a
+  `CustomComponentBehaviour` on the schema variant. See the root README
+  §Custom Components.
+- Generated `into_original` carries
+  `#[allow(clippy::too_many_arguments, reason = "form reconstruction takes each skipped source field from its application owner")]`.
 
 ### `koruma(fluent)` localization
 
@@ -256,8 +311,11 @@ assert!(state.is_dirty());
 
 Scope notes: the holder with `#[gpui_form(skip)]` fields round-trips through
 serde on its own, but cannot fully reconstruct the source struct via
-`into_original` (skipped values are absent from the holder). Per-field serde
-passthrough (rename/skip) is backlog feature #15.
+`into_original` (skipped values are absent from the holder). Per-field/struct
+serde passthrough is `#[gpui_form(serde(...))]` (see Supporting field
+attributes above and the root README §Serde passthrough): holder-only, with
+only wire keys mirrored onto `<Name>FormPatch` ("holder-only" in the error
+messages is the boundary).
 
 ## Most Users Should Use Instead
 

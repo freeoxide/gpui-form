@@ -20,7 +20,9 @@ It is designed for three things:
 | `freeoxide-gpui-form` | `gpui-kit` | `gpui` |
 | :------------------- | :--------- | :-------------------- |
 | `0.11` (crates.io)   | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
-| `master` (git)       | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
+| `master` (git)       | `0.13.0`   | `0.3.16` (`gpui-pre`) |
+
+The `master` row also tracks workspace `jiff` 1.0 and MSRV Rust 1.95.
 
 ## Installation
 
@@ -40,15 +42,31 @@ freeoxide-gpui-form = "0.11"
 # Optional: parser-backed phone-number validation helpers
 # freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
 
+# Optional: gpui_form::text koruma validators (SlugValidation / UuidValidation)
+# freeoxide-gpui-form = { version = "0.11", features = ["koruma"] }
+
 # Optional: your crate's own locale files (required when the crate calls t!)
 # rust-i18n = "4"
 ```
 
-To track `master` instead of a release:
+To track `master` instead of a release, pair it with the current stack
+(`gpui-kit` 0.13.0 / `gpui-pre` 0.3.16):
 
 ```toml
+gpui = { package = "gpui-pre", version = "0.3.16" }
+gpui-kit = "0.13.0"
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
+# Features work the same way, e.g.:
+# freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma", "phone", "serde"] }
 ```
+
+### Feature flags
+
+- `derive` (default) — `GpuiForm`, `SelectItem`, `CustomComponentState`, `InfiniteSelect`.
+- `inventory` — register `GpuiFormShape` metadata for prototyping/code generation.
+- `koruma` — enables `gpui_form::text::{SlugValidation, UuidValidation}` (see [Text validation](#text-validation-gpui_formtext-email-url)).
+- `phone` — parser-backed phone helpers at `gpui_form::phone` (see [Phone Number Validation](#phone-number-validation)).
+- `serde` — `Serialize`/`Deserialize` on generated holders/patches, plus `#[gpui_form(serde(...))]` passthrough (see [Saving, Restoring, and Dirty Tracking](#saving-restoring-and-dirty-tracking)).
 
 The packages publish to crates.io under the `freeoxide-` names
 (`freeoxide-gpui-form` and friends); every lib target keeps its historical
@@ -104,6 +122,7 @@ These component forms are currently supported:
 - `#[gpui_form(component(number_input(as = f64)))]`
 - `#[gpui_form(component(phone_input))]` (requires the `phone` feature)
 - `#[gpui_form(component(phone_input(country = <field>)))]` (requires the `phone` feature)
+- `#[gpui_form(component(phone_input(region = "US")))]` (requires the `phone` feature)
 - `#[gpui_form(component(checkbox))]`
 - `#[gpui_form(component(switch))]`
 - `#[gpui_form(component(select))]`
@@ -112,7 +131,15 @@ These component forms are currently supported:
 - `#[gpui_form(component(infinite_select))]`
 - `#[gpui_form(component(infinite_select(searchable, max_depth = 3)))]`
 - `#[gpui_form(component(date_picker))]`
+- `#[gpui_form(component(date_picker(min = "2026-01-01", max = "2026-12-31")))]`
+- `#[gpui_form(component(date_picker(min = <expr>, max = <expr>)))]`
 - `#[gpui_form(component(file_picker))]`
+- `#[gpui_form(component(textarea))]`
+- `#[gpui_form(component(textarea(min_rows = 2, max_rows = 6)))]`
+- `#[gpui_form(component(radio))]`
+- `#[gpui_form(component(radio(horizontal)))]`
+- `#[gpui_form(component(slider))]`
+- `#[gpui_form(component(slider(min = 0, max = 100, step = 5)))]`
 - `#[gpui_form(component(custom(shape = my::Shape)))]`
 - `#[gpui_form(component(custom(state = my::State)))]`
 - `#[gpui_form(component(custom(shape = my::Shape, component = my::ui::Widget)))]`
@@ -123,8 +150,14 @@ These component forms are currently supported:
   [Nested Forms and Repeated Fields](#nested-forms-and-repeated-fields))
 - `#[gpui_form(component(list(item = input)))]` — an editable `Vec<T>` with
   scalar item components (`input`, `number_input`, `select`, `checkbox`,
-  `switch`, `phone_input`, `infinite_select`, `date_picker`, `file_picker`),
-  plus optional `add_label = "..."` for the generated add control
+  `switch`, `phone_input`, `infinite_select`, `date_picker`, `file_picker`,
+  `textarea`, `radio`, `slider`), plus optional `add_label = "..."` for the
+  generated add control
+- `#[gpui_form(component(list(item = nested)))]` — a `Vec<item holder>` of a
+  nested `#[derive(GpuiForm)]` struct (see
+  [Nested Forms and Repeated Fields](#nested-forms-and-repeated-fields))
+- `#[gpui_form(component(list(item = custom(shape = my::Shape))))]` — custom
+  component items.
 
 Common field-level helpers:
 
@@ -140,9 +173,13 @@ Common field-level helpers:
 - Field-level `#[koruma(...)]` attributes are accepted by `GpuiForm` and copied
   onto the generated value holder, including fields that use `type`, `from`,
   and `into` to validate a form-side type.
-- `#[gpui_form(section = ..., label = ..., description = ..., placeholder = ..., width = ...)]`
-  attaches non-rendering layout hints. See
+- `#[gpui_form(section = ..., label = ..., description = ..., placeholder = ..., width = ..., step = ..., disabled, collapsible, columns = N)]`
+  attaches non-rendering layout/wizard hints. See
   [Layout and Section Hints](#layout-and-section-hints).
+- `#[gpui_form(serde(...))]` passes whitelisted serde attributes through to
+  the generated value holder (and mirrors wire keys onto the patch). Requires
+  the `serde` feature. See
+  [Saving, Restoring, and Dirty Tracking](#saving-restoring-and-dirty-tracking).
 - `#[gpui_form(depends_on = <field>)]` records a sibling-field dependency as
   metadata. See
   [Field Dependencies and Conditional Requiredness](#field-dependencies-and-conditional-requiredness).
@@ -164,8 +201,11 @@ freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
 ### As a generated form field
 
 `component(phone_input)` renders a text input wired to the phone validator.
-Use the bare form for a globally valid number, and `phone_input(country =
-<field>)` to bind a phone field to a sibling country-select field:
+Use the bare form for a globally valid number, `phone_input(country =
+<field>)` to bind a phone field to a sibling country field, and
+`phone_input(region = "US")` for a static ISO region (exactly two ASCII
+letters, normalized to uppercase; `country` and `region` together are a
+compile error):
 
 ```rs
 use gpui_form::{GpuiForm, SelectItem};
@@ -186,24 +226,49 @@ struct Contact {
     #[gpui_form(component(phone_input))]
     mobile_number: Option<String>,
 
-    // Country-bound phone: the `country` binding records the sibling field
+    // Country-bound phone: the `country` binding names the sibling field
     // whose selection the number should match.
     #[gpui_form(component(phone_input(country = region)))]
     local_number: Option<String>,
+
+    // Static-region phone: national-format input is parsed against US.
+    #[gpui_form(component(phone_input(region = "US")))]
+    us_number: Option<String>,
 }
 ```
 
 The phone value is stored as `Option<String>` in the generated value holder
 (the same storage as `component(input)`), and the generated input control
-accepts empty input so a partially typed field is not flagged mid-entry.
+accepts empty input so a partially typed field is not flagged mid-entry. With
+`region = "..."`, the entity validator parses the number with
+`parse_phone_country_code(region)` as the default country.
+
+**Value-layer enforcement (koruma):** when koruma validation is enabled on
+the struct (struct-level `#[gpui_form(koruma)]` or any mirrored
+`#[koruma(...)]` field), `country = <field>` and `region = "..."` also
+generate a `<Name>FormPhoneCountryValidation` validator on the holder field,
+so `holder.validate()` / `validate_fields()` reject a number parsed for the
+wrong country (issue key `validation.phone_number`). Without koruma the
+attribute is recorded as schema metadata (`PhoneInputBehaviour::{country_field,
+region}`) and enforced only at the entity layer. The sibling must exist, be
+non-skipped, flat (not nested/list), and different from the phone field
+(checked at derive time); its type must implement `PhoneCountry` — delegating
+through `phone_country_id()` / `phone_country_label()`. `phonenumber::country::Id`
+itself implements `PhoneCountry` in `gpui-form-core`, so an
+`Option<country::Id>` (or plain `country::Id`) sibling works directly; a custom
+country enum implements the trait once (see below). A `None` optional sibling
+falls back to global validity, and empty input passes this validator
+(requiredness stays with `RequiredValidation`).
 
 ### As headless helpers
 
 ```rs
 use gpui_form::phone::{
     country,
+    parse_phone_country_code,
     validate_phone_number,
     validate_phone_number_for_country_label,
+    validate_phone_number_for_optional_country,
 };
 
 // General mode: any valid global number is accepted.
@@ -218,6 +283,17 @@ let result = validate_phone_number_for_country_label(
 );
 
 assert!(!result.is_valid());
+
+// Two-letter ISO codes parse leniently (trim + ASCII-uppercase):
+assert_eq!(parse_phone_country_code("us"), Some(country::US));
+assert_eq!(parse_phone_country_code(" FR "), Some(country::FR));
+assert_eq!(parse_phone_country_code("XX"), None);
+
+// Optional-field convenience the generated validator delegates to:
+// None/blank passes, a selected country is enforced, no country is global.
+let mobile = "415 555 2671".to_string();
+assert!(validate_phone_number_for_optional_country(Some(&mobile), Some(country::US), "US"));
+assert!(!validate_phone_number_for_optional_country(Some(&mobile), Some(country::FR), "France"));
 
 // Inspect the parsed result separately.
 let valid = validate_phone_number("415 555 2671", Some(country::US));
@@ -237,8 +313,12 @@ strict mode rejects it when the selected country is France.
 `validate_required_phone_number` rejects empty input with
 `PhoneNumberValidationError::Required`. Both have `_for_country_label` variants.
 
-Implement the `PhoneCountry` trait on an application country enum to map it to a
-`country::Id` and label once, then validate with `validate_phone_number_for`:
+`country::Id` implements `PhoneCountry` out of the box (`phone_country_id()`
+returns itself; `phone_country_label()` is the variant name, e.g. `"US"`).
+Implement the trait on your own country enum to map it to a `country::Id` and
+label once, then validate with `validate_phone_number_for` — the same
+`phone_country_id()` / `phone_country_label()` pair the generated
+`country = <field>` validator delegates through:
 
 ```rs
 use gpui_form::phone::{country, validate_phone_number_for, PhoneCountry};
@@ -306,6 +386,12 @@ pub struct AccountSettings {
 
     #[gpui_form(placeholder = "you@example.com", width = half, component(input))]
     pub email: String,
+
+    #[gpui_form(step = "Profile", collapsible, component(input))]
+    pub display_name: String,
+
+    #[gpui_form(step = "Profile", disabled, columns = 2, component(switch))]
+    pub beta_opt_in: bool,
 }
 ```
 
@@ -319,6 +405,27 @@ Supported hints (all optional):
 - `width = full | half | third` — relative width hint. Accepts the bare ident
   (`width = half`) or a quoted string (`width = "half"`). This is a **hint, not
   a layout engine**: consumers may ignore it or map it onto their own grid.
+- `step = "<str>"` — wizard step name. Fields without a step belong to no
+  named step; declaration order is preserved (never reordered).
+- `disabled` — render-disabled hint (metadata-only; consumers decide).
+- `collapsible` — the containing section/step group may collapse; consumers
+  typically read it from the group's first field.
+- `columns = N` — grid column-count hint (`N >= 1`; `columns = 0` is a
+  compile error).
+
+Wizard steps are queryable on the exported schema (and, in inventory form, as
+`GpuiFormShape::step_names()` / `fields_for_step(step)`):
+
+```rs
+let schema = AccountSettingsFormSchema::schema();
+assert_eq!(schema.steps(), vec!["Profile"]); // first-appearance order
+let profile_fields: Vec<&str> = schema
+    .fields_for_step("Profile")
+    .iter()
+    .map(|f| f.name.as_str())
+    .collect();
+assert_eq!(profile_fields, vec!["display_name", "beta_opt_in"]);
+```
 
 Section grouping is **order-preserving**: consecutive fields with the same
 `section` form one group, and fields are never reordered across the form. This
@@ -331,10 +438,14 @@ itself is unchanged; the hints ride along on the field metadata that
 prototyping and tooling consume.
 
 At runtime the hints are reachable through `gpui_form::schema::FieldVariant` as
-a `gpui_form::schema::FieldLayout`, and the width enum is re-exported as
-`gpui_form::LayoutWidth` for ergonomic matching. The prototyping generator
-groups fields by `section`, prefers `label` over the field name, and emits
-`description` where it already produces help text.
+a `gpui_form::schema::FieldLayout` (`with_step` / `with_disabled` /
+`with_collapsible` / `with_columns` const builders included), and the width
+enum is re-exported as `gpui_form::LayoutWidth` for ergonomic matching. The
+prototyping generator groups fields by `section`, prefers `label` over the
+field name, emits `description` where it already produces help text, and its
+nested-group generator honours `description` / `disabled` (dimmed) /
+`collapsible` (a `Collapsible` wrapper). `steps()` / `fields_for_step()` do
+not reorder anything.
 
 ## Infinite Select Runtime
 
@@ -468,10 +579,62 @@ through `rust-i18n`: it emits a `<FORM>_I18N_KEY_PREFIX` const, a
 `crates/gpui-form-derive/locales` is the reference template for the
 `validation.*` strings.
 
+### Text validation: `gpui_form::text`, email, and URL
+
+Pure, dependency-free slug/UUID helpers live at `gpui_form::text` (also
+`gpui-form-core`'s `text` module):
+
+- `is_valid_slug(value)` — `[a-z0-9]+(-[a-z0-9]+)*` (rejects empty,
+  leading/trailing `-`, `--`, uppercase, spaces, underscores, non-ASCII)
+- `validate_optional_slug(Option<&str>)` / `validate_required_slug(Option<&str>)`
+- `is_valid_uuid(value)` — canonical 8-4-4-4-12 hyphenated hex UUID
+- `validate_optional_uuid(Option<&str>)` / `validate_required_uuid(Option<&str>)`
+
+With the facade `koruma` feature (`gpui-form-core/koruma`), the same rules
+are koruma validators. The strict validators reject empty strings; on
+`Option<String>` holder fields koruma unwraps/skips `None`, and requiredness
+stays with the synthetic required rule:
+
+```toml
+freeoxide-gpui-form = { version = "0.11", features = ["koruma"] }
+# For EmailValidation / UrlValidation below, your crate also needs:
+# koruma-collection = { version = "0.9", features = ["email", "url"] }
+```
+
+```rs
+use gpui_form::GpuiForm;
+use koruma_collection::format::{EmailValidation, UrlValidation};
+
+#[derive(Clone, Debug, GpuiForm, koruma::Koruma)]
+pub struct Contact {
+    #[gpui_form(component(input))]
+    #[koruma(gpui_form::text::SlugValidation::<_>::builder())]
+    pub handle: String,
+
+    #[gpui_form(component(input))]
+    #[koruma(gpui_form::text::UuidValidation::<_>::builder())]
+    pub external_id: String,
+
+    // Canonical email/URL validators come from koruma-collection
+    // (features: email / url); issue keys are validation.email / validation.url.
+    #[gpui_form(component(input))]
+    #[koruma(EmailValidation::<_>::builder())]
+    pub email: String,
+
+    #[gpui_form(component(input))]
+    #[koruma(UrlValidation::<_>::builder())]
+    pub homepage: Option<String>,
+}
+```
+
+Slug/UUID failures map through the generic stem rule to `validation.slug` /
+`validation.uuid` issue keys. Headless callers can skip koruma entirely and
+use the pure `validate_optional_*` / `validate_required_*` helpers directly.
+
 ## Localization (rust-i18n)
 
 Localization is backed by [`rust-i18n`](https://github.com/longbridge/rust-i18n)
-major 4 (`4.2.1` in this workspace) — the same backend `gpui-kit` 0.8
+major 4 (`4.2.1` in this workspace) — the same backend `gpui-kit` 0.13
 components use, so widget text and form text share ONE active locale.
 
 Locale files live under `locales/` in your crate, one YAML file per locale,
@@ -576,13 +739,76 @@ Scope of this feature:
 - A holder carrying `#[gpui_form(skip)]` fields round-trips through serde on its
   own, but cannot fully reconstruct the source struct via `into_original`, since
   skipped values are not on the holder. This mirrors the existing
-  `has_skipped_fields` behavior. Per-field serde passthrough (rename/skip) is
-  backlog feature #15.
+  `has_skipped_fields` behavior. The generated `into_original` carries
+  `#[allow(clippy::too_many_arguments, reason = "form reconstruction takes each
+  skipped source field from its application owner")]`, so forms with seven or
+  more skipped fields do not warn in your crate.
+- Per-field/struct serde passthrough is available through
+  `#[gpui_form(serde(...))]` — see the next subsection.
 - No undo/redo in this feature.
 
 `FormState` is available unconditionally from `gpui_form::FormState` (or
 `gpui-form-core` directly); only the holder serde derives require the `serde`
 feature.
+
+### Serde passthrough: `#[gpui_form(serde(...))]`
+
+With the `serde` feature on, you can pass whitelisted serde attributes through
+to the **generated value holder only** — the source struct keeps its own serde
+derives untouched. Writing `serde(...)` without the `serde` feature is a
+compile error naming the feature (never silently dropped). `serde(...)` is
+rejected on `#[gpui_form(skip)]` fields and on fields without `component(...)`.
+
+```rs
+use gpui_form::GpuiForm;
+
+#[derive(Clone, Debug, Default, GpuiForm, serde::Serialize, serde::Deserialize)]
+#[gpui_form(serde(rename_all = "camelCase", deny_unknown_fields))]
+pub struct Settings {
+    #[gpui_form(component(input), serde(rename = "displayName", alias = "name"))]
+    pub display_name: Option<String>,
+
+    #[gpui_form(component(input), serde(rename(serialize = "city", deserialize = "town")))]
+    pub city: Option<String>,
+
+    #[gpui_form(component(input), serde(default, skip_serializing_if = "Option::is_none"))]
+    pub nickname: Option<String>,
+}
+```
+
+Field keys (`#[gpui_form(serde(...))]` on a component field):
+
+- `rename = "..."` and split `rename(serialize = "...", deserialize = "...")`
+- `alias = "..."` — repeatable
+- `default` / `default = "fn_path"`
+- `skip`, `skip_serializing`, `skip_deserializing`
+- `skip_serializing_if = "path"`
+- `with = "module"`, `serialize_with = "path"`, `deserialize_with = "path"`
+- `getter = "path"`
+- `bound = "..."` (and `bound(...)`)
+
+Struct keys (`#[gpui_form(serde(...))]` on the struct): `rename_all = "..."`,
+`deny_unknown_fields`, and `bound` (`bound = "..."` / `bound(...)`).
+
+Boundaries — read these before reaching for a key:
+
+- **Holder-only scope.** Keys land verbatim on `<Name>FormValueHolder` fields /
+  struct. Paths are evaluated against the **holder** field type
+  (`Option<T>` when wrapped), not the source type: `default = "fn"` must
+  return the holder type, `getter` receives the holder value, and
+  `skip_serializing_if = "Option::is_none"` is only correct on
+  wrapped/optional holder fields.
+- **Patch wire-key mirroring only.** `<Name>FormPatch` copies just the
+  wire identity across — field `rename`/`alias` and struct
+  `rename_all`/`deny_unknown_fields` — alongside its own tri-state
+  `#[serde(skip_serializing_if = "Option::is_none", default)]`. Everything
+  else (`default`, `skip*`, `*_with`, `getter`, `bound`, your
+  `skip_serializing_if`) stays holder-only, because on the patch it would be
+  tested against the outer `Option<holder_type>` slot, not your value.
+- **Rejected keys.** `flatten`, `transparent`, `crate`, field-level
+  `rename_all`/`rename_all_fields`-style struct controls, and any other
+  non-whitelisted key are compile errors explaining the holder-only boundary:
+  they would change the holder shape the derive owns.
 
 ### Field-level state: `<Name>FormState`, patches, and touched tracking
 
@@ -659,6 +885,21 @@ if !touched.contains("username") {
 `gpui_form::TouchedFields` for non-derived holders; touched state is transient
 UI-session state and is never serialized. Blur/change wiring stays
 app-authored: call `state.touch(&path)` from your component event handlers.
+
+Two per-field helpers round out the facade:
+
+```rs
+// Reset ONE field to its baseline value and clear its touched state
+// (root index plus any nested/item paths under it). Unknown paths are a no-op.
+// (Reset to the declared `default = ...` expression is not retained — see
+// docs/remaining-work-plan.md.)
+state.reset_field(&SettingsFormPath::username());
+
+// Koruma facades only: re-run whole-form validation (koruma has no per-field
+// entry point; cross-field validators need siblings anyway), cache it like
+// validate(), and return this field's error.
+let err = state.validate_field(&SettingsFormPath::username());
+```
 
 ## Submit Lifecycle and Live Validation
 
@@ -881,9 +1122,9 @@ Scope of this feature:
   holder too, and from `FIELD_NAMES`/`all_paths()`/`field_index()`.
 - `field_index()` maps only single-segment root paths naming a real field
   (flat constructors and nested/list `_root()` constructors); hand-built
-  multi-segment paths and list-item paths return `None` (the field-level
-  state accessors treat them as inert — item-level touched tracking is
-  sequenced after v1).
+  multi-segment paths and list-item paths return `None` from `field_index()`
+  (they have no dense index; the facade records per-item/nested touched paths
+  separately — see [Nested Forms and Repeated Fields](#nested-forms-and-repeated-fields)).
 - `FieldPath` is a headless primitive: no GPUI, no `serde`, no feature flag.
   It is the shared naming foundation for the field-level validation (#6) and
   field-level diff/delta reporting (#9) surfaces shipped on the
@@ -957,8 +1198,9 @@ let inner = errors.address_errors() // Option<AddressFormFieldErrors>
 
 ### Repeated fields (`component(list(item = ...))`)
 
-The holder stores the plain item `Vec` (v1: no per-item `Option`) and gains a
-typed add/remove/items API. `each(...)` element validators stay
+Scalar lists store the plain item `Vec` (no per-item `Option`) and gain a
+typed add/remove/insert/move/swap/items API on both the holder and the
+`<Name>FormState` facade. `each(...)` element validators stay
 element-scoped so koruma reports failures per item index:
 
 ```rust
@@ -971,9 +1213,18 @@ struct PostEditor {
 
 let mut holder = PostEditorFormValueHolder::default();
 holder.add_tags("gpui".to_string());
+holder.insert_tags(0, "gpui-form".to_string());
+holder.move_tags(1, 0);
+holder.swap_tags(0, 1);
 holder.remove_tags(0);
 let items: &[String] = holder.tags_items();
+let items_mut: &mut [String] = holder.tags_items_mut(); // holder-only escape hatch
 ```
+
+Out-of-bounds indices panic like `Vec` (`insert_*` on a `None` optional list
+creates it; `move_*`/`swap_*`/`remove_*` on `None` are no-ops). The facade
+mirrors `add_*` / `remove_*` / `insert_*` / `move_*` / `swap_*` (not
+`*_items_mut`) and is the route that maintains per-item touched state (below).
 
 List-item paths carry a typed index segment — never a formatted string:
 
@@ -988,18 +1239,91 @@ let element = errors.tags_element_error(2);
 ```
 
 The M1 field-level state surface keys composed fields by their root paths
-(`tags_root()` / `address_root()`): touched, per-field dirty, and patch slots
-track the composed value as a whole.
+(`tags_root()` / `address_root()`): per-field dirty and patch slots track
+the composed value as a whole.
 
-### v1 boundaries
+#### `list(item = nested)`
 
-Per the backlog's conservative-first rules, v1 ships:
+With `item = nested`, the holder stores `Vec<ItemHolder>` (e.g.
+`Vec<ContactFormValueHolder>`, or `Option<Vec<ContactFormValueHolder>>` for
+an `Option<Vec<Contact>>` source) and conversions run **elementwise** through
+each item's own `From` impls (module prefixes are preserved:
+`sub::Contact` -> `sub::ContactFormValueHolder`):
 
-- `Vec<T>` only (no other collections),
-- add/remove — no reorder,
-- scalar item components — `item = nested` and `item = custom(...)` are
-  rejected at parse time until the follow-up milestone.
+```rust
+#[derive(Clone, Debug, Default, GpuiForm, Koruma)]
+pub struct Team {
+    #[gpui_form(component(list(item = nested)))]
+    #[koruma(nested)]
+    pub contacts: Vec<Contact>,
+}
 
+let mut holder = TeamFormValueHolder::default();
+holder.add_contacts(ContactFormValueHolder::default());
+holder.insert_contacts(0, ContactFormValueHolder::default());
+holder.move_contacts(1, 0);
+holder.swap_contacts(0, 1);
+let items: &[ContactFormValueHolder] = holder.contacts_items();
+
+// Per-item nested errors (typed-index error_for routes to the item slot):
+let errors = holder.validate_fields();
+let item_errors = errors.contacts_item_errors(0); // Option<&ContactFormFieldErrors>
+let failing: Vec<usize> = errors.contacts_failing_items();
+let e = errors.error_for(&TeamFormPath::contacts(0)); // Some only if item 0 failed
+```
+
+`#[koruma(nested)]` on a list field does **not** mirror raw onto the `Vec`
+(koruma has no `each(nested)`); the derive synthesises a generated
+`<Name>FormNestedListValidation` validator over the whole `Vec<ItemHolder>`
+(issue key `validation.invalid`, like a single nested field), strips the raw
+`#[koruma(nested)]` from the Vec holder field, and populates a dedicated
+per-item error slot — hence `<field>_item_errors(index)` /
+`<field>_failing_items()` above. Scalar `each(...)` validators on the same
+field keep working through `<field>_element_error(index)`.
+
+#### `list(item = custom(shape = ...))`
+
+```rust
+#[gpui_form(component(list(item = custom(shape = crate::TagsShape, component = crate::TagsInput))))]
+pub tags: Vec<String>,
+```
+
+Custom items keep identity `Vec<T>` storage; the shape/component
+(`custom_shape` / `custom_component` / `custom_value_binding`) and any
+introspection metadata (see [Custom Components](#custom-components)) are
+recorded on the list's `FieldVariant`. Bare `item = custom` without a call
+is a compile error guiding you to `custom(shape = ...)`, and
+`wraps_in_option` inside a list custom is rejected (list storage is the
+`Vec` itself).
+
+#### Per-item touched tracking + reorder
+
+`<Name>FormState` records touched item/nested paths (`tags.2`,
+`contacts.1.email`) in addition to the root bitset: `touch(&path)` /
+`is_touched(&path)` accept typed-index and joined paths, `is_any_touched()`
+covers both, and the resets clear both. Routing structural changes **through
+the facade** remaps item paths automatically:
+
+```rust
+state.touch(&PostEditorFormPath::tags(1));
+state.insert_tags(0, "x".to_string()); // item 1's touched path shifts to tags.2
+state.move_tags(2, 0);                 // ...and follows the move/swap/remove
+state.swap_tags(0, 1);
+state.remove_tags(0);                  // the removed item's path is dropped
+assert!(state.is_touched(&PostEditorFormPath::tags(0)));
+```
+
+Direct holder mutation (`current_mut().remove_tags(..)`) cannot remap touched
+paths — prefer the facade list ops when touched state matters.
+
+### Boundaries
+
+- `Vec<T>` only (no other collections).
+- No per-item `Entity`s are generated for list/nested items — rows are
+  app- or prototyping-authored (prototyping emits Debug/custom rows with
+  Add/Remove/Move Up/Move Down). Per-item entity management and fallible
+  element conversion (`ConversionError.index` population) remain design
+  items in [`docs/remaining-work-plan.md`](docs/remaining-work-plan.md).
 ## Field Dependencies and Conditional Requiredness
 
 Two field-level attributes describe relationships between fields. Both name a
@@ -1136,12 +1460,19 @@ assert_eq!(restored, schema);
 Notes:
 
 - Field entries carry the layout hints (`section`/`label`/`description`/
-  `placeholder`/`width`), the `depends_on`/`required_if` siblings, mirrored
-  koruma rule names, `default`/`from`/`into` expressions, and custom
-  component hints.
+  `placeholder`/`width`/`step`/`disabled`/`collapsible`/`columns`), the
+  `depends_on`/`required_if` siblings, mirrored koruma rule names,
+  `default`/`from`/`into` expressions, and custom component hints.
+  `FormSchema::steps()` / `fields_for_step(step)` project the wizard steps
+  (see [Layout and Section Hints](#layout-and-section-hints)).
 - Component payloads are spelled like the attribute syntax: a select entry
   records `searchable`/`partial`, a nested entry the nested form struct, a
-  list entry its item kind and `add_label`.
+  list entry its item kind, `item_struct` (nested/custom items), and
+  `add_label`; `textarea` records `min_rows`/`max_rows`, `radio` records
+  `horizontal`, `slider` records `min`/`max`/`step` as canonical strings,
+  `date_picker` records `min`/`max`, `phone_input` records
+  `country_field`/`region`, and `custom` records its introspection fields
+  (next section).
 - Skipped fields are absent from the export; the document flags
   `has_skipped_fields` so tooling can explain why.
 - The `inventory` feature is not required: only the inventory *registration*
@@ -1195,6 +1526,54 @@ implementing `gpui_form::custom::CustomComponentValueAdapter<T>` on the shape
 and adding `value_binding` to the custom component options. The adapter remains
 application-owned; `gpui-form` only calls its generic seed and event-conversion
 hooks.
+
+### Custom component introspection
+
+`component(custom(...))` also records tooling-facing introspection metadata in
+`CustomComponentBehaviour` (exported on the schema), so prototyping and docs
+can render better placeholders without inventing a heavyweight trait:
+
+```rust
+#[gpui_form(component(custom(
+    shape = crate::TagsShape,
+    component = crate::ui::TagsInput,
+    display_name = "Tags",
+    clearable,
+    import = "crate::ui::TagsInput",
+    import = "crate::ui::tags::TagsEvent",
+    render_hint = placeholder,
+)))]
+pub tags: Vec<String>,
+
+#[gpui_form(component(custom(
+    shape = crate::TagsShape,
+    wrapper = crate::ui::Framed,
+)))]
+pub framed_tags: Vec<String>,
+```
+
+- `display_name = "..."` — human-readable component name for placeholders/docs
+  (distinct from the field's `label` layout hint).
+- `clearable` (bare) or `clearable = true/false` — a clear action may be
+  offered; with `value_binding` prototyping keeps the existing `Clear` arm.
+- `import = "..."` — repeatable; extra `use` paths the generated scaffold may
+  need (recorded as `suggested_imports`).
+- `render_hint = default | component_new | placeholder | wrapper` — how
+  prototyping renders: `default` (component-new when a component path is
+  known, else placeholder), `component_new`, `placeholder`, or `wrapper`.
+  Bare ident or quoted string both parse.
+- `wrapper = <path>` — app-owned wrapper type; implies
+  `render_hint = wrapper` when no explicit hint is set. `render_hint = wrapper`
+  without a `wrapper = ...`, or a wrapper combined with an incompatible
+  explicit hint, is a compile error.
+
+Shapes can also declare the first two facts once on the trait itself:
+`CustomComponentShape` carries defaulted consts
+`const DISPLAY_NAME: Option<&'static str> = None` and
+`const CLEARABLE: bool = false` next to `COMPONENT_PATH`. The per-field
+attributes above are what lands in `CustomComponentBehaviour`/schema export;
+the trait consts let a shape publish its defaults to any tooling that reads
+the trait directly.
 
 Runtime helpers are available from both:
 
@@ -1267,8 +1646,29 @@ selection; generated `component(date_picker)` fields remain single-date fields.
 
 Both picker states accept optional selectable bounds: days outside
 `min_date`/`max_date` render disabled and reject clicks, while the selected
-value is unconstrained. Bounds are a runtime capability of the picker states;
-schema/codegen integration is not wired yet.
+value is unconstrained. Generated `component(date_picker)` fields now wire
+those bounds too:
+
+```rust
+#[gpui_form(component(date_picker(min = "2026-01-01", max = "2026-12-31")))]
+pub start: Option<chrono::NaiveDate>,
+
+#[gpui_form(component(date_picker(min = earliest_allowed(), max = jiff::civil::date(2026, 12, 31))))]
+pub end: Option<chrono::NaiveDate>,
+```
+
+ISO literals (`"YYYY-MM-DD"`, strictly validated including leap years;
+`min > max` with both literals is a compile error) emit
+`.min_date(::gpui_form::runtime::date_picker::civil_date(y, m, d))` /
+`.max_date(...)`; any other expression is passed through to
+`.min_date(<expr>)` / `.max_date(<expr>)`, so it must evaluate to a
+`jiff::civil::Date` (the builders also accept `Option<Date>` via `Into`).
+The bounds are recorded in the schema as `DatePickerBehaviour { min, max }`
+(canonical strings). At runtime the consuming builders keep their 0.11.0
+names — `DatePickerState::min_date(..)` / `max_date(..)` (likewise
+`DateRangePickerState`) — with `min_date_bound()` / `max_date_bound()`
+getters and `set_min_date(date, cx)` / `set_max_date(date, cx)` setters that
+update the stored bound and notify.
 
 ```rs
 use gpui_form::date_picker::{DatePickerState, DateRangePickerState};

@@ -42,18 +42,38 @@ Per-field runtime behavior metadata with payloads for:
 - select behavior
 - infinite-select behavior
 - number-input behavior
-- phone-input behavior (`PhoneInputBehaviour`, carrying the optional
-  `country_field` reference for `phone_input(country = ...)`)
+- phone-input behavior (`PhoneInputBehaviour` with `country_field` for
+  `phone_input(country = ...)` and `region` for `phone_input(region = "US")`;
+  mutually exclusive at parse time in codegen)
+- textarea behavior (`TextareaBehaviour { min_rows, max_rows }`)
+- radio behavior (`RadioBehaviour { horizontal }`; value-only kind)
+- slider behavior (`SliderBehaviour { min, max, step }` as canonical token
+  strings, with `min_f32()`/`max_f32()`/`step_f32()` parse helpers;
+  subscribable but *not* `Focusable` in gpui-kit 0.13)
+- date-picker behavior (`DatePickerBehaviour { min, max }` canonical strings)
+- custom behavior (`CustomComponentBehaviour { display_name, clearable,
+  suggested_imports: &'static [&'static str], render_hint, wrapper }` with
+  `CustomRenderHint::{Default, ComponentNew, Placeholder, Wrapper}` — the
+  former unit `Custom` variant now carries this payload)
 - file-picker behavior
 - nested-form behavior (milestone M3: `NestedBehaviour { form_struct }`,
   naming the composed form struct for generators)
 - list behavior (milestone M3: `ListBehaviour { item, item_struct,
-  add_label }` — the scalar item component kind, the reserved
-  post-v1 nested item slot, and the optional add-button label override)
+  add_label }` — the item component kind, the nested/custom item struct name
+  (`Some` for `item = nested` / `item = custom(...)`, `None` for scalars),
+  and the optional add-button label override)
 
 Adding variants to `ComponentKind`/`ComponentsBehaviour` is a semver break
 for exhaustive downstream matches; the M3 variants landed with the
-milestone's minor bump and are called out in the CHANGELOG.
+milestone's minor bump and are called out in the CHANGELOG. The same applies
+to this wave (0.x minor): `ComponentsBehaviour::DatePicker(DatePickerBehaviour)`
+and `ComponentsBehaviour::Custom(CustomComponentBehaviour)` replace the old
+unit variants, `ComponentKind::{Textarea, Radio, Slider}` and the matching
+`FormSchemaComponent` variants are new, `PhoneInputBehaviour` gained
+`region`, and `FieldLayout` gained four fields. All behaviour payloads stay
+`Copy` + const-constructible (the inventory `const` contract);
+`Textarea` default-wraps in `Option` like `Input`, `Radio` is value-only,
+`Slider` is subscribable but not focusable.
 `FieldVariant::is_nested()`/`is_list()` are the convenience predicates for
 composed fields, and both kinds are value-only (no leaf control, never
 Option-wrapped by the component).
@@ -93,8 +113,9 @@ Important fields:
 - `custom_component`
 - `custom_value_binding`
 - `layout` (`FieldLayout`): non-rendering hints — `section`, `label`,
-  `description`, `placeholder` (all `Option<&'static str>`), and `width`
-  (`LayoutWidth`)
+  `description`, `placeholder`, `step` (all `Option<&'static str>`), `width`
+  (`LayoutWidth`), `disabled`/`collapsible` (`bool`), and `columns`
+  (`Option<u8>`; `None` = no hint)
 - `async_validator` (`Option<&'static str>`): metadata-only async validator
   path (M2 emission sketch)
 - `depends_on` (`Option<&'static str>`): the sibling field this field
@@ -150,10 +171,15 @@ type and stepping must follow the stored value's semantics (an
   (`{"component":"number_input",...}`), absent `Option` hints omitted with
   `skip_serializing_if` + `default` so documents stay readable and round-trip.
 - **Coverage.** Field entries include everything `FieldVariant` carries:
-  component payload details (select flags, phone country sibling, number
-  validation type, nested form struct, list item kind), validations, value
-  and conversion types, defaults, custom component hints, layout, the async
-  validator path, and the M4 dependency payloads. Element validators
+  component payload details (select flags, phone country sibling + region,
+  number validation type, nested form struct, list item kind + item struct,
+  textarea rows, radio orientation, slider bounds, date-picker bounds,
+  custom introspection), validations, value and conversion types, defaults,
+  custom component hints, layout (incl. step/disabled/collapsible/columns),
+  the async validator path, and the M4 dependency payloads. `Custom` and
+  `DatePicker` export variants are all-defaulted struct variants:
+  legacy `{"component":"custom"}` / `{"component":"date_picker"}` documents
+  still deserialize and re-serialize minimally. Element validators
   (`each(...)`) stay element-scoped and do not appear in `validations` — the
   export projects what the inventory records, no more.
 
@@ -175,8 +201,18 @@ backlog feature #4). Key properties:
 - **Order-preserving sections.** `section` grouping is order-preserving:
   consecutive fields with the same section form one group; consumers must not
   reorder fields across the form.
+- **Wizard steps (#11).** `step` is stored on `FieldLayout` (next to
+  `section`, not a new top-level `FieldVariant` field) with const builder
+  `with_step`; `step_names()` (first-appearance dedup) / `fields_for_step(step)`
+  (declaration order) exist on both `GpuiFormShape` (inventory) and
+  `FormSchema::steps()` / `fields_for_step(step)` (export). Pure projections
+  over declaration order — no stored index, no reordering. `disabled` and
+  `collapsible` are plain bools, `columns` is `Option<u8>` (`0` rejected at
+  derive time); all four mirror into `FormSchemaLayout` with
+  default/skip-if-default serde so absent hints stay absent on the wire.
 - **Defaults.** `LayoutWidth` defaults to `Full`; an all-`None`/`Full` layout
-  is `is_empty()` so consumers can skip emitting anything for it. `label`
+  (with `disabled`/`collapsible` false and `columns`/`step` `None`) is
+  `is_empty()` so consumers can skip emitting anything for it. `label`
   defaults to the field name at consumption time (not in the schema).
 - **Serialization.** `LayoutWidth` derives `Display`/`EnumString` with
   `#[strum(serialize_all = "snake_case")]` so `width = half` round-trips
@@ -189,7 +225,8 @@ backlog feature #4). Key properties:
 1. `gpui-form-codegen` emits `ComponentsBehaviour` tokens for each field.
 1. `gpui-form-derive` embeds those behavior tokens into generated
    `FieldVariant` metadata, alongside a `FieldLayout` built from the field's
-   layout hints (`section`/`label`/`description`/`placeholder`/`width`).
+   layout hints (`section`/`label`/`description`/`placeholder`/`width`/`step`/
+   `disabled`/`collapsible`/`columns`).
 1. When inventory registration is enabled, `gpui-form-derive` submits a
    `GpuiFormShape`. Independently of that feature, the derive's
    `<Name>FormSchema::schema()` converts the identical shape chain into a
