@@ -4,6 +4,8 @@
 
 pub use phonenumber::country;
 
+use std::str::FromStr as _;
+
 use phonenumber::Mode;
 
 /// Result of validating a phone number against a selected country.
@@ -289,6 +291,42 @@ pub fn validate_required_phone_number_for_country_label(
     }
 }
 
+/// Parse a two-letter ISO country code into a [`country::Id`]: input is
+/// trimmed and ASCII-uppercased first, so `"us"` and `" FR "` parse.
+/// Anything that is not a known two-letter code returns `None`.
+pub fn parse_phone_country_code(code: &str) -> Option<country::Id> {
+    let trimmed = code.trim();
+    if trimmed.len() != 2 || !trimmed.is_ascii() {
+        return None;
+    }
+    let upper = trimmed.to_ascii_uppercase();
+    country::Id::from_str(&upper).ok()
+}
+
+/// Boolean convenience wrapper for `Option` phone fields: `None` or
+/// blank input passes (presence is a required validator's job), a
+/// selected country delegates to
+/// [`validate_phone_number_for_country_label`], and no country
+/// delegates to global [`validate_phone_number`] validation.
+pub fn validate_phone_number_for_optional_country<S: AsRef<str>>(
+    value: Option<&S>,
+    country: Option<country::Id>,
+    country_label: &str,
+) -> bool {
+    let Some(raw) = value else {
+        return true;
+    };
+    if raw.as_ref().trim().is_empty() {
+        return true;
+    }
+    match country {
+        Some(id) => {
+            validate_phone_number_for_country_label(raw.as_ref(), id, country_label).is_valid()
+        },
+        None => validate_phone_number(raw.as_ref(), None).is_valid(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -344,6 +382,121 @@ mod tests {
     }
 
     struct DemoCountry(country::Id, &'static str);
+
+    impl PhoneCountry for country::Id {
+        fn phone_country_id(&self) -> country::Id {
+            *self
+        }
+
+        fn phone_country_label(&self) -> String {
+            format!("{self:?}")
+        }
+    }
+
+    #[test]
+    fn phone_country_for_country_id_uses_variant_name_as_label() {
+        assert_eq!(country::US.phone_country_id(), country::US);
+        assert_eq!(country::US.phone_country_label(), "US");
+        assert_eq!(country::FR.phone_country_label(), "FR");
+        assert!(validate_phone_number_for("01 42 68 53 00", &country::FR).is_valid());
+    }
+
+    #[test]
+    fn parse_phone_country_code_accepts_trimmed_any_case_codes() {
+        assert_eq!(parse_phone_country_code("US"), Some(country::US));
+        assert_eq!(parse_phone_country_code("us"), Some(country::US));
+        assert_eq!(parse_phone_country_code(" FR "), Some(country::FR));
+        assert_eq!(parse_phone_country_code("\tde\n"), Some(country::DE));
+    }
+
+    #[test]
+    fn parse_phone_country_code_rejects_invalid_codes() {
+        assert_eq!(parse_phone_country_code(""), None);
+        assert_eq!(parse_phone_country_code("U"), None);
+        assert_eq!(parse_phone_country_code("USA"), None);
+        assert_eq!(parse_phone_country_code("XX"), None);
+        assert_eq!(parse_phone_country_code("U1"), None);
+        assert_eq!(parse_phone_country_code("1U"), None);
+        assert_eq!(parse_phone_country_code("\u{e9}U"), None);
+    }
+
+    #[test]
+    fn validate_for_optional_country_accepts_none_and_empty() {
+        assert!(validate_phone_number_for_optional_country::<String>(
+            None,
+            Some(country::US),
+            "US"
+        ));
+        assert!(validate_phone_number_for_optional_country::<String>(
+            None, None, "US"
+        ));
+        let empty = String::new();
+        assert!(validate_phone_number_for_optional_country(
+            Some(&empty),
+            Some(country::US),
+            "US"
+        ));
+        let blanks = "   ".to_string();
+        assert!(validate_phone_number_for_optional_country(
+            Some(&blanks),
+            Some(country::FR),
+            "France"
+        ));
+    }
+
+    #[test]
+    fn validate_for_optional_country_checks_selected_country() {
+        let us_valid = "415 555 2671".to_string();
+        let fr_valid = "01 42 68 53 00".to_string();
+        assert!(validate_phone_number_for_optional_country(
+            Some(&us_valid),
+            Some(country::US),
+            "US"
+        ));
+        assert!(!validate_phone_number_for_optional_country(
+            Some(&us_valid),
+            Some(country::FR),
+            "France"
+        ));
+        assert!(validate_phone_number_for_optional_country(
+            Some(&fr_valid),
+            Some(country::FR),
+            "France"
+        ));
+        assert!(!validate_phone_number_for_optional_country(
+            Some(&fr_valid),
+            Some(country::US),
+            "US"
+        ));
+        let garbage = "not-a-phone".to_string();
+        assert!(!validate_phone_number_for_optional_country(
+            Some(&garbage),
+            Some(country::US),
+            "US"
+        ));
+    }
+
+    #[test]
+    fn validate_for_optional_country_without_country_falls_back_to_global() {
+        let intl = "+1 415 550 2222".to_string();
+        assert!(validate_phone_number_for_optional_country(
+            Some(&intl),
+            None,
+            "US"
+        ));
+        let national = "415 555 2671".to_string();
+        assert!(!validate_phone_number_for_optional_country(
+            Some(&national),
+            None,
+            "US"
+        ));
+        let garbage = "abcd".to_string();
+        assert!(!validate_phone_number_for_optional_country(
+            Some(&garbage),
+            None,
+            "US"
+        ));
+    }
 
     impl PhoneCountry for DemoCountry {
         fn phone_country_id(&self) -> country::Id {

@@ -6,6 +6,7 @@ pub mod path;
 pub mod phone;
 pub mod state;
 pub mod submit;
+pub mod text;
 pub mod validation;
 
 pub use async_validation::AsyncFieldValidation;
