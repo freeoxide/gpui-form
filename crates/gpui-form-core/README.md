@@ -16,10 +16,17 @@ Today this crate is intentionally small and focused:
   `phone::validate_phone_number_for_country_label` behind the optional `phone`
   feature, plus `validate_optional_phone_number` / `validate_required_phone_number`
   (and `_for_country_label` variants) for explicit empty-handling, the
-  `validate_phone_number_for` helper, and the `PhoneCountry` mapping trait
+  `validate_phone_number_for` helper, the `PhoneCountry` mapping trait
+  (implemented for `country::Id` itself), `parse_phone_country_code`, and
+  `validate_phone_number_for_optional_country`
+- `text::is_valid_slug` / `validate_optional_slug` / `validate_required_slug`
+  and `text::is_valid_uuid` / `validate_optional_uuid` / `validate_required_uuid`
+  pure helpers, plus `text::SlugValidation` / `text::UuidValidation` koruma
+  validators behind the optional `koruma` feature (facade: `gpui_form::text`)
 - `FormState<H>` for dirty tracking, reset, and diffing of form holder values
 - `TouchedFields` for touched-field tracking (a dense, form-agnostic bitset
-  the generated `<Name>FormState` facade sizes from `<Name>FormPath::FIELD_COUNT`)
+  the generated `<Name>FormState` facade sizes from `<Name>FormPath::FIELD_COUNT`,
+  plus nested/list `FieldPath` tracking with insert/remove/move/swap remapping)
 - `FormFieldErrors`, the generic contract the generated
   `<Name>FormFieldErrors` maps implement for path-keyed error access
 - `ValidationCache<H, O>` for snapshot-compare validation-outcome caching
@@ -45,6 +52,8 @@ country select plus phone input.
 
 ```toml
 freeoxide-gpui-form-core = { version = "0.11", features = ["phone"] }
+# Slug/UUID koruma validators (gpui_form::text) instead need:
+# freeoxide-gpui-form-core = { version = "0.11", features = ["koruma"] }
 ```
 
 ```rs
@@ -94,6 +103,52 @@ impl PhoneCountry for Region {
 
 assert!(validate_phone_number_for("415 555 2671", &Region::UnitedStates).is_valid());
 ```
+
+`country::Id` itself implements `PhoneCountry` (`phone_country_id()` returns
+itself; `phone_country_label()` is the variant name), so `Id`-typed country
+fields need no adapter. Two additions support the generated
+`phone_input(region = ...)` / `phone_input(country = <field>)` wiring:
+
+- `parse_phone_country_code(code: &str) -> Option<country::Id>` — trims and
+  ASCII-uppercases, then parses; anything that is not a known two-letter code
+  returns `None`.
+- `validate_phone_number_for_optional_country::<S: AsRef<str>>(value: Option<&S>, country: Option<country::Id>, country_label: &str) -> bool`
+  — `None`/blank passes (presence is a required validator's job), a selected
+  country delegates to country-label validation, and `None` falls back to
+  global validation.
+
+## Text validation (`text`)
+
+`gpui_form_core::text` (facade: `gpui_form::text`) holds pure, dependency-free
+helpers for URL-style slugs and canonical UUIDs:
+
+- `is_valid_slug` (`[a-z0-9]+(-[a-z0-9]+)*`; rejects empty, leading/trailing
+  or double `-`, uppercase, spaces, underscores, non-ASCII),
+  `validate_optional_slug` / `validate_required_slug`
+- `is_valid_uuid` (36-byte 8-4-4-4-12 form, ASCII hex, `-` at 8/13/18/23;
+  braces/`urn:uuid:` forms are *not* accepted),
+  `validate_optional_uuid` / `validate_required_uuid`
+
+Behind this crate's `koruma` feature (facade `koruma`), the same rules ship as
+koruma validators modelled on koruma-collection's email validator:
+
+```toml
+freeoxide-gpui-form = { version = "0.11", features = ["koruma"] }
+```
+
+```rust
+#[koruma(gpui_form::text::SlugValidation::<_>::builder())]
+pub handle: String,
+
+#[koruma(gpui_form::text::UuidValidation::<_>::builder())]
+pub external_id: String,
+```
+
+The strict validators reject empty strings; pair them with a required
+validator on required fields, or use the pure `validate_optional_*` helpers
+headlessly. Email and URL validation stay canonical koruma-collection attrs
+(`EmailValidation` / `UrlValidation`, features `email` / `url`) — see the
+root README §Text validation.
 
 ## FormState
 
@@ -152,6 +207,21 @@ assert_eq!(touched.touched_indices().collect::<Vec<_>>(), vec![1]);
 touched.touch_index(99);
 assert!(!touched.is_touched_index(99));
 ```
+
+Beyond the dense bitset, `TouchedFields` tracks fully-qualified nested/list
+paths (e.g. `contacts.1.email`) that have no declaration-order index:
+
+- `touch_path(&FieldPath)` / `is_touched_path(&path)` / `clear_path(&path) -> bool`
+  / `touched_paths()` (sorted iteration)
+- `clear_paths_with_prefix(field_name)` — drop every nested path under a field
+- `on_list_insert(field, index)` / `on_list_remove(field, index)` /
+  `on_list_move(field, from, to)` (Vec remove+insert semantics) /
+  `on_list_swap(field, a, b)` — remap item indices after structural edits
+
+`is_any_touched()` and `clear_all()` cover both stores. The generated facade
+uses these so `touch(&TagsFormPath::tags(2))` works and facade list ops
+(`insert_<field>` / `move_<field>` / `swap_<field>` / `remove_<field>`)
+remap item paths automatically. Direct holder mutation cannot remap.
 
 The facade re-exports it as `gpui_form::TouchedFields`.
 
@@ -272,13 +342,14 @@ assert!(seen.contains(&FieldPath::new(&["address", "city"])));
 assert!(!seen.contains(&name));
 ```
 
-Scope of this primitive (FLAT v1): a path is a list of static segments —
-typically a single field name. Typed nested-path and list-item-path
-constructors arrive with backlog features #2 ("Nested forms") and #3
-("Repeated fields"); hand-built multi-segment paths via `FieldPath::new(&["a",
-"b"])` work today, typed composition is later. `FieldPath` is unconditional (no
-feature flag), carries no GPUI dependency, and has no `serde` dependency of its
-own.
+`FieldPath` segments are the typed `PathSegment` enum (`Name(&'static str)` /
+`Index(usize)`, ordered `Name < Index`), so list-item paths like `tags.2` and
+nested paths like `contacts.1.email` are one uniform value — indices are
+stored typed, never formatted into strings. The derive's typed composition
+(`<field>_root()`, `<field>(index)`, `join`) builds on this primitive;
+hand-built names-only paths via `FieldPath::new(&["a", "b"])` still work.
+`FieldPath` is unconditional (no feature flag), carries no GPUI dependency,
+and has no `serde` dependency of its own.
 
 ## Example
 

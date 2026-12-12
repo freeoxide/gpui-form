@@ -15,7 +15,7 @@ unchanged.
 | `freeoxide-gpui-form` | `gpui-kit` | `gpui` |
 | :------------------- | :--------- | :-------------------- |
 | `0.11` (crates.io)   | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
-| `master` (git)       | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
+| `master` (git)       | `0.13.0`   | `0.3.16` (`gpui-pre`) |
 
 ## Installation
 
@@ -23,6 +23,9 @@ unchanged.
 [dependencies]
 gpui = { package = "gpui-pre", version = "0.3.9" }
 gpui-kit = "0.8.1"
+# master (git) instead pairs with:
+# gpui = { package = "gpui-pre", version = "0.3.16" }
+# gpui-kit = "0.13.0"
 freeoxide-gpui-form = "0.11"
 ```
 
@@ -31,6 +34,7 @@ freeoxide-gpui-form = "0.11"
 - `derive` (default): the `GpuiForm`, `SelectItem`, and `CustomComponentState` proc macros.
 - `inventory`: register `GpuiFormShape` metadata for prototyping and code generation.
 - `phone`: parser-backed phone-number validation helpers (`gpui_form::phone`).
+- `koruma`: `gpui_form::text::{SlugValidation, UuidValidation}` validators.
 - `serde`: `Serialize`/`Deserialize` on generated value holders, for persistence and dirty tracking.
 
 ## Documentation

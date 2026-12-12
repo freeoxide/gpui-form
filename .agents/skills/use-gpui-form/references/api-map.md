@@ -10,13 +10,16 @@ the repository root `README.md` (single source) — do not transcribe them here.
 | `freeoxide-gpui-form` | `gpui-kit` | `gpui` |
 | :------------------- | :--------- | :-------------------- |
 | `0.11` (crates.io)   | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
-| `master` (git)       | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
+| `master` (git)       | `0.13.0`   | `0.3.16` (`gpui-pre`) |
+
+`master` additionally tracks workspace `jiff` 1.0 and MSRV Rust 1.95.
 
 Install from crates.io: `freeoxide-gpui-form = "0.11"` (the package publishes under the `freeoxide-` names; the lib stays `gpui_form`, so imports are `use gpui_form::...`).
 The crates.io `gpui-form` package is the upstream `freeoxide/gpui-form`
 lineage, not this fork. Optional additive features: `inventory`, `serde`,
-`phone` (see the facade README feature list or root `README.md`
-§Installation).
+`phone`, `koruma` (enables `gpui_form::text::{SlugValidation, UuidValidation}`;
+see the facade README feature list or root `README.md` §Installation /
+§Feature flags).
 
 ## Facade Imports
 
@@ -35,6 +38,8 @@ Useful facade paths:
 - `gpui_form::numeric`
 - `gpui_form::path` (pure field-path module from `gpui-form-core`)
 - `gpui_form::phone` (parser-backed phone validation helpers; `phone` feature)
+- `gpui_form::text` (pure slug/UUID helpers; `SlugValidation`/`UuidValidation`
+  koruma validators behind the `koruma` feature)
 - `gpui_form::state` (pure form-state module from `gpui-form-core`)
 - `gpui_form::i18n` (rust-i18n locale bridge: `init`, `change_locale`,
   `localize_message`; built-in runtime copy ships en/fr-FR/zh-CN)
@@ -57,27 +62,44 @@ Components (`component(...)`):
 
 - `input`
 - `number_input`, `number_input(as = f64)`
-- `phone_input`, `phone_input(country = <field>)` — `phone` feature
+- `phone_input`, `phone_input(country = <field>)`, `phone_input(region = "US")` — `phone` feature
 - `checkbox`, `switch`
 - `select`, `select(searchable)`, `select(partial)`
 - `infinite_select`, `infinite_select(searchable, max_depth = 3)`
-- `date_picker`
+- `date_picker`, `date_picker(min = "2026-01-01", max = "2026-12-31")`,
+  `date_picker(min = <expr>, max = <expr>)` (ISO literals or expressions)
 - `file_picker`
+- `textarea`, `textarea(min_rows = 2, max_rows = 6)`
+- `radio`, `radio(horizontal)` (value-only; enum must derive `SelectItem`)
+- `slider`, `slider(min = 0, max = 100, step = 5)`
 - `custom(shape = my::Shape)`
 - `custom(state = my::State)`
 - `custom(shape = my::Shape, component = my::ui::Widget)`
 - `custom(shape = my::Shape, wraps_in_option = false)`
 - `custom(shape = my::Shape, value_binding)`
+- custom introspection: `display_name = "..."`, `clearable`,
+  `import = "..."` (repeatable), `render_hint = default | component_new |
+  placeholder | wrapper`, `wrapper = <path>` (implies the `wrapper` hint
+  when unset) — recorded as `CustomComponentBehaviour`
 - `nested` — compose another `#[derive(GpuiForm)]` struct (milestone M3)
 - `list(item = input)`, `list(item = <scalar kind>, add_label = "Add")` —
-  editable `Vec<T>` (milestone M3; scalar item kinds only in v1:
-  `input`, `number_input`, `phone_input`, `checkbox`, `switch`, `select`,
-  `infinite_select`, `date_picker`, `file_picker`)
+  editable `Vec<T>` (scalar kinds: `input`, `number_input`, `phone_input`,
+  `checkbox`, `switch`, `select`, `infinite_select`, `date_picker`,
+  `file_picker`, `textarea`, `radio`, `slider`)
+- `list(item = nested)` — `Vec<ItemFormValueHolder>` with elementwise
+  conversions; under `#[koruma(nested)]`, per-item errors via
+  `<field>_item_errors(index)` / `<field>_failing_items()` / typed-index `error_for`
+- `list(item = custom(shape = my::Shape, component = my::Widget))` — custom items
 
 Field attributes: `default = <expr>`, `skip`, `type = <form_type>`,
-`from = <expr>`, `into = <expr>`, the layout hints `section = "<str>"`,
-`label = "<str>"`, `description = "<str>"`, `placeholder = "<str>"`,
-`width = full | half | third`, `validate(async_fn = <path>)`
+`from = <expr>`, `into = <expr>`, the layout/wizard hints
+`section = "<str>"`, `label = "<str>"`, `description = "<str>"`,
+`placeholder = "<str>"`, `width = full | half | third`, `step = "<str>"`,
+`disabled`, `collapsible`, `columns = N` (`N >= 1`), `validate(async_fn = <path>)`,
+`serde(...)` (whitelisted holder passthrough; `serde` feature required —
+field: rename/split-rename/repeatable alias/default/skip*/skip_serializing_if/
+with/*_with/getter/bound; rejected: `flatten`/`transparent`/`crate`, on `skip`
+fields, and without `component(...)`; patch mirrors only `rename`/`alias`)
 (metadata-only today: the path is recorded on `FieldVariant`, nothing
 executes it yet — async wiring is a future phase),
 `depends_on = <field>` (sibling dependency metadata, milestone M4), and
@@ -89,14 +111,18 @@ dependency attributes name a sibling field of the same struct
 field.
 
 Struct attributes: `empty`, `koruma`, `koruma(fluent)`, `submit` (bare
-word; emits the `<Name>FormSubmission` tracker alias).
+word; emits the `<Name>FormSubmission` tracker alias), and struct-level
+`serde(rename_all = "...", deny_unknown_fields, bound = "...")` (holder-only;
+patch mirrors `rename_all`/`deny_unknown_fields` only).
 
 Layout hints are metadata-only: they attach a `gpui_form::schema::FieldLayout`
 to each field for generators/prototyping to consume and do not change
 generated form rendering. `label` defaults to the field name at consumption
 time; `width` is a hint, not a layout engine (enum re-exported as
-`gpui_form::LayoutWidth`). Details: root `README.md` §Component Syntax and
-§Layout and Section Hints.
+`gpui_form::LayoutWidth`). Wizard steps project without reordering via
+`FormSchema::steps()` / `fields_for_step(step)` (and
+`GpuiFormShape::step_names()` / `fields_for_step(step)`). Details: root
+`README.md` §Component Syntax and §Layout and Section Hints.
 
 ## Component Selection
 
@@ -118,8 +144,22 @@ helpers in `gpui_form::phone` instead of duplicating parser and
 selected-country checks in every UI: `validate_phone_number`,
 `validate_phone_number_for_country_label`,
 `validate_optional_phone_number` / `validate_required_phone_number` (plus
-`_for_country_label` variants), `validate_phone_number_for`, and the
-`PhoneCountry` trait. Details: root `README.md` §Phone Number Validation.
+`_for_country_label` variants), `validate_phone_number_for`,
+`validate_phone_number_for_optional_country`, `parse_phone_country_code`, and
+the `PhoneCountry` trait (`country::Id` implements it directly; custom enums
+implement `phone_country_id()` / `phone_country_label()` once — the generated
+`country = <field>` validator delegates through it). With koruma enabled,
+`country = <field>` and `region = "US"` enforce at the value layer too
+(`validation.phone_number`); without koruma they are metadata/entity-layer.
+Details: root `README.md` §Phone Number Validation.
+
+Text domains: pure slug/UUID helpers at `gpui_form::text`
+(`is_valid_slug`, `validate_optional_slug`, `validate_required_slug`,
+`is_valid_uuid`, `validate_optional_uuid`, `validate_required_uuid`) plus
+`SlugValidation`/`UuidValidation` koruma validators behind the `koruma`
+feature. Email/URL stay canonical koruma-collection attrs
+(`EmailValidation`/`UrlValidation`, consumer features `email`/`url`).
+Details: root `README.md` §Text validation.
 
 ## Generated Names
 
@@ -147,17 +187,23 @@ for typed field naming across validation, dirty tracking, focus, analytics,
 and schema export. Segments are the typed `gpui_form::PathSegment` enum
 (`Name(&'static str)` / `Index(usize)`) since milestone M3 — list-item
 indices are stored typed, never formatted into strings. Use
-`UserProfileFormState` for field-level state (touched tracking, per-field
-dirty, `patch()`); it composes `gpui_form::FormState` + `gpui_form::TouchedFields`
+`UserProfileFormState` for field-level state (touched tracking incl.
+per-item/nested paths, per-field dirty, `patch()`, `reset_field(&path)`);
+it composes `gpui_form::FormState` + `gpui_form::TouchedFields`
 and leaves the holder plain data. Koruma forms also emit
 `UserProfileFormFieldErrors` + `validate_fields()`/`error_for(&path)` for
 path-keyed typed error access, and their facades gain the cached-validation
-methods (`validate`/`validation`/`is_valid`/`invalidate_validation`).
-Milestone M3 adds: `<field>_errors()` recursion accessors on nested fields
+methods (`validate`/`validation`/`is_valid`/`invalidate_validation` plus
+`validate_field(&path)`). Holder/facade list operations:
+`add_<field>` / `remove_<field>` / `insert_<field>` / `move_<field>` /
+`swap_<field>` / `<field>_items` (+ holder-only `<field>_items_mut`), with
+facade ops remapping per-item touched paths. Milestone M3 adds:
+`<field>_errors()` recursion accessors on nested fields
 (re-key into the nested form's own error map), `<field>_element_error(index)`
-on list fields with `each(...)` validators, `add_<field>` /
-`remove_<field>` / `<field>_items` holder operations on list fields, and the
-additive `index: Option<usize>` slot on `<Name>FormValueHolderConversionError`.
+on list fields with `each(...)` validators, `<field>_item_errors(index)` /
+`<field>_failing_items()` on `list(item = nested)` fields, and the
+additive `index: Option<usize>` slot on `<Name>FormValueHolderConversionError`
+(populated by fallible element conversion is still a remaining-work item).
 `#[gpui_form(submit)]` adds `UserProfileFormSubmission`, an alias over
 `gpui_form::SubmitTracker` keyed on the koruma error type (`BoxError`
 without koruma). Milestone M5 adds `UserProfileFormSchema::schema()`, which
@@ -249,7 +295,12 @@ gpui_form::custom_component_shape!(
 
 Value-bound custom widgets implement
 `gpui_form::custom::CustomComponentValueAdapter<T>` on the shape and add
-`value_binding`. Full examples: root `README.md` §Custom Components.
+`value_binding`. Tooling introspection goes on the same `custom(...)` call:
+`display_name`, `clearable`, repeatable `import = "..."`,
+`render_hint = default|component_new|placeholder|wrapper`, `wrapper = <path>`;
+shapes may also set the defaulted trait consts
+`CustomComponentShape::{DISPLAY_NAME, CLEARABLE}`. Full examples: root
+`README.md` §Custom Components.
 
 ## Form-State Persistence and Dirty Tracking Pattern
 
@@ -261,9 +312,13 @@ to use `gpui_form::FormState` for dirty tracking. The feature adds
 the holder serde derives need the feature. Scope: holder data only (no
 runtime UI state), boolean-level dirty/diff on `FormState` itself, holders
 with `#[gpui_form(skip)]` fields round-trip through serde but cannot fully
-reconstruct the source struct (per-field serde passthrough is backlog #15),
-and there is no undo/redo. For field-level state — touched tracking,
-`is_field_dirty(path)`, `changed_fields()`, `patch()` — use the generated
+reconstruct the source struct, and there is no undo/redo. Per-field/struct
+passthrough is `#[gpui_form(serde(...))]` (holder-only; patch mirrors only
+wire keys `rename`/`alias`/`rename_all`/`deny_unknown_fields`; `flatten` and
+serde-on-`skip` are compile errors; the `serde` feature is required). For
+field-level state — touched tracking (incl. per-item paths remapped by facade
+list ops), `is_field_dirty(path)`, `changed_fields()`, `reset_field(&path)`,
+koruma-facade `validate_field(&path)`, `patch()` — use the generated
 `<Name>FormState` facade, which composes `FormState` +
 `gpui_form::TouchedFields`; call `touch(&path)` from app-authored blur/change
 handlers. Worked example: root `README.md` §Saving, Restoring, and Dirty

@@ -129,6 +129,19 @@ use gpui_form::runtime::date_picker::{
 
 Generated forms store `Entity<DatePickerState>`, render `DatePicker`, and
 convert emitted `DatePickerEvent::Change` values with `parse_form_date`.
+
+Selectable bounds are available three ways on both `DatePickerState` and
+`DateRangePickerState` (0.11.0 builder names kept): consuming builders
+`.min_date(date)` / `.max_date(date)`, getters `min_date_bound()` /
+`max_date_bound()`, and runtime setters `set_min_date(date, cx)` /
+`set_max_date(date, cx)` that store the bound and `cx.notify()` (bounds are
+passed to the calendar element each frame, so notify is the sync path).
+Generated `component(date_picker(min = ..., max = ...))` fields chain the
+builders automatically — ISO literals via the const helper
+`civil_date(year, month, day) -> jiff::civil::Date`
+(`gpui_form::runtime::date_picker::civil_date`), other expressions passed
+through. Days outside the bounds render disabled and reject clicks; the
+selected value is unconstrained.
 The selected-date label and embedded calendar popover share the same display
 locale: ICU4X formats month names, weekday headers, day/year labels, and the
 locale-specific first day of the week.
@@ -210,6 +223,13 @@ subscriptions, implement `custom::CustomComponentValueAdapter<T>` for the same
 shape and add `value_binding` to the `component(custom(...))` options. The
 adapter seeds state from the current form value and maps component events to
 `CustomComponentValueChange<T>`.
+
+`CustomComponentShape` also carries two optional, defaulted introspection
+consts — `const DISPLAY_NAME: Option<&'static str> = None` and
+`const CLEARABLE: bool = false` (next to `COMPONENT_PATH`) — so a shape can
+declare its display name / clearability once. Per-field recording for schema
+and prototyping still goes through `component(custom(display_name = "...",
+clearable, ...))`; see the root README §Custom Components.
 
 ## Most Users Should Use Instead
 
