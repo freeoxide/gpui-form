@@ -8,7 +8,7 @@ use crate::imports::ImportItem;
 use super::{
     FieldCodeGenerator, GeneratedSubscription, ResolvedField, dependent_reset_statements,
     generate_entity_creation, generate_entity_field_initializer, generate_entity_focus,
-    generate_text_value_prefill, render_component_entity_field,
+    generate_text_value_prefill, render_component_entity_field, text_parse_call,
 };
 
 pub struct NumberInputCodeGenerator;
@@ -87,7 +87,7 @@ impl FieldCodeGenerator for NumberInputCodeGenerator {
 
         let field_name_ident = field.field_ident();
 
-        let field_type_path = field.value_type();
+        let parse_call = text_parse_call(field.value_type());
 
         let on_input_event_handler = quote! {
             fn #on_input_event_handler_fn_name_ident(
@@ -100,7 +100,7 @@ impl FieldCodeGenerator for NumberInputCodeGenerator {
                 match event {
                     InputEvent::Change => {
                         let text = state.read(_cx).value();
-                        self.current_data.#field_name_ident = text.parse::<#field_type_path>().ok();
+                        self.current_data.#field_name_ident = #parse_call.ok();
                         #dependent_resets
                     }
                     _ => {}
@@ -265,8 +265,9 @@ mod tests {
         );
 
         assert!(
-            input_handler.contains("parse::<::rust_decimal::Decimal>()"),
-            "value-type paths must keep their leading `::` anchor through emission: {input_handler}"
+            input_handler.contains("self.current_data.balance=text.parse().ok();")
+                && !input_handler.contains("rust_decimal"),
+            "an absolute ::rust_decimal::Decimal must not be named in generated code (consumers need no rust_decimal dep; the holder assignment infers it): {input_handler}"
         );
     }
 }

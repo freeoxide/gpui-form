@@ -20,3 +20,5 @@ validation:
   prefix: "必须以 '%{prefix}' 开头。"
   suffix: "必须以 '%{suffix}' 结尾。"
   invalid: "值无效。"
+  slug: "必须是有效的 slug。"
+  uuid: "必须是有效的 UUID。"

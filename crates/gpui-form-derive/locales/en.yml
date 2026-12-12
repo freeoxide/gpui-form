@@ -20,3 +20,5 @@ validation:
   prefix: "Must start with '%{prefix}'."
   suffix: "Must end with '%{suffix}'."
   invalid: "Invalid value."
+  slug: "Must be a valid slug."
+  uuid: "Must be a valid UUID."

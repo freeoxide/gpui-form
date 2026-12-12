@@ -140,6 +140,9 @@ pub struct CalendarState {
     years: Vec<Vec<i32>>,
     year_page: i32,
     today: NaiveDate,
+    min_date: Option<NaiveDate>,
+    max_date: Option<NaiveDate>,
+    year_bounds: (i32, i32),
 }
 
 impl CalendarState {
@@ -154,6 +157,9 @@ impl CalendarState {
             years: vec![],
             year_page: 0,
             today,
+            min_date: None,
+            max_date: None,
+            year_bounds: (0, 0),
         }
         .year_range((today.year() - 50, today.year() + 50))
     }
@@ -174,7 +180,50 @@ impl CalendarState {
             _ => {},
         }
 
+        // Keep the year picker in sync with the displayed year: expand the
+        // configured year range to cover it if needed, and point the
+        // current page at the page containing it.
+        self.ensure_year_in_range(self.current_year);
+        self.year_page = year_page_for(&self.years, self.current_year);
+
         cx.notify()
+    }
+
+    /// Sync the calendar with picker-level bounds: store them, expand the
+    /// year range so bound years are reachable in the year picker, and
+    /// clear a pending range start that fell outside the new bounds
+    /// (a committed range held by the picker is left unchanged).
+    pub(crate) fn sync_bounds(
+        &mut self,
+        min_date: Option<NaiveDate>,
+        max_date: Option<NaiveDate>,
+        cx: &mut Context<Self>,
+    ) {
+        self.min_date = min_date;
+        self.max_date = max_date;
+        if let Some(min) = min_date {
+            self.ensure_year_in_range(min.year());
+        }
+        if let Some(max) = max_date {
+            self.ensure_year_in_range(max.year());
+        }
+        self.ensure_year_in_range(self.current_year);
+        self.year_page = year_page_for(&self.years, self.current_year);
+        if let Date::Range(Some(start), None) = self.date
+            && date_outside_bounds(&start, self.min_date, self.max_date)
+        {
+            self.date = Date::Range(None, None);
+        }
+        cx.notify();
+    }
+
+    fn ensure_year_in_range(&mut self, year: i32) {
+        let expanded = expand_year_range(self.year_bounds, year);
+        if expanded != self.year_bounds {
+            self.year_bounds = expanded;
+            self.years = year_pages(expanded);
+            self.year_page = year_page_for(&self.years, self.current_year);
+        }
     }
 
     pub fn date(&self) -> Date {
@@ -188,6 +237,7 @@ impl CalendarState {
     }
 
     fn apply_year_range(&mut self, range: (i32, i32)) {
+        self.year_bounds = range;
         self.years = year_pages(range);
         self.year_page = year_page_for(&self.years, self.current_year);
     }
@@ -341,6 +391,8 @@ impl Calendar {
         let date = *d;
         let is_today = *d == state.today;
         let disabled = date_outside_bounds(d, self.min_date, self.max_date);
+        let min_date = self.min_date;
+        let max_date = self.max_date;
 
         let date_id: SharedString = format!("{}_{}", date.format("%Y-%m-%d"), offset_month).into();
 
@@ -372,14 +424,16 @@ impl Calendar {
                         if start.is_none() && end.is_none() {
                             view.set_date(Date::Range(Some(date), None), window, cx);
                         } else if start.is_some() && end.is_none() {
-                            if date < start.unwrap() {
+                            let start = start.unwrap();
+                            if date < start || date_outside_bounds(&start, min_date, max_date) {
+                                // Either the clicked day precedes the pending
+                                // start, or the pending start fell outside
+                                // bounds tightened at runtime since it was
+                                // clicked. Never commit such a range: start a
+                                // fresh pending range at the clicked day.
                                 view.set_date(Date::Range(Some(date), None), window, cx);
                             } else {
-                                view.set_date(
-                                    Date::Range(Some(start.unwrap()), Some(date)),
-                                    window,
-                                    cx,
-                                );
+                                view.set_date(Date::Range(Some(start), Some(date)), window, cx);
                             }
                         } else {
                             view.set_date(Date::Range(Some(date), None), window, cx);
@@ -412,6 +466,7 @@ impl Calendar {
             .items_center()
             .child(
                 Button::new("prev")
+                    .debug_selector(|| "gpfd-calendar-prev".to_string())
                     .icon(IconName::ArrowLeft)
                     .tab_stop(false)
                     .ghost()
@@ -454,6 +509,7 @@ impl Calendar {
                         )
                         .child(
                             Button::new("year")
+                                .debug_selector(|| "gpfd-calendar-year-button".to_string())
                                 .ghost()
                                 .label(format_year_name(current_year, &self.display_locale))
                                 .compact()
@@ -491,6 +547,7 @@ impl Calendar {
             })
             .child(
                 Button::new("next")
+                    .debug_selector(|| "gpfd-calendar-next".to_string())
                     .icon(IconName::ArrowRight)
                     .ghost()
                     .tab_stop(false)
@@ -680,6 +737,7 @@ impl Calendar {
                             window,
                             cx,
                         )
+                        .debug_selector(move || format!("gpfd-year-{year}"))
                         .w(relative(0.2))
                         .on_click(window.listener_for(
                             &self.state,
@@ -751,6 +809,19 @@ fn date_outside_bounds(
     max_date: Option<NaiveDate>,
 ) -> bool {
     min_date.is_some_and(|min| *date < min) || max_date.is_some_and(|max| *date > max)
+}
+
+/// Expand a (start, end-exclusive) year range so it contains 'year'.
+/// An empty or reversed range is treated as containing no years and is
+/// replaced by the single year.
+fn expand_year_range(range: (i32, i32), year: i32) -> (i32, i32) {
+    if range.0 <= year && year < range.1 {
+        return range;
+    }
+    if range.0 >= range.1 {
+        return (year, year + 1);
+    }
+    (range.0.min(year), range.1.max(year + 1))
 }
 
 fn year_pages(range: (i32, i32)) -> Vec<Vec<i32>> {
@@ -910,9 +981,11 @@ mod tests {
     use icu_calendar::types::Weekday;
     use icu_locale_core::{Locale, locale};
 
+    use gpui::TestAppContext;
+
     use super::{
-        current_year_page, days_in_month, first_weekday, format_day_name, format_month_name,
-        weekday_names, year_page_for, year_pages,
+        CalendarState, current_year_page, days_in_month, expand_year_range, first_weekday,
+        format_day_name, format_month_name, weekday_names, year_page_for, year_pages,
     };
 
     fn month_names_for(locale: &Locale) -> Vec<String> {
@@ -1033,6 +1106,68 @@ mod tests {
         assert_eq!(year_page_for(&pages, 2026), 1);
         assert_eq!(year_page_for(&pages, 2059), 2);
         assert_eq!(year_page_for(&pages, 3000), 0);
+    }
+
+    #[test]
+    fn expand_year_range_covers_bound_and_current_years() {
+        // Already containing the year: unchanged.
+        assert_eq!(expand_year_range((1976, 2076), 2025), (1976, 2076));
+        assert_eq!(expand_year_range((1976, 2076), 1976), (1976, 2076));
+        assert_eq!(expand_year_range((1976, 2076), 2075), (1976, 2076));
+        // Bound years outside the default range expand it, keeping the end
+        // exclusive so the bound year itself is included in the pages.
+        assert_eq!(expand_year_range((1976, 2076), 1900), (1900, 2076));
+        assert_eq!(expand_year_range((1976, 2076), 2076), (1976, 2077));
+        assert_eq!(expand_year_range((1976, 2076), 2100), (1976, 2101));
+        // Empty or reversed ranges contain no years; expansion starts from
+        // the requested year alone.
+        assert_eq!(expand_year_range((2026, 2026), 2026), (2026, 2027));
+        assert_eq!(expand_year_range((2100, 1900), 2025), (2025, 2026));
+        // The expanded range really yields a page containing the year.
+        let pages = year_pages(expand_year_range((1976, 2076), 1900));
+        assert_eq!(pages.first().and_then(|page| page.first()), Some(&1900));
+    }
+
+    #[gpui::test]
+    async fn set_date_moves_year_page_to_the_page_containing_the_selected_year(
+        cx: &mut TestAppContext,
+    ) {
+        let (state, cx) = cx
+            .add_window_view(|window, cx| CalendarState::new(window, cx).year_range((2000, 2060)));
+
+        // A year below the configured range expands the range and lands on
+        // the first page, which now contains 1900.
+        state.update_in(cx, |state, window, cx| {
+            state.set_date(NaiveDate::from_ymd_opt(1900, 1, 15).unwrap(), window, cx);
+        });
+        cx.read(|app| {
+            let state = state.read(app);
+            assert_eq!(state.current_year, 1900);
+            assert_eq!(state.year_page, year_page_for(&state.years, 1900));
+            assert_eq!(state.year_page, 0, "1900 is on the first expanded page");
+            assert!(
+                current_year_page(&state.years, state.year_page).contains(&1900),
+                "the current page must contain the selected year 1900: {:?}",
+                state.years
+            );
+        });
+
+        // A year at/above the exclusive end also expands the range and
+        // moves the page to the (new) last page containing 2060.
+        state.update_in(cx, |state, window, cx| {
+            state.set_date(NaiveDate::from_ymd_opt(2060, 6, 15).unwrap(), window, cx);
+        });
+        cx.read(|app| {
+            let state = state.read(app);
+            assert_eq!(state.current_year, 2060);
+            assert_eq!(state.year_page, year_page_for(&state.years, 2060));
+            assert!(
+                current_year_page(&state.years, state.year_page).contains(&2060),
+                "the current page must contain the selected year 2060: {:?}",
+                state.years
+            );
+            assert_ne!(state.year_page, 0, "2060 must not stay on the 1900 page");
+        });
     }
 
     #[test]

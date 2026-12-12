@@ -213,7 +213,7 @@ fn custom_introspection_exports_to_schema() {
             clearable: false,
             suggested_imports: Vec::new(),
             render_hint: CustomRenderHint::Wrapper,
-            wrapper: Some("my_app :: Wrapper".to_string()),
+            wrapper: Some("my_app::Wrapper".to_string()),
         }
     );
 }

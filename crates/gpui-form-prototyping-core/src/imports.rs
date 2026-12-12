@@ -45,9 +45,51 @@ impl ImportItem {
     /// leaked into `'static` storage and reclaimed at process exit.
     pub fn owned_path(path: String) -> Self {
         Self {
-            path: Box::leak(path.into_boxed_str()),
+            path: leak_str(&normalize_import_path(&path)),
             alias: None,
         }
+    }
+}
+
+/// Remove whitespace around each `::` separator (and at the path edges) so
+/// equivalent spellings such as `"crate :: ui :: Widget"` and
+/// `"crate::ui::Widget"` deduplicate to one item. Whitespace *inside* a
+/// segment is preserved, so malformed paths still fail validation with the
+/// offending segment intact.
+fn normalize_import_path(path: &str) -> String {
+    path.split("::")
+        .map(str::trim)
+        .collect::<Vec<_>>()
+        .join("::")
+}
+
+fn leak_str(value: &str) -> &'static str {
+    Box::leak(value.to_owned().into_boxed_str())
+}
+
+/// The spacing-normalized form of `item`: its path (and rename alias) with
+/// `::`-adjacent whitespace removed, leaking only when the spelling changes
+/// (the common already-normalized literal keeps its `'static` storage).
+fn normalized_item(item: ImportItem) -> ImportItem {
+    let path = normalize_import_path(item.path);
+    let alias = match item.alias {
+        Some(Alias::Rename(name)) => {
+            let trimmed = name.trim();
+            if trimmed == name {
+                Some(Alias::Rename(name))
+            } else {
+                Some(Alias::Rename(leak_str(trimmed)))
+            }
+        },
+        other => other,
+    };
+    ImportItem {
+        path: if path == item.path {
+            item.path
+        } else {
+            leak_str(&path)
+        },
+        alias,
     }
 }
 
@@ -58,16 +100,16 @@ pub struct ImportSet(std::collections::BTreeSet<ImportItem>);
 
 impl ImportSet {
     pub fn add(&mut self, item: ImportItem) {
-        self.0.insert(item);
+        self.0.insert(normalized_item(item));
     }
 
     pub fn extend_items(&mut self, items: &[ImportItem]) {
-        self.0.extend(items.iter().cloned());
+        self.0.extend(items.iter().cloned().map(normalized_item));
     }
 
     pub fn extend(&mut self, items: impl IntoIterator<Item = ImportItem>) {
         for item in items {
-            self.0.insert(item);
+            self.0.insert(normalized_item(item));
         }
     }
 
@@ -252,6 +294,37 @@ mod tests {
             errors.len(),
             2,
             "every offender must be reported in one pass: {errors:?}"
+        );
+    }
+
+    #[test]
+    fn spaced_and_compact_spellings_deduplicate_to_a_single_use() {
+        let mut set = ImportSet::default();
+        set.add(ImportItem::owned_path("crate :: ui :: Widget".to_string()));
+        set.add(ImportItem::path("crate::ui::Widget"));
+        set.extend([ImportItem::owned_path(
+            " ::gpui_kit :: component :: button :: Button ".to_string(),
+        )]);
+        set.add(ImportItem::path("::gpui_kit::component::button::Button"));
+
+        let tokens = set.to_token_stream().expect("valid imports must tokenize");
+        let compact = compact(&tokens.to_string());
+
+        assert_eq!(
+            compact.matches("usecrate::ui::Widget;").count(),
+            1,
+            "spaced and compact spellings of one path must emit a single use: {compact}"
+        );
+        assert_eq!(
+            compact
+                .matches("use::gpui_kit::component::button::Button;")
+                .count(),
+            1,
+            "edge-spaced spellings must also deduplicate: {compact}"
+        );
+        assert!(
+            !compact.contains("crate::ui::Widget;usecrate") && !compact.contains("::Widget;use"),
+            "no duplicate use statement may be emitted: {compact}"
         );
     }
 

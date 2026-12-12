@@ -70,11 +70,12 @@ Important parse-time responsibilities:
   `PhoneInputBehaviour::country_field` metadata; `phone_input(region = "XX")`
   (quoted or bare, exactly 2 ASCII alphabetic, normalized uppercase;
   `country`+`region` together and unknown keys are compile errors) stores
-  `PhoneInputBehaviour::region`. The `ComponentLayout` emits an `InputState`
-  validated through the headless `gpui_form::phone` helpers — with a region,
-  `validate_phone_number(value, parse_phone_country_code(region)).is_valid_or_empty()`,
-  otherwise the country-less validator (generated forms need the facade
-  `phone` feature). Value-layer (koruma) enforcement is the derive's job.
+  `PhoneInputBehaviour::region`. For all three forms — bare, `region`, and
+  `country` — `PhoneInputComponent` always emits the prefix-safe
+  `::gpui_form::phone::is_valid_phone_input_draft(value)` keystroke filter
+  (generated forms need the facade `phone` feature); `region` and
+  `country_field` are recorded in `PhoneInputBehaviour` metadata only, and
+  full validation runs at the koruma value layer (the derive's job).
 - `date_picker(min = ..., max = ...)` layout emits
   `.min_date(::gpui_form::runtime::date_picker::civil_date(y, m, d))` /
   `.max_date(...)` for ISO literals and `.min_date(<expr>)` verbatim for

@@ -16,10 +16,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   order without reordering.
 - Serde passthrough (#15): `#[gpui_form(serde(...))]` on component fields
   (rename, split rename, repeatable alias, default, skip*, skip_serializing_if,
-  with/*_with/getter/bound) and on structs (rename_all, deny_unknown_fields,
-  bound). Holder-only scope; `<Name>FormPatch` mirrors wire keys only
-  (`rename`/`alias`/`rename_all`/`deny_unknown_fields`); requires the `serde`
-  feature; `flatten`/`transparent`/`crate`, serde-on-`skip`, and
+  with/*_with/bound; `getter` is rejected) and on structs (rename_all,
+  deny_unknown_fields, bound). Holder-scoped keys land on the holder;
+  `<Name>FormPatch` mirrors wire keys (`rename`/`alias`/`rename_all`/
+  `deny_unknown_fields`), `skip*`, and struct/field `bound`, adapts
+  `with`/`*_with` via generated patch adapters onto its
+  `Option<holder_type>` slots (unwrapping the outer `Option` before calling
+  the user function, so non-`serde` holder types keep one wire format), and
+  preserves the `Some(None)` tri-state (absent/`null`/value) through JSON
+  round-trips; requires the `serde` feature;
+  `flatten`/`transparent`/`crate`, serde-on-`skip`, and
   serde-without-`component(...)` are compile errors.
 - Custom component introspection (#16): `display_name`, `clearable`,
   repeatable `import = "..."`, `render_hint =
@@ -36,11 +42,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `radio` (optional `horizontal`), and `slider` (optional
   `min`/`max`/`step`), across schema, codegen, and prototyping generators.
 - Phone country/region value-layer enforcement (#18): with koruma enabled,
-  `phone_input(country = <field>)` and `phone_input(region = "US")` generate
-  a `<Name>FormPhoneCountryValidation` delegating through
-  `PhoneCountry::phone_country_id/`phone_country_label`` (`country::Id` implements
-  `PhoneCountry`); headless `parse_phone_country_code` and
-  `validate_phone_number_for_optional_country` helpers. Text validation:
+  all three forms — bare `phone_input`, `phone_input(country = <field>)`,
+  and `phone_input(region = "US")` — emit value-layer phone validation
+  under koruma (a `<Name>FormPhoneCountryValidation` delegating through
+  `PhoneCountry::phone_country_id` / `PhoneCountry::phone_country_label`;
+  `country::Id` implements `PhoneCountry`), and required `phone: String`
+  fields reject blank/whitespace values. Entity-layer input uses the
+  prefix-safe `is_valid_phone_input_draft` keystroke filter for every form.
+  Multi-region/shared-calling-code validation classifies invalid numbers as
+  `InvalidForCountry` and accepts shared NANP toll-free numbers. Headless
+  `parse_phone_country_code` and `validate_phone_number_for_optional_country`
+  helpers. Text validation:
   `gpui_form::text` pure slug/UUID helpers plus `SlugValidation` /
   `UuidValidation` koruma validators behind the new facade `koruma` feature;
   email/URL remain canonical koruma-collection validators.

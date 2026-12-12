@@ -141,13 +141,17 @@ lower crates and is only re-exported here.
   path `::gpui_form::core::FieldPath`, mirroring how value holders reach
   `::gpui_form::bon`
 - Generated date-picker bounds resolve through
-  `::gpui_form::runtime::date_picker::civil_date(...)` and generated phone
-  validators through `::gpui_form::phone::{country, parse_phone_country_code,
-  validate_phone_number_for_optional_country}` — both already facade paths,
+  `::gpui_form::runtime::date_picker::civil_date(...)` and generated
+  value-layer phone validators through
+  `::gpui_form::phone::{country, parse_phone_country_code,
+  validate_phone_number_for_optional_country}` — all already facade paths,
   so no new extern crate appears in user code. The sibling-country validator
   delegates through `PhoneCountry::phone_country_id` /
   `phone_country_label` (works for `country::Id`, which implements the trait
-  in core, and for custom `PhoneCountry` enums alike).
+  in core, and for custom `PhoneCountry` enums alike); the static-region
+  arm calls `parse_phone_country_code` at runtime, while the entity-layer
+  draft gate (`is_valid_phone_input_draft`, emitted by codegen for every
+  `phone_input` form) is a separate facade `phone` path.
 - `gpui_form::submit`/`gpui_form::SubmitTracker` and friends are re-exported
   because the generated `<Name>FormSubmission` alias (opt-in
   `#[gpui_form(submit)]`) reaches the tracker via the facade path

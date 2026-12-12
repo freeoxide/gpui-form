@@ -126,15 +126,28 @@ impl NumberInputKind {
     }
 
     /// `type_str` is the caller's type string: the `as = ...` override, else raw.
+    /// Only exact Rust primitive names classify as primitives, optionally
+    /// after trimming whitespace and stripping a leading
+    /// ::core::primitive::, core::primitive::, ::std::primitive:: or
+    /// std::primitive:: prefix. Whitespace is collapsed first so token
+    /// stream strings such as core :: primitive :: u32 also classify.
+    /// Module-qualified custom types that merely start with f/u/i are Custom.
     pub fn classify(type_str: &str) -> Self {
-        if type_str.starts_with('f') {
-            Self::Float
-        } else if type_str.starts_with('u') {
-            Self::UnsignedInteger
-        } else if type_str.starts_with('i') {
-            Self::SignedInteger
-        } else {
-            Self::Custom
+        let compact: String = type_str.chars().filter(|c| !c.is_whitespace()).collect();
+        let stripped = [
+            "::core::primitive::",
+            "core::primitive::",
+            "::std::primitive::",
+            "std::primitive::",
+        ]
+        .iter()
+        .find_map(|prefix| compact.strip_prefix(*prefix))
+        .unwrap_or(compact.as_str());
+        match stripped {
+            "f32" | "f64" => Self::Float,
+            "u8" | "u16" | "u32" | "u64" | "u128" | "usize" => Self::UnsignedInteger,
+            "i8" | "i16" | "i32" | "i64" | "i128" | "isize" => Self::SignedInteger,
+            _ => Self::Custom,
         }
     }
 }
@@ -380,6 +393,51 @@ mod tests {
             NumberInputKind::Custom
         );
         assert!(!NumberInputKind::classify("::rust_decimal::Decimal").is_unsigned());
+    }
+
+    #[test]
+    fn number_input_kind_custom_module_qualified_types_are_custom() {
+        for ty in [
+            "units::Quantity",
+            "user::Price",
+            "finance::Money",
+            "internal::Decimal",
+            "rust_decimal::Decimal",
+            "::rust_decimal::Decimal",
+            "units :: Quantity",
+            "firestore::Document",
+            "ultra::Wide",
+            "io::Something",
+            "flag::Count",
+            "Option<u32>",
+            "Vec<f64>",
+            "f32x",
+            "u",
+            "i",
+            "f",
+            "",
+        ] {
+            assert_eq!(
+                NumberInputKind::classify(ty),
+                NumberInputKind::Custom,
+                "{ty} must classify as Custom, not by first letter"
+            );
+            assert!(!NumberInputKind::classify(ty).is_unsigned(), "{ty}");
+        }
+        // Whitespace / primitive-prefix forms still classify accurately.
+        for (ty, expected) in [
+            ("core::primitive::u32", NumberInputKind::UnsignedInteger),
+            ("::core::primitive::f64", NumberInputKind::Float),
+            ("core::primitive::i64", NumberInputKind::SignedInteger),
+            ("std::primitive::usize", NumberInputKind::UnsignedInteger),
+            ("::std::primitive::f32", NumberInputKind::Float),
+            ("::std::primitive::isize", NumberInputKind::SignedInteger),
+            ("  f64  ", NumberInputKind::Float),
+            (" u8", NumberInputKind::UnsignedInteger),
+            ("core :: primitive :: u32", NumberInputKind::UnsignedInteger),
+        ] {
+            assert_eq!(NumberInputKind::classify(ty), expected, "{ty}");
+        }
     }
 
     #[test]

@@ -270,3 +270,42 @@ fn path_segments_carry_typed_indices() {
         "roots keep the dense touched/dirty index"
     );
 }
+
+#[derive(GpuiForm, koruma::Koruma)]
+struct TwoEachForm {
+    #[gpui_form(component(list(item = input)))]
+    #[koruma(each(LenValidation::<_>::builder().min(2).max(20)))]
+    #[koruma(each(NonEmptyValidation::<_>::builder()))]
+    tags: Vec<String>,
+}
+
+#[test]
+fn issue_keys_reports_only_the_failing_each_validator() {
+    // "x" fails Len (min 2) but passes NonEmpty.
+    let holder = TwoEachFormFormValueHolder {
+        tags: vec!["ok".to_string(), "x".to_string()],
+    };
+    assert!(holder.validate().is_err());
+    let errors = holder.validate_fields();
+    let error = errors
+        .error_for(&TwoEachFormFormPath::tags_root())
+        .expect("root error routes to the wrapper slot");
+    assert_eq!(
+        error.issue_keys(),
+        vec!["validation.len"],
+        "the passing NonEmpty validator must not contribute its key"
+    );
+
+    // "" fails both each validators.
+    let both = TwoEachFormFormValueHolder {
+        tags: vec![String::new()],
+    };
+    let errors = both.validate_fields();
+    let error = errors
+        .error_for(&TwoEachFormFormPath::tags_root())
+        .expect("root error");
+    assert_eq!(
+        error.issue_keys(),
+        vec!["validation.len", "validation.non_empty"]
+    );
+}

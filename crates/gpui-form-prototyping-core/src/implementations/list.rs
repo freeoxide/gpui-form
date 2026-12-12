@@ -60,19 +60,14 @@ impl FieldCodeGenerator for ListCodeGenerator {
         let move_up_button_prefix = format!("{field_name_str}-move-up");
         let move_down_button_prefix = format!("{field_name_str}-move-down");
         let add_button_id = format!("{field_name_str}-add");
-        let item_type = list_item_type(field)?;
-        let is_nested_item = matches!(
-            field.behaviour(),
-            ComponentsBehaviour::List(behaviour) if behaviour.item == ComponentKind::Nested
-        );
-        let add_value = if is_nested_item {
-            // `add_<field>` is non-generic over the concrete holder item
-            // type, so `Default::default()` infers it with no import of the
-            // (possibly cross-module) item holder type.
-            quote! { ::core::default::Default::default() }
-        } else {
-            quote! { <#item_type as ::core::default::Default>::default() }
-        };
+        // Validate the value type is a `Vec<T>` (typed error otherwise); the
+        // item type itself is never named in the emitted Add call:
+        // `add_<field>` is non-generic over the concrete holder item type, so
+        // an inferred `Default::default()` picks it up with no import of the
+        // (possibly cross-module) item type, for scalar, custom and nested
+        // items alike.
+        let _item_type = list_item_type(field)?;
+        let add_value = quote! { ::core::default::Default::default() };
         let row_content = match custom_item_reference(field) {
             Some(reference) => quote! { format!("Custom item `{}`: {:?}", #reference, item) },
             None => quote! { format!("{:?}", item) },
@@ -163,8 +158,15 @@ impl FieldCodeGenerator for ListCodeGenerator {
         _component: &GpuiFormShape,
     ) -> TokenStream {
         let control_ident = format_ident!("{}_list_control", field.field_name());
+        // v_form().child(_) takes impl Into<Field>; the list control returns
+        // impl IntoElement (v_flex), so wrap it in a label-less field() (the
+        // control renders its own group label).
         quote! {
-            .child(self.#control_ident(cx))
+            .child(
+                field()
+                    .label_indent(false)
+                    .child(self.#control_ident(cx)),
+            )
         }
     }
 
@@ -356,6 +358,39 @@ mod tests {
                     && compact.contains("this.current_data.move_items(index,index+1)"),
                 "scalar list rows should offer Move Up/Down: {compact}"
             );
+            assert!(
+                compact.contains("add_items(::core::default::Default::default())"),
+                "scalar list Add should append an inferred default item: {compact}"
+            );
         }
+    }
+
+    #[test]
+    fn list_render_child_wraps_the_control_in_a_field_for_v_form() {
+        const FIELDS: [FieldVariant; 1] = [FieldVariant::new(
+            "tags",
+            "Vec<String>",
+            false,
+            ComponentsBehaviour::List(ListBehaviour {
+                item: ComponentKind::Input,
+                item_struct: None,
+                add_label: None,
+            }),
+        )];
+        const SHAPE: GpuiFormShape =
+            GpuiFormShape::new("Post", &FIELDS, "examples/some-lib/src/demo.rs", false);
+
+        let field = ResolvedField::new(&FIELDS[0]).expect("field metadata should parse");
+        let rendered = compact(
+            &ListCodeGenerator
+                .generate_render_child(&field, &SHAPE)
+                .to_string(),
+        );
+
+        assert!(
+            rendered
+                .contains(".child(field().label_indent(false).child(self.tags_list_control(cx)),)"),
+            "v_form().child takes impl Into<Field>, so the IntoElement list control must be field-wrapped: {rendered}"
+        );
     }
 }

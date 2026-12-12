@@ -117,6 +117,7 @@ pub fn expand_gpui_form(
 
     let has_skipped_fields = fields_iter.iter().any(|field| field.skip());
 
+    let mut koruma_parse_errors: Vec<syn::Error> = Vec::new();
     let parsed_koruma_fields: HashMap<String, KorumaFieldInfo> = match &derive_input.data {
         syn::Data::Struct(data_struct) => data_struct
             .fields
@@ -125,12 +126,23 @@ pub fn expand_gpui_form(
                 let ident = field.ident.as_ref()?.to_string();
                 match koruma_derive_core::parse_field(field, 0) {
                     ParseFieldResult::Valid(info) => Some((ident, *info)),
-                    ParseFieldResult::Skip | ParseFieldResult::Error(_) => None,
+                    ParseFieldResult::Skip => None,
+                    ParseFieldResult::Error(err) => {
+                        koruma_parse_errors.push(err);
+                        None
+                    },
                 }
             })
             .collect(),
         _ => HashMap::new(),
     };
+
+    if let Some(first) = koruma_parse_errors.into_iter().reduce(|mut all, next| {
+        all.combine(next);
+        all
+    }) {
+        return first.to_compile_error();
+    }
 
     let enable_koruma = koruma_options.is_some() || !parsed_koruma_fields.is_empty();
     // Phone-country value-layer enforcement keys off koruma being enabled
@@ -332,17 +344,31 @@ pub fn expand_gpui_form(
                         field: sibling.clone(),
                         sibling_wrapped: false,
                     })
+                } else if let Some(region) = &opts.region {
+                    Some(PhoneCountryRule::StaticRegion {
+                        validator,
+                        region: region.clone(),
+                    })
                 } else {
-                    opts.region
-                        .as_ref()
-                        .map(|region| PhoneCountryRule::StaticRegion {
-                            validator,
-                            region: region.clone(),
-                        })
+                    Some(PhoneCountryRule::Global { validator })
                 }
             },
             _ => None,
         };
+
+        if validation.is_nested && (field.required_if.is_some() || phone_country.is_some()) {
+            let validator_name = if field.required_if.is_some() {
+                "required_if"
+            } else {
+                "phone_input"
+            };
+            composition_errors.push(syn::Error::new_spanned(
+                &field_name,
+                format!(
+                    "`#[koruma(nested)]` on field `{field_name}` cannot be combined with `{validator_name}` on the same field because koruma prohibits mixing `#[koruma(nested)]` with field validators"
+                ),
+            ));
+        }
 
         field_optionality.push(FieldOptionality {
             field_name,
@@ -793,24 +819,123 @@ pub fn expand_gpui_form(
     };
     let schema_export_tokens = generate_schema_export(&parsed.ident, shape_construction);
 
+    let generic_param_idents: Vec<syn::Ident> = original_input
+        .generics
+        .params
+        .iter()
+        .map(|param| match param {
+            syn::GenericParam::Type(type_param) => type_param.ident.clone(),
+            syn::GenericParam::Lifetime(lifetime_param) => lifetime_param.lifetime.ident.clone(),
+            syn::GenericParam::Const(const_param) => const_param.ident.clone(),
+        })
+        .collect();
+    let fields_use_generics = !generic_param_idents.is_empty()
+        && field_structure_tokens
+            .iter()
+            .any(|tokens| token_stream_contains_idents(tokens, &generic_param_idents));
+    let declarations_use_generics = !generic_param_idents.is_empty()
+        && field_base_declarations_tokens
+            .iter()
+            .any(|tokens| token_stream_contains_idents(tokens, &generic_param_idents));
+    let (impl_generics, ty_generics, where_clause) = original_input.generics.split_for_impl();
+    let generics_decl = &original_input.generics;
+    let components_holder_decl = if fields_use_generics {
+        quote! {
+            pub struct #components_holder_name #generics_decl #where_clause {
+                #(#field_structure_tokens)*
+            }
+        }
+    } else {
+        quote! {
+            pub struct #components_holder_name {
+                #(#field_structure_tokens)*
+            }
+        }
+    };
+    let components_base_decl = if declarations_use_generics {
+        // Component constructors may reference the form's type parameters
+        // (e.g. `value.parse::<T>()` in an input validator closure): the
+        // unit struct needs a PhantomData field to use them (E0392), and
+        // the impl adds a FromStr bound so those closures type-check for
+        // any T, without forcing callers to bound the form itself.
+        let phantom_args: Vec<TokenStream> = original_input
+            .generics
+            .params
+            .iter()
+            .map(|param| match param {
+                syn::GenericParam::Type(type_param) => {
+                    let ident = &type_param.ident;
+                    quote! { #ident }
+                },
+                syn::GenericParam::Lifetime(lifetime_param) => {
+                    let lifetime = &lifetime_param.lifetime;
+                    quote! { &#lifetime () }
+                },
+                syn::GenericParam::Const(_) => quote! { () },
+            })
+            .collect();
+        let mut impl_where_clause: Option<syn::WhereClause> = where_clause.cloned();
+        {
+            let clause = impl_where_clause.get_or_insert_with(|| syn::parse_quote!(where));
+            for param in &original_input.generics.params {
+                if let syn::GenericParam::Type(type_param) = param {
+                    let ident = &type_param.ident;
+                    clause
+                        .predicates
+                        .push(syn::parse_quote!(#ident: ::core::str::FromStr));
+                }
+            }
+        }
+        quote! {
+            pub struct #components_base_declarations_name #generics_decl(
+                ::core::marker::PhantomData<(#(#phantom_args),*)>
+            ) #where_clause;
+
+            impl #impl_generics #components_base_declarations_name #ty_generics #impl_where_clause {
+              #(#field_base_declarations_tokens)*
+            }
+        }
+    } else {
+        quote! {
+            pub struct #components_base_declarations_name;
+
+            impl #components_base_declarations_name {
+              #(#field_base_declarations_tokens)*
+            }
+        }
+    };
+
     let expanded = quote! {
         #value_holder_tokens
         #field_path_tokens
         #form_state_tokens
         #submit_alias_tokens
         #schema_export_tokens
-        pub struct #components_holder_name {
-            #(#field_structure_tokens)*
-        }
+        #components_holder_decl
 
         #shape_impl
 
-        pub struct #components_base_declarations_name;
-
-        impl #components_base_declarations_name {
-          #(#field_base_declarations_tokens)*
-        }
+        #components_base_decl
     };
 
     expanded
+}
+
+fn token_stream_contains_idents(tokens: &TokenStream, idents: &[syn::Ident]) -> bool {
+    for tree in tokens.clone() {
+        match tree {
+            proc_macro2::TokenTree::Ident(ident) => {
+                if idents.iter().any(|candidate| candidate == &ident) {
+                    return true;
+                }
+            },
+            proc_macro2::TokenTree::Group(group)
+                if token_stream_contains_idents(&group.stream(), idents) =>
+            {
+                return true;
+            },
+            _ => {},
+        }
+    }
+    false
 }

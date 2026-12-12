@@ -1,4 +1,10 @@
 #[test]
+fn malformed_koruma_attr_is_rejected() {
+    let tests = trybuild::TestCases::new();
+    tests.compile_fail("tests/ui/malformed_koruma_rejected.rs");
+}
+
+#[test]
 fn gpui_form_reports_invalid_custom_component_arguments() {
     let tests = trybuild::TestCases::new();
     tests.compile_fail("tests/ui/custom_component_*.rs");
@@ -123,6 +129,13 @@ fn gpui_form_compiles_field_dependencies_end_to_end() {
 fn required_if_rejects_unknown_sibling_fields() {
     let tests = trybuild::TestCases::new();
     tests.compile_fail("tests/ui/required_if_unknown_sibling.rs");
+}
+
+#[test]
+fn flat_koruma_nested_cannot_combine_with_required_if_or_phone_input() {
+    let tests = trybuild::TestCases::new();
+    tests.compile_fail("tests/ui/koruma_nested_with_required_if_rejected.rs");
+    tests.compile_fail("tests/ui/koruma_nested_with_phone_input_rejected.rs");
 }
 
 #[test]

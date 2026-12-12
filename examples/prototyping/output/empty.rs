@@ -3,6 +3,7 @@ use ::gpui::{
     App, Context, FocusHandle, Focusable, InteractiveElement, IntoElement,
     ParentElement as _, Render, Styled, Window,
 };
+use ::gpui_kit::base::StyledExt as _;
 use ::gpui_kit::component::separator::Separator;
 use ::gpui_kit::component::form::v_form;
 use ::gpui_kit::component::v_flex;

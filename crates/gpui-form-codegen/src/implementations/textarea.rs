@@ -20,18 +20,24 @@ impl super::ComponentLayout for TextareaComponent {
             pub #field_name_ident: ::gpui::Entity<::gpui_kit::component::input::TextareaState>,
         };
 
-        // `TextareaState::auto_grow(min, max)` is the only public row-bound
-        // builder in gpui-kit 0.13 (`rows()` is `#[doc(hidden)]`). Mapping:
-        // both bounds -> `auto_grow(min, max)`; only `min_rows` ->
-        // `auto_grow(min, min)`; only `max_rows` -> `auto_grow(1, max)`.
-        // `TextareaState` has no `.validate(...)` builder (it lives on the
-        // single-line `InputMode` impl only), so no parse-validation chain
-        // is emitted for non-String fields, unlike `input.rs`.
+        // TextareaState::auto_grow(min, max) is the only public row-bound
+        // builder in gpui-kit 0.13 (rows() is doc-hidden). Mapping:
+        // both bounds -> auto_grow(min, max); only min_rows ->
+        // auto_grow(min, usize::MAX); only max_rows -> auto_grow(1, max).
+        // In gpui-base 0.13 LayoutMode::AutoGrow stores rows/min/max and
+        // update_auto_grow only clamps the wrapped line count to
+        // [min, max] via set_rows -- max is purely a clamp, nothing is
+        // pre-allocated per max row, and other modes report usize::MAX
+        // as their max. So usize::MAX is a clean unbounded cap and the
+        // textarea can grow past min_rows when the user types more lines.
+        // TextareaState has no .validate(...) builder (it lives on the
+        // single-line InputMode impl only), so no parse-validation chain
+        // is emitted for non-String fields, unlike input.rs.
         let auto_grow_chain = match (options.min_rows, options.max_rows) {
             (Some(min_rows), Some(max_rows)) => {
                 quote! { .auto_grow(#min_rows, #max_rows) }
             },
-            (Some(min_rows), None) => quote! { .auto_grow(#min_rows, #min_rows) },
+            (Some(min_rows), None) => quote! { .auto_grow(#min_rows, usize::MAX) },
             (None, Some(max_rows)) => quote! { .auto_grow(1, #max_rows) },
             (None, None) => quote! {},
         };

@@ -90,15 +90,40 @@ Wave additions, all pure and behind the same `phone` feature:
   `PhoneCountry` for both `country::Id` siblings and custom enums.
 - `parse_phone_country_code(&str) -> Option<country::Id>`: trim +
   ASCII-uppercase + `Id::from_str`, with a 2-byte ASCII guard (rejects
-  `"USA"`, `"U1"`, non-ASCII). Used by codegen for static
-  `phone_input(region = "US")` entity validation and by the derive's static
-  phone-country validator.
+  `"USA"`, `"U1"`, non-ASCII). Codegen validates `region` strings at parse
+  time against its static region list; this helper is called by the derive's
+  generated runtime static-region validator for
+  `phone_input(region = "US")` (the generated entity gate is the draft
+  filter below, not this parser).
+- `is_valid_phone_input_draft(&str) -> bool`: the prefix-safe entity-layer
+  gate the generated `PhoneInputComponent` wires into
+  `InputState::validate(...)` for every `phone_input` form. Strictly
+  prefix-closed (typed prefixes and backspace results always pass), empty
+  accepted, optional leading `+` only before any digit/formatting char,
+  digits/whitespace/`-`/`(`/`)`/`.`/`/` anywhere, letters rejected. Full
+  parser validity deliberately stays out of the per-keystroke path.
 - `validate_phone_number_for_optional_country<S: AsRef<str>>(Option<&S>, Option<country::Id>, &str) -> bool`:
   the boolean predicate the generated `<Name>FormPhoneCountryValidation`
   delegates to — `None`/blank passes (requiredness is a separate rule), a
   selected country goes through `validate_phone_number_for_country_label`,
   `None` falls back to global validity. Keeping the predicate here means the
   derive emits no country-matching logic of its own.
+
+Classification order inside `validate_phone_number_for_country_label` /
+`classify_parsed_number` is validity-first, country-second — load-bearing for
+multi-region countries sharing a calling code (`+1` US/CA, `+44`
+GB/GG/IM/JE, `+61` AU/CX, `+7` RU/KZ), where `phonenumber` reports the parsed
+country as `None` or the code's main country: (1) a number invalid under
+every region is `InvalidForCountry` for the selected country, never
+`WrongCountry` (running the country check first misclassified these);
+(2) a valid number whose parsed country is the selected country, or which
+`is_valid_for_country` accepts against the selected region's own metadata
+under the same calling code (general descriptor + at least one specific
+descriptor match — the reimplemented libphonenumber valid-for-region check),
+is `Valid`; (3) any other valid number is `WrongCountry`. Parse failures
+retry hint-free (and with the parsed country as hint) adopting only a valid
+retry, which avoids `phonenumber`'s national-prefix stripping corrupting
+explicit international input.
 
 ## FormState
 

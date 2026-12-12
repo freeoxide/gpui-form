@@ -131,36 +131,32 @@ impl core::fmt::Display for PhoneNumberValidationError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::Required => write!(f, "Phone number is required"),
-            Self::Invalid { default_country } => {
-                let country = match default_country {
-                    Some(id) => format!("{id:?}"),
-                    None => "the selected country".to_string(),
-                };
-                write!(f, "Not a valid phone number for {country}")
+            Self::Invalid { default_country } => match default_country {
+                Some(id) => write!(f, "Not a valid phone number for {id:?}"),
+                None => write!(f, "Not a valid phone number."),
             },
             Self::Parse {
                 default_country,
                 message,
-            } => {
-                let country = match default_country {
-                    Some(id) => format!("{id:?}"),
-                    None => "the selected country".to_string(),
-                };
-                write!(f, "Could not parse phone number for {country}: {message}")
+            } => match default_country {
+                Some(id) => {
+                    write!(f, "Could not parse phone number for {id:?}: {message}")
+                },
+                None => write!(f, "Could not parse phone number: {message}"),
             },
             Self::WrongCountry {
                 selected_label,
                 parsed_country,
                 ..
-            } => {
-                let parsed = match parsed_country {
-                    Some(id) => format!("{id:?}"),
-                    None => "the selected country".to_string(),
-                };
-                write!(
+            } => match parsed_country {
+                Some(id) => write!(
                     f,
-                    "Phone number country {parsed} does not match selected country: {selected_label}"
-                )
+                    "Phone number country {id:?} does not match selected country: {selected_label}"
+                ),
+                None => write!(
+                    f,
+                    "Phone number country is unknown and does not match selected country: {selected_label}"
+                ),
             },
             Self::InvalidForCountry { selected_label, .. } => {
                 write!(f, "Not a valid {selected_label} phone number")
@@ -230,27 +226,152 @@ pub fn validate_phone_number_for_country_label(
     }
 
     match phonenumber::parse(Some(selected_country), trimmed) {
-        Ok(number) if number.country().id() != Some(selected_country) => {
-            PhoneNumberValidation::Invalid(PhoneNumberValidationError::WrongCountry {
+        Ok(number) if number.is_valid() => {
+            classify_parsed_number(&number, selected_country, selected_label)
+        },
+        Ok(number) => {
+            // phonenumber 0.3.9 applies the hint country's national-prefix
+            // stripping even to explicit international numbers: parsing
+            // '+33 1 42 68 53 00' with a US hint strips the leading '1' of
+            // the French national number (the US national prefix), yielding
+            // a spuriously invalid number. Retry without the hint and with
+            // the parsed country as hint, but only adopt a retry that
+            // yields a valid number.
+            match valid_retry_parse(trimmed, number.country().id()) {
+                Some(number) => classify_parsed_number(&number, selected_country, selected_label),
+                None => {
+                    PhoneNumberValidation::Invalid(PhoneNumberValidationError::InvalidForCountry {
+                        selected_country,
+                        selected_label,
+                    })
+                },
+            }
+        },
+        Err(error) => match valid_retry_parse(trimmed, None) {
+            Some(number) => classify_parsed_number(&number, selected_country, selected_label),
+            None => PhoneNumberValidation::Invalid(PhoneNumberValidationError::ParseForCountry {
                 selected_country,
                 selected_label,
-                parsed_country: number.country().id(),
-            })
+                message: error.to_string(),
+            }),
         },
-        Ok(number) if number.is_valid() => PhoneNumberValidation::Valid(ValidatedPhoneNumber {
+    }
+}
+
+/// Classify an already-parsed number against the selected country.
+///
+/// Validity is checked first: a number that is not valid anywhere is
+/// 'InvalidForCountry', even for shared calling codes (+1, +44, +61, +7)
+/// where the parsed country id is 'None' or names the code's main
+/// country. A valid number is accepted when it belongs to the selected
+/// country, or when it shares the selected country's calling code and is
+/// valid against the selected country's own metadata (e.g. a NANP 800
+/// toll-free number under CA, whose parsed country is the main +1 country
+/// US). Any other valid number is 'WrongCountry'.
+fn classify_parsed_number(
+    number: &phonenumber::PhoneNumber,
+    selected_country: country::Id,
+    selected_label: String,
+) -> PhoneNumberValidation {
+    if !number.is_valid() {
+        return PhoneNumberValidation::Invalid(PhoneNumberValidationError::InvalidForCountry {
+            selected_country,
+            selected_label,
+        });
+    }
+    if number.country().id() == Some(selected_country)
+        || is_valid_for_country(number, selected_country)
+    {
+        return PhoneNumberValidation::Valid(ValidatedPhoneNumber {
             e164: number.format().mode(Mode::E164).to_string(),
             country: Some(selected_country),
-        }),
-        Ok(_) => PhoneNumberValidation::Invalid(PhoneNumberValidationError::InvalidForCountry {
-            selected_country,
-            selected_label,
-        }),
-        Err(error) => PhoneNumberValidation::Invalid(PhoneNumberValidationError::ParseForCountry {
-            selected_country,
-            selected_label,
-            message: error.to_string(),
-        }),
+        });
     }
+    PhoneNumberValidation::Invalid(PhoneNumberValidationError::WrongCountry {
+        selected_country,
+        selected_label,
+        parsed_country: number.country().id(),
+    })
+}
+
+/// Retry parsing 'raw' with no hint and (when known) the previously parsed
+/// country as hint, returning the first valid result if any.
+fn valid_retry_parse(
+    raw: &str,
+    extra_hint: Option<country::Id>,
+) -> Option<phonenumber::PhoneNumber> {
+    let mut hints = vec![None];
+    if extra_hint.is_some() {
+        hints.push(extra_hint);
+    }
+    hints
+        .into_iter()
+        .filter_map(|hint| phonenumber::parse(hint, raw).ok())
+        .find(|number| number.is_valid())
+}
+
+/// Whether 'number' is valid for 'selected_country''s own metadata: same
+/// calling code, general descriptor match, and at least one specific
+/// descriptor match. This mirrors libphonenumber's valid-for-region check
+/// (its validator's number_type against the selected region's metadata
+/// not being Unknown); 'phonenumber' does not expose that check, so it is
+/// reimplemented here over the public descriptor API.
+fn is_valid_for_country(number: &phonenumber::PhoneNumber, selected_country: country::Id) -> bool {
+    let selected_id = format!("{selected_country:?}");
+    let Some(metadata) = phonenumber::metadata::DATABASE.by_id(selected_id.as_str()) else {
+        return false;
+    };
+    if metadata.country_code() != number.country().code() {
+        return false;
+    }
+    let national = number.national().to_string();
+    let descriptors = metadata.descriptors();
+    descriptors.general().is_match(&national)
+        && [
+            descriptors.fixed_line(),
+            descriptors.mobile(),
+            descriptors.toll_free(),
+            descriptors.premium_rate(),
+            descriptors.shared_cost(),
+            descriptors.personal_number(),
+            descriptors.voip(),
+            descriptors.pager(),
+            descriptors.uan(),
+            descriptors.voicemail(),
+        ]
+        .iter()
+        .any(|descriptor| descriptor.is_some_and(|d| d.is_match(&national)))
+}
+
+/// Whether 'raw' is a plausible in-progress phone-number draft while typing.
+///
+/// This is strictly prefix-closed: when a string is accepted, every prefix
+/// of it is accepted too, so character-by-character typing and backspacing
+/// in 'InputState::validate(...)' never rejects a prefix of a number that
+/// would eventually be entered in full. Empty input is accepted. An
+/// optional leading '+' is allowed only before any digit or formatting
+/// character (leading whitespace may precede it); digits, whitespace, and
+/// the formatting characters '-', '(', ')', '.', and '/' are allowed
+/// anywhere. Letters and all other characters are rejected.
+pub fn is_valid_phone_input_draft(raw: &str) -> bool {
+    let mut seen_plus = false;
+    let mut seen_digit_or_formatting = false;
+    for ch in raw.chars() {
+        match ch {
+            '+' => {
+                if seen_plus || seen_digit_or_formatting {
+                    return false;
+                }
+                seen_plus = true;
+            },
+            '0'..='9' | '-' | '(' | ')' | '.' | '/' => {
+                seen_digit_or_formatting = true;
+            },
+            ch if ch.is_whitespace() => {},
+            _ => return false,
+        }
+    }
+    true
 }
 
 /// Validate a phone number using a [`PhoneCountry`] for both the country
@@ -557,10 +678,8 @@ mod tests {
         let none_err = PhoneNumberValidationError::Invalid {
             default_country: None,
         };
-        assert_eq!(
-            none_err.to_string(),
-            "Not a valid phone number for the selected country"
-        );
+        assert_eq!(none_err.to_string(), "Not a valid phone number.");
+        assert!(!none_err.to_string().contains("for the selected country"));
         let some_err = PhoneNumberValidationError::Invalid {
             default_country: Some(country::US),
         };
@@ -569,11 +688,8 @@ mod tests {
             default_country: None,
             message: "boom".to_string(),
         };
-        assert!(
-            parse_none
-                .to_string()
-                .starts_with("Could not parse phone number for the selected country:")
-        );
+        assert_eq!(parse_none.to_string(), "Could not parse phone number: boom");
+        assert!(!parse_none.to_string().contains("for the selected country"));
         let wrong = PhoneNumberValidationError::WrongCountry {
             selected_country: country::FR,
             selected_label: "France".to_string(),
@@ -588,7 +704,15 @@ mod tests {
             selected_label: "France".to_string(),
             parsed_country: None,
         };
-        assert!(wrong_none.to_string().contains("the selected country"));
+        assert_eq!(
+            wrong_none.to_string(),
+            "Phone number country is unknown and does not match selected country: France"
+        );
+        assert!(
+            !wrong_none
+                .to_string()
+                .contains("the selected country does not match")
+        );
         let result = validate_phone_number("not-a-phone", None);
         let msg = result.message();
         assert!(!msg.contains("None") && !msg.contains("Some("), "{msg}");
@@ -607,6 +731,145 @@ mod tests {
         assert_eq!(parse_phone_country_code("US"), Some(country::US));
         assert_eq!(parse_phone_country_code("UK"), None);
         assert_eq!(parse_phone_country_code("ZZ"), None);
+    }
+
+    #[test]
+    fn invalid_numbers_in_multi_region_countries_are_invalid_for_country_not_wrong_country() {
+        // These parse successfully but are not valid for any region sharing
+        // the calling code, so they must not be misclassified as WrongCountry
+        // (previously the country check ran before the validity check).
+        for (raw, selected) in [
+            ("123 456 7890", country::US),
+            ("123 456 7890", country::CA),
+            ("123456", country::GB),
+            ("+44 12345", country::GB),
+            ("123 456 7890", country::AU),
+            ("123456", country::AU),
+            ("123456", country::RU),
+            ("+7 123 456 7890", country::RU),
+            ("123 456 7890", country::KZ),
+        ] {
+            let result = validate_phone_number_for_country(raw, selected);
+            assert!(
+                matches!(
+                    result,
+                    PhoneNumberValidation::Invalid(
+                        PhoneNumberValidationError::InvalidForCountry {
+                            selected_country,
+                            ..
+                        }
+                    ) if selected_country == selected
+                ),
+                "{raw:?} for {selected:?} gave {result:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn shared_nanp_toll_free_number_validates_for_ca_and_us() {
+        for selected in [country::CA, country::US] {
+            let result = validate_phone_number_for_country("800 723 3456", selected);
+            assert!(result.is_valid(), "{selected:?}: {result:?}");
+            assert_eq!(result.e164(), Some("+18007233456"));
+            assert_eq!(result.country(), Some(selected));
+        }
+        assert!(validate_phone_number_for_country("+1 800 723 3456", country::CA).is_valid());
+    }
+
+    #[test]
+    fn us_only_number_does_not_validate_for_ca() {
+        // 415 is a US area code: valid for US, but not valid against CA
+        // metadata, so it must not be accepted for CA.
+        assert!(validate_phone_number_for_country("415 555 2671", country::US).is_valid());
+        let result = validate_phone_number_for_country("415 555 2671", country::CA);
+        assert!(!result.is_valid(), "{result:?}");
+        assert!(matches!(
+            result,
+            PhoneNumberValidation::Invalid(PhoneNumberValidationError::WrongCountry {
+                selected_country: country::CA,
+                parsed_country: Some(country::US),
+                ..
+            })
+        ));
+    }
+
+    #[test]
+    fn foreign_valid_numbers_are_wrong_country() {
+        let french = validate_phone_number_for_country("+33 1 42 68 53 00", country::US);
+        assert!(
+            matches!(
+                french,
+                PhoneNumberValidation::Invalid(PhoneNumberValidationError::WrongCountry {
+                    selected_country: country::US,
+                    parsed_country: Some(country::FR),
+                    ..
+                })
+            ),
+            "{french:?}"
+        );
+        let american = validate_phone_number_for_country("+1 415 550 2222", country::FR);
+        assert!(
+            matches!(
+                american,
+                PhoneNumberValidation::Invalid(PhoneNumberValidationError::WrongCountry {
+                    selected_country: country::FR,
+                    parsed_country: Some(country::US),
+                    ..
+                })
+            ),
+            "{american:?}"
+        );
+    }
+
+    #[test]
+    fn display_text_never_uses_broken_selected_country_phrasing() {
+        let cases = [
+            PhoneNumberValidationError::WrongCountry {
+                selected_country: country::FR,
+                selected_label: "France".to_string(),
+                parsed_country: None,
+            },
+            PhoneNumberValidationError::Invalid {
+                default_country: None,
+            },
+            PhoneNumberValidationError::Parse {
+                default_country: None,
+                message: "boom".to_string(),
+            },
+        ];
+        for error in cases {
+            let text = error.to_string();
+            assert!(
+                !text.contains("the selected country does not match"),
+                "{text}"
+            );
+            assert!(!text.contains("for the selected country"), "{text}");
+        }
+    }
+
+    #[test]
+    fn phone_input_draft_is_prefix_closed() {
+        assert!(is_valid_phone_input_draft(""));
+        for full in ["+1 (415) 555-2671", "4155552671", "+", " +1 (415) 555-2671"] {
+            assert!(is_valid_phone_input_draft(full), "{full:?}");
+            for (index, _) in full.char_indices() {
+                assert!(
+                    is_valid_phone_input_draft(&full[..index]),
+                    "prefix {:?} of {full:?} must be accepted",
+                    &full[..index]
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn phone_input_draft_rejects_letters_and_misplaced_plus() {
+        for rejected in ["abc", "++1", "12+3", "12+34", "415@555", "+1+415"] {
+            assert!(!is_valid_phone_input_draft(rejected), "{rejected:?}");
+        }
+        for accepted in ["+", "+1", " +1 (415) 555-2671", "415/555.2671"] {
+            assert!(is_valid_phone_input_draft(accepted), "{accepted:?}");
+        }
     }
 
     #[test]

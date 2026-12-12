@@ -184,6 +184,7 @@ impl FormLayout for ComponentLayout {
             #imports
             #i18n_key_items
             #scaffold_imports
+            use ::gpui_kit::base::StyledExt as _;
             use ::gpui_kit::component::separator::Separator;
             use ::gpui_kit::component::form::v_form;
             #v_flex_import

@@ -101,9 +101,14 @@ Responsibilities:
   consuming builders keep their names (`min_date(..)`/`max_date(..)`); the
   getters are `min_date_bound()`/`max_date_bound()` (the plain names clashed
   with the builders) and `set_min_date(date, cx)`/`set_max_date(date, cx)`
-  update the stored bound + `cx.notify()` — bounds are *not* stored in
-  `CalendarState` (the pickers pass them to the calendar element each frame),
-  so notify is the sync path
+  update the stored bound + `cx.notify()`. Bounds *are* synced into
+  `CalendarState` (`sync_bounds` stores `min_date`/`max_date` there):
+  bound years expand the calendar year range so they are reachable in the
+  year picker (`ensure_year_in_range` / `year_page_for` keep `year_page` on
+  the page containing the selected year, including after `set_date`), and a
+  pending range start (`Date::Range(Some(_), None)`) that falls outside
+  newly-tightened bounds is invalidated there — `cx.notify()` alone would
+  not retract it. A committed picker range is left unchanged
 - expose `pub const fn civil_date(year: i16, month: i8, day: i8) -> JiffDate`
   (`jiff::civil::date` is const in jiff 1.x) so codegen can emit ISO date
   bounds as `::gpui_form::runtime::date_picker::civil_date(y, m, d)` without

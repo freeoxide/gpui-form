@@ -58,8 +58,12 @@ sections by name instead of transcribing them.
 - `phone_input` for phone fields (`phone` feature); bare form validates any
   globally valid number, `phone_input(country = <field>)` binds a sibling field
   (type must implement `PhoneCountry`; `country::Id` does), and
-  `phone_input(region = "US")` uses a static ISO region. With koruma enabled
-  both enforce at the value layer (`validation.phone_number`).
+  `phone_input(region = "US")` uses a static ISO region. Entity layer: every
+  form gates keystrokes through the prefix-safe draft filter
+  (`gpui_form::phone::is_valid_phone_input_draft` — typing/backspace work,
+  letters rejected), never full parsing. With koruma enabled all three forms
+  enforce at the value layer (`validation.phone_number`), and a required
+  `phone: String` also rejects blank present values.
 - `date_picker` for single dates, optionally bounded:
   `date_picker(min = "2026-01-01", max = <expr>)` (ISO literals or expressions);
   `file_picker` for native path selection on `PathBuf` fields.
@@ -79,7 +83,8 @@ sections by name instead of transcribing them.
   element validators report failures per item index.
 - `list(item = nested)` stores `Vec<ItemFormValueHolder>` (elementwise
   conversions); under `#[koruma(nested)]` use `<field>_item_errors(index)` /
-  `<field>_failing_items()` / typed-index `error_for`.
+  `<field>_failing_items()` (an iterator of `(usize, &<Item>FormFieldErrors)`
+  pairs in item order — collect it if you need a `Vec`) / typed-index `error_for`.
 - `list(item = custom(shape = ..., component = ...))` for custom items.
 
 Full syntax inventory: root `README.md` §Component Syntax, or
@@ -177,13 +182,19 @@ Headless validation lives in `gpui_form::phone`:
 selection), `validate_optional_phone_number` /
 `validate_required_phone_number` for explicit empty handling, plus
 `_for_country_label` variants, `parse_phone_country_code`, and
-`validate_phone_number_for_optional_country`. `country::Id` implements
-`PhoneCountry` directly; implement it on an app country enum once instead of
-duplicating parser and country-matching logic per UI. Generated
-`phone_input(country = <field>)` / `phone_input(region = "US")` enforce at
-the value layer when koruma is enabled on the struct (delegating through
-`PhoneCountry::phone_country_id` / `phone_country_label`); otherwise they are
-metadata/entity-layer only. Details: root `README.md` §Phone Number Validation.
+`validate_phone_number_for_optional_country`, plus
+`is_valid_phone_input_draft` (the prefix-safe per-keystroke gate). `country::Id`
+implements `PhoneCountry` directly; implement it on an app country enum once
+instead of duplicating parser and country-matching logic per UI. Generated
+`phone_input` in all three forms (bare / `country = <field>` / `region = "..."`)
+uses the draft gate at the entity layer for typing, and — when koruma is
+enabled on the struct (`#[gpui_form(koruma)]` or any field `#[koruma(...)]`) —
+delegates through `PhoneCountry::phone_country_id` / `phone_country_label` at
+the value layer (`validation.phone_number`; bare form validates globally;
+required `String` fields reject blank present values). Without koruma there is
+no value-layer phone validator — metadata plus the draft gate only. A flat
+`#[koruma(nested)]` cannot share a field with `phone_input` or `required_if`.
+Details: root `README.md` §Phone Number Validation.
 
 ### Text validation (`koruma` feature)
 
@@ -203,9 +214,12 @@ feature. Scope: `FormState` stores holder data only (no runtime UI state, no
 undo/redo); its own dirty/diff is boolean-level; holders with
 `#[gpui_form(skip)]` fields round-trip through serde but cannot fully
 reconstruct the source struct. Per-field/struct passthrough is
-`#[gpui_form(serde(...))]` (holder-only; patch mirrors only wire keys
-`rename`/`alias`/`rename_all`/`deny_unknown_fields`; `flatten`/`transparent`/
-`crate`, serde-on-`skip`, and serde-without-component are compile errors;
+`#[gpui_form(serde(...))]` (keys land on the holder — evaluated against the
+holder field type — and the patch mirrors wire keys/`skip*`/struct+field
+`bound`, adapts `with`/`*_with` onto its slots so non-`serde` types keep one
+wire format, and round-trips `Some(None)` through JSON; `getter` is rejected;
+`flatten`/`transparent`/`crate`, serde-on-`skip`, and serde-without-component
+are compile errors;
 the `serde` feature is required). For
 field-level state, use the generated `<Name>FormState` facade instead: it
 composes `FormState` + `gpui_form::TouchedFields` and exposes `touch`,
@@ -227,7 +241,8 @@ change handlers — the derive does not wire events. Details: root `README.md`
   cannot check it).
 - Nested error recursion (`<field>_errors()`) requires the nested form to be
   a non-generic koruma form; plain `error_for` routing over the nested slot
-  works for every nested field.
+  works for every nested field. A flat-field `#[koruma(nested)]` cannot be
+  combined with `required_if` or `phone_input` on the same field (compile error).
 - List boundary: `Vec<T>` only. Reorder (`insert_*`/`move_*`/`swap_*`/
   `<field>_items_mut`) ships on holder and (except `items_mut`) facade.
   Per-item input entities are still app-authored — the derive emits holder

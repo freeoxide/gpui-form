@@ -88,7 +88,8 @@ Components (`component(...)`):
   `file_picker`, `textarea`, `radio`, `slider`)
 - `list(item = nested)` — `Vec<ItemFormValueHolder>` with elementwise
   conversions; under `#[koruma(nested)]`, per-item errors via
-  `<field>_item_errors(index)` / `<field>_failing_items()` / typed-index `error_for`
+  `<field>_item_errors(index)` / `<field>_failing_items()` (iterator of
+  `(usize, &<Item>FormFieldErrors)` pairs) / typed-index `error_for`
 - `list(item = custom(shape = my::Shape, component = my::Widget))` — custom items
 
 Field attributes: `default = <expr>`, `skip`, `type = <form_type>`,
@@ -98,8 +99,10 @@ Field attributes: `default = <expr>`, `skip`, `type = <form_type>`,
 `disabled`, `collapsible`, `columns = N` (`N >= 1`), `validate(async_fn = <path>)`,
 `serde(...)` (whitelisted holder passthrough; `serde` feature required —
 field: rename/split-rename/repeatable alias/default/skip*/skip_serializing_if/
-with/*_with/getter/bound; rejected: `flatten`/`transparent`/`crate`, on `skip`
-fields, and without `component(...)`; patch mirrors only `rename`/`alias`)
+with/*_with/bound (`getter` rejected); rejected: `flatten`/`transparent`/`crate`,
+on `skip` fields, and without `component(...)`; patch mirrors wire keys
+`rename`/`alias`, `skip*`, and field `bound`, and adapts `with`/`*_with`,
+preserving `Some(None)` through JSON round-trips)
 (metadata-only today: the path is recorded on `FieldVariant`, nothing
 executes it yet — async wiring is a future phase),
 `depends_on = <field>` (sibling dependency metadata, milestone M4), and
@@ -112,8 +115,8 @@ field.
 
 Struct attributes: `empty`, `koruma`, `koruma(fluent)`, `submit` (bare
 word; emits the `<Name>FormSubmission` tracker alias), and struct-level
-`serde(rename_all = "...", deny_unknown_fields, bound = "...")` (holder-only;
-patch mirrors `rename_all`/`deny_unknown_fields` only).
+`serde(rename_all = "...", deny_unknown_fields, bound = "...")` (lands on
+the holder; patch mirrors `rename_all`/`deny_unknown_fields`/`bound`).
 
 Layout hints are metadata-only: they attach a `gpui_form::schema::FieldLayout`
 to each field for generators/prototyping to consume and do not change
@@ -128,7 +131,8 @@ time; `width` is a hint, not a layout engine (enum re-exported as
 
 - Use `input` for text-like fields.
 - Use `number_input` for numeric fields; `number_input(as = f64)` when the
-  field editor should parse through a different numeric representation.
+  field editor should parse through a different numeric representation (`as`
+  takes a bare numeric ident only — quoted/path forms are rejected).
 - Use `checkbox` or `switch` for `bool` fields.
 - Use `select` for a single enum-like choice; derive `SelectItem`.
   `select(searchable)` for searchable option sets, `select(partial)` for
@@ -145,13 +149,17 @@ selected-country checks in every UI: `validate_phone_number`,
 `validate_phone_number_for_country_label`,
 `validate_optional_phone_number` / `validate_required_phone_number` (plus
 `_for_country_label` variants), `validate_phone_number_for`,
-`validate_phone_number_for_optional_country`, `parse_phone_country_code`, and
+`validate_phone_number_for_optional_country`, `parse_phone_country_code`,
+`is_valid_phone_input_draft` (prefix-safe per-keystroke gate), and
 the `PhoneCountry` trait (`country::Id` implements it directly; custom enums
 implement `phone_country_id()` / `phone_country_label()` once — the generated
-`country = <field>` validator delegates through it). With koruma enabled,
-`country = <field>` and `region = "US"` enforce at the value layer too
-(`validation.phone_number`); without koruma they are metadata/entity-layer.
-Details: root `README.md` §Phone Number Validation.
+validators delegate through it). Entity layer: every `phone_input` form gates
+typing/backspace through the draft filter. With koruma enabled on the struct,
+all three forms (bare / `country = <field>` / `region = "US"`) enforce at the
+value layer too (`validation.phone_number`; bare = global; required `String`
+fields reject blank present values); without koruma there is no value-layer
+phone validator. A flat `#[koruma(nested)]` cannot share a field with
+`phone_input` or `required_if`. Details: root `README.md` §Phone Number Validation.
 
 Text domains: pure slug/UUID helpers at `gpui_form::text`
 (`is_valid_slug`, `validate_optional_slug`, `validate_required_slug`,
@@ -201,7 +209,8 @@ facade ops remapping per-item touched paths. Milestone M3 adds:
 `<field>_errors()` recursion accessors on nested fields
 (re-key into the nested form's own error map), `<field>_element_error(index)`
 on list fields with `each(...)` validators, `<field>_item_errors(index)` /
-`<field>_failing_items()` on `list(item = nested)` fields, and the
+`<field>_failing_items()` (iterator of `(index, &item_errors)` pairs) on
+`list(item = nested)` fields, and the
 additive `index: Option<usize>` slot on `<Name>FormValueHolderConversionError`
 (populated by fallible element conversion is still a remaining-work item).
 `#[gpui_form(submit)]` adds `UserProfileFormSubmission`, an alias over
@@ -313,9 +322,11 @@ the holder serde derives need the feature. Scope: holder data only (no
 runtime UI state), boolean-level dirty/diff on `FormState` itself, holders
 with `#[gpui_form(skip)]` fields round-trip through serde but cannot fully
 reconstruct the source struct, and there is no undo/redo. Per-field/struct
-passthrough is `#[gpui_form(serde(...))]` (holder-only; patch mirrors only
-wire keys `rename`/`alias`/`rename_all`/`deny_unknown_fields`; `flatten` and
-serde-on-`skip` are compile errors; the `serde` feature is required). For
+passthrough is `#[gpui_form(serde(...))]` (lands on the holder against the
+holder field type; patch mirrors wire keys/`skip*`/struct+field `bound`,
+adapts `with`/`*_with`, round-trips `Some(None)`, and `getter` is rejected;
+`flatten` and serde-on-`skip` are compile errors; the `serde` feature is
+required). For
 field-level state — touched tracking (incl. per-item paths remapped by facade
 list ops), `is_field_dirty(path)`, `changed_fields()`, `reset_field(&path)`,
 koruma-facade `validate_field(&path)`, `patch()` — use the generated

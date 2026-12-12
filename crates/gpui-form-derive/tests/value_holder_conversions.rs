@@ -113,3 +113,89 @@ fn skipped_form_default_comparison_maps_default_to_none() {
         .expect_err("into_original is strict even when a default exists");
     assert_eq!(err.field_name, "email");
 }
+
+#[derive(GpuiForm)]
+struct OptionalListPresentForm {
+    #[gpui_form(component(list(item = input)))]
+    tags: Option<Vec<String>>,
+
+    #[gpui_form(skip)]
+    #[allow(dead_code)]
+    internal: u32,
+}
+
+#[test]
+fn optional_list_present_fields_json_omits_absent_list() {
+    let holder = OptionalListPresentFormFormValueHolder::default();
+    assert_eq!(
+        holder.present_fields_json(),
+        "{}",
+        "an absent optional list must not emit a \"None\" entry"
+    );
+
+    let holder = OptionalListPresentFormFormValueHolder {
+        tags: Some(vec!["a".to_string()]),
+    };
+    let json = holder.present_fields_json();
+    assert!(json.contains("\"tags\""), "present list is emitted: {json}");
+    assert!(!json.contains("None"), "no None leak: {json}");
+}
+
+#[derive(Clone, Debug, PartialEq)]
+struct CustomId(String);
+
+impl From<CustomId> for String {
+    fn from(value: CustomId) -> String {
+        value.0
+    }
+}
+
+impl From<String> for CustomId {
+    fn from(value: String) -> CustomId {
+        CustomId(value)
+    }
+}
+
+#[derive(Clone, GpuiForm)]
+struct OverrideListForm {
+    #[gpui_form(component(list(item = input)), type = "Vec<String>")]
+    ids: Vec<CustomId>,
+}
+
+#[test]
+fn list_type_override_drives_holder_item_type_and_conversions() {
+    let mut holder = OverrideListFormFormValueHolder::from(OverrideListForm {
+        ids: vec![CustomId("a".to_string())],
+    });
+    let ids: &Vec<String> = &holder.ids;
+    assert_eq!(ids, &vec!["a".to_string()]);
+
+    holder.add_ids("b".to_string());
+    holder.insert_ids(0, "z".to_string());
+    assert_eq!(
+        holder.ids,
+        vec!["z".to_string(), "a".to_string(), "b".to_string()]
+    );
+
+    let back: OverrideListForm = holder.into();
+    assert_eq!(
+        back.ids,
+        vec![
+            CustomId("z".to_string()),
+            CustomId("a".to_string()),
+            CustomId("b".to_string())
+        ]
+    );
+
+    let holder = OverrideListFormFormValueHolder::from(back);
+    let round = OverrideListFormFormValueHolder::try_from(holder)
+        .expect("try_from round-trips the overridden list");
+    assert_eq!(
+        round.ids,
+        vec![
+            CustomId("z".to_string()),
+            CustomId("a".to_string()),
+            CustomId("b".to_string())
+        ]
+    );
+}

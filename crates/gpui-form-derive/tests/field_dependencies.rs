@@ -148,3 +148,39 @@ fn required_if_composes_with_existing_validators() {
         .expect("the conditional rule must report");
     assert_eq!(error.issue_keys(), vec!["validation.required"]);
 }
+
+#[derive(GpuiForm)]
+#[gpui_form(koruma)]
+struct OptionalDefaultRegion {
+    #[gpui_form(component(input), default = Some(7u8))]
+    country: Option<u8>,
+
+    #[gpui_form(component(input), required_if = country)]
+    name: Option<String>,
+}
+
+#[test]
+fn required_if_ignores_default_for_genuinely_absent_optional_controller() {
+    // The controller is originally Option<_>: None from the source is a
+    // real absence, not the wrapped default-equal encoding, so the
+    // declared default must not make `name` required.
+    let absent = OptionalDefaultRegionFormValueHolder::from(OptionalDefaultRegion {
+        country: None,
+        name: None,
+    });
+    assert!(absent.country.is_none());
+    assert!(
+        absent.validate().is_ok(),
+        "absent optional controller must not require name; errors={:?}",
+        absent.validate_fields()
+    );
+
+    let present = OptionalDefaultRegionFormValueHolder::from(OptionalDefaultRegion {
+        country: Some(7),
+        name: None,
+    });
+    assert!(
+        present.validate().is_err(),
+        "a set controller still requires name"
+    );
+}

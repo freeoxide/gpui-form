@@ -132,17 +132,40 @@ impl DatePickerState {
 
     /// Builder form of [`Self::set_min_date`]: set the earliest selectable
     /// date; earlier calendar days render disabled and reject clicks.
-    /// Default: no lower bound.
+    /// Default: no lower bound. The bound is synced to the calendar when
+    /// a date is set or the picker is opened, expanding the year picker's
+    /// range to cover the bound years.
     pub fn min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.min_date = date.into();
+        // Builders run at construction time, so both bounds being set with
+        // min > max is a plain programming error. (Runtime setters below
+        // deliberately assert nothing: moving a bound window calls
+        // set_min_date/set_max_date sequentially and can pass through a
+        // transient min > max.)
+        debug_assert!(
+            self.min_date
+                .zip(self.max_date)
+                .is_none_or(|(min, max)| min <= max),
+            "min_date must not be after max_date"
+        );
         self
     }
 
     /// Builder form of [`Self::set_max_date`]: set the latest selectable
     /// date; later calendar days render disabled and reject clicks.
-    /// Default: no upper bound.
+    /// Default: no upper bound. The bound is synced to the calendar when
+    /// a date is set or the picker is opened, expanding the year picker's
+    /// range to cover the bound years.
     pub fn max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.max_date = date.into();
+        // See min_date: construction-time builders may assert on the final
+        // ordering; runtime setters may not (sequential window moves).
+        debug_assert!(
+            self.min_date
+                .zip(self.max_date)
+                .is_none_or(|(min, max)| min <= max),
+            "min_date must not be after max_date"
+        );
         self
     }
 
@@ -157,17 +180,42 @@ impl DatePickerState {
     }
 
     /// Runtime setter for the lower bound: updates the stored bound and
-    /// re-renders so the calendar disables out-of-bounds days.
+    /// re-renders so the calendar disables out-of-bounds days. Also
+    /// syncs the bound to the calendar, expanding its year range and
+    /// (range picker) clearing a pending start now outside the bounds.
+    /// Deliberately no `min <= max` assertion: moving a window calls
+    /// `set_min_date`/`set_max_date` sequentially in either order and
+    /// may pass through a transient `min > max`; callers own the final
+    /// ordering.
     pub fn set_min_date(&mut self, min_date: impl Into<Option<JiffDate>>, cx: &mut Context<Self>) {
         self.min_date = min_date.into();
+        self.sync_calendar_bounds(cx);
         cx.notify();
     }
 
     /// Runtime setter for the upper bound: updates the stored bound and
-    /// re-renders so the calendar disables out-of-bounds days.
+    /// re-renders so the calendar disables out-of-bounds days. Also
+    /// syncs the bound to the calendar, expanding its year range and
+    /// (range picker) clearing a pending start now outside the bounds.
+    /// Deliberately no `min <= max` assertion: moving a window calls
+    /// `set_min_date`/`set_max_date` sequentially in either order and
+    /// may pass through a transient `min > max`; callers own the final
+    /// ordering.
     pub fn set_max_date(&mut self, max_date: impl Into<Option<JiffDate>>, cx: &mut Context<Self>) {
         self.max_date = max_date.into();
+        self.sync_calendar_bounds(cx);
         cx.notify();
+    }
+
+    /// Push the current bounds into the calendar entity: expands the
+    /// year picker's range to cover bound years and, for the range
+    /// picker, clears a pending start that is now outside the bounds
+    /// (committed picker values are left unchanged).
+    fn sync_calendar_bounds(&self, cx: &mut Context<Self>) {
+        let min_date = self.min_date.and_then(chrono_date_from_jiff);
+        let max_date = self.max_date.and_then(chrono_date_from_jiff);
+        self.calendar
+            .update(cx, |state, cx| state.sync_bounds(min_date, max_date, cx));
     }
 
     /// Override the locale used for display formatting.
@@ -190,6 +238,7 @@ impl DatePickerState {
         cx: &mut Context<Self>,
     ) {
         self.date = date;
+        self.sync_calendar_bounds(cx);
         self.calendar.update(cx, |state, cx| {
             state.set_date(
                 CalendarDate::Single(date.and_then(chrono_date_from_jiff)),
@@ -228,6 +277,7 @@ impl DatePickerState {
     }
 
     fn toggle_calendar(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.sync_calendar_bounds(cx);
         self.open = !self.open;
         cx.notify();
     }
@@ -290,17 +340,40 @@ impl DateRangePickerState {
 
     /// Builder form of [`Self::set_min_date`]: set the earliest selectable
     /// date; earlier calendar days render disabled and reject clicks.
-    /// Default: no lower bound.
+    /// Default: no lower bound. The bound is synced to the calendar when
+    /// a date is set or the picker is opened, expanding the year picker's
+    /// range to cover the bound years.
     pub fn min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.min_date = date.into();
+        // Builders run at construction time, so both bounds being set with
+        // min > max is a plain programming error. (Runtime setters below
+        // deliberately assert nothing: moving a bound window calls
+        // set_min_date/set_max_date sequentially and can pass through a
+        // transient min > max.)
+        debug_assert!(
+            self.min_date
+                .zip(self.max_date)
+                .is_none_or(|(min, max)| min <= max),
+            "min_date must not be after max_date"
+        );
         self
     }
 
     /// Builder form of [`Self::set_max_date`]: set the latest selectable
     /// date; later calendar days render disabled and reject clicks.
-    /// Default: no upper bound.
+    /// Default: no upper bound. The bound is synced to the calendar when
+    /// a date is set or the picker is opened, expanding the year picker's
+    /// range to cover the bound years.
     pub fn max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.max_date = date.into();
+        // See min_date: construction-time builders may assert on the final
+        // ordering; runtime setters may not (sequential window moves).
+        debug_assert!(
+            self.min_date
+                .zip(self.max_date)
+                .is_none_or(|(min, max)| min <= max),
+            "min_date must not be after max_date"
+        );
         self
     }
 
@@ -315,17 +388,42 @@ impl DateRangePickerState {
     }
 
     /// Runtime setter for the lower bound: updates the stored bound and
-    /// re-renders so the calendar disables out-of-bounds days.
+    /// re-renders so the calendar disables out-of-bounds days. Also
+    /// syncs the bound to the calendar, expanding its year range and
+    /// (range picker) clearing a pending start now outside the bounds.
+    /// Deliberately no `min <= max` assertion: moving a window calls
+    /// `set_min_date`/`set_max_date` sequentially in either order and
+    /// may pass through a transient `min > max`; callers own the final
+    /// ordering.
     pub fn set_min_date(&mut self, min_date: impl Into<Option<JiffDate>>, cx: &mut Context<Self>) {
         self.min_date = min_date.into();
+        self.sync_calendar_bounds(cx);
         cx.notify();
     }
 
     /// Runtime setter for the upper bound: updates the stored bound and
-    /// re-renders so the calendar disables out-of-bounds days.
+    /// re-renders so the calendar disables out-of-bounds days. Also
+    /// syncs the bound to the calendar, expanding its year range and
+    /// (range picker) clearing a pending start now outside the bounds.
+    /// Deliberately no `min <= max` assertion: moving a window calls
+    /// `set_min_date`/`set_max_date` sequentially in either order and
+    /// may pass through a transient `min > max`; callers own the final
+    /// ordering.
     pub fn set_max_date(&mut self, max_date: impl Into<Option<JiffDate>>, cx: &mut Context<Self>) {
         self.max_date = max_date.into();
+        self.sync_calendar_bounds(cx);
         cx.notify();
+    }
+
+    /// Push the current bounds into the calendar entity: expands the
+    /// year picker's range to cover bound years and, for the range
+    /// picker, clears a pending start that is now outside the bounds
+    /// (committed picker values are left unchanged).
+    fn sync_calendar_bounds(&self, cx: &mut Context<Self>) {
+        let min_date = self.min_date.and_then(chrono_date_from_jiff);
+        let max_date = self.max_date.and_then(chrono_date_from_jiff);
+        self.calendar
+            .update(cx, |state, cx| state.sync_bounds(min_date, max_date, cx));
     }
 
     /// Override the locale used for display formatting.
@@ -350,6 +448,7 @@ impl DateRangePickerState {
     ) {
         self.start_date = start_date;
         self.end_date = end_date;
+        self.sync_calendar_bounds(cx);
         self.calendar.update(cx, |state, cx| {
             state.set_date(
                 CalendarDate::Range(
@@ -391,6 +490,7 @@ impl DateRangePickerState {
     }
 
     fn toggle_calendar(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
+        self.sync_calendar_bounds(cx);
         self.open = !self.open;
         cx.notify();
     }
@@ -659,7 +759,7 @@ impl RenderOnce for DatePicker {
                             }),
                     ),
             )
-            .when(state.open, |this| {
+            .when(state.open && !self.disabled, |this| {
                 this.child(
                     deferred(
                         anchored().snap_to_window_with_margin(px(8.)).child(
@@ -789,7 +889,7 @@ impl RenderOnce for DateRangePicker {
                             }),
                     ),
             )
-            .when(state.open, |this| {
+            .when(state.open && !self.disabled, |this| {
                 this.child(
                     deferred(
                         anchored().snap_to_window_with_margin(px(8.)).child(
