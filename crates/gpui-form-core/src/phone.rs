@@ -89,6 +89,16 @@ pub trait PhoneCountry {
     fn phone_country_label(&self) -> String;
 }
 
+impl PhoneCountry for country::Id {
+    fn phone_country_id(&self) -> country::Id {
+        *self
+    }
+
+    fn phone_country_label(&self) -> String {
+        format!("{self:?}")
+    }
+}
+
 /// Why a non-empty phone number failed validation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PhoneNumberValidationError {
@@ -382,16 +392,6 @@ mod tests {
     }
 
     struct DemoCountry(country::Id, &'static str);
-
-    impl PhoneCountry for country::Id {
-        fn phone_country_id(&self) -> country::Id {
-            *self
-        }
-
-        fn phone_country_label(&self) -> String {
-            format!("{self:?}")
-        }
-    }
 
     #[test]
     fn phone_country_for_country_id_uses_variant_name_as_label() {

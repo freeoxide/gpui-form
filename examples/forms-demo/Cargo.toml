@@ -19,6 +19,12 @@ strum = { workspace = true }
 unic-langid = { workspace = true }
 
 [features]
+# Default-on: in workspace builds, feature unification (prototyping ->
+# some-lib/serde) enables `gpui-form/serde` for the whole build, so the
+# GpuiForm macro emits serde derives on holders; the demo's own types
+# must then carry serde derives too. Standalone builds get the same
+# behaviour by default instead of depending on unification order.
+default = [ "serde" ]
 serde = [ "dep:serde", "gpui-form/serde", "chrono/serde" ]
 
 [package.metadata.cargo-machete]

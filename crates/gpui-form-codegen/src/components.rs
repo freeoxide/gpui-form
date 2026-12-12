@@ -264,7 +264,12 @@ pub enum DateBound {
         day: i8,
     },
     /// An arbitrary expression evaluated in the generated constructor.
-    Expr { expr: syn::Expr, canonical: String },
+    /// Boxed so the `Expr` variant is not larger than the `Iso` variant
+    /// (`clippy::large_enum_variant`).
+    Expr {
+        expr: Box<syn::Expr>,
+        canonical: String,
+    },
 }
 
 impl DateBound {
@@ -353,7 +358,7 @@ fn parse_date_bound(expr: &syn::Expr) -> darling::Result<DateBound> {
     }
     let canonical = expr.to_token_stream().to_string();
     Ok(DateBound::Expr {
-        expr: expr.clone(),
+        expr: Box::new(expr.clone()),
         canonical,
     })
 }
