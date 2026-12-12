@@ -263,7 +263,9 @@ impl FieldVariant {
     }
 
     pub const fn subscribable(&self) -> bool {
-        self.behaviour.kind().subscribable() || self.custom_value_binding
+        self.behaviour.kind().subscribable()
+            || (matches!(self.behaviour, ComponentsBehaviour::Custom(_))
+                && self.custom_value_binding)
     }
 
     pub fn behaviour_suffix(&self) -> &'static str {
@@ -701,6 +703,68 @@ mod tests {
             .with_async_validator(Some("my_check"))
             .with_async_validator(None);
         assert_eq!(cleared.async_validator, None);
+    }
+
+    #[test]
+    fn subscribable_only_honours_value_binding_for_top_level_custom() {
+        use crate::components::{ComponentKind, CustomComponentBehaviour, ListBehaviour};
+        // list(item = custom(..., value_binding)): the list itself is
+        // value-only, so a per-item value binding must not make the
+        // list field subscribable.
+        let list_custom = FieldVariant::new(
+            "tags",
+            "Vec<String>",
+            false,
+            ComponentsBehaviour::List(ListBehaviour {
+                item: ComponentKind::Custom,
+                item_struct: Some("TagsShape"),
+                add_label: None,
+            }),
+        )
+        .with_custom_value_binding(true);
+        assert!(list_custom.custom_value_binding);
+        assert!(
+            !list_custom.subscribable(),
+            "list custom value_binding must not make the list subscribable"
+        );
+
+        // Top-level custom(..., value_binding) is subscribable.
+        let top_custom = FieldVariant::new(
+            "tags",
+            "String",
+            false,
+            ComponentsBehaviour::Custom(CustomComponentBehaviour::default()),
+        )
+        .with_custom_value_binding(true);
+        assert!(
+            top_custom.subscribable(),
+            "top-level custom value_binding must be subscribable"
+        );
+
+        // Top-level custom without the binding is not.
+        let unbound_custom = FieldVariant::new(
+            "tags",
+            "String",
+            false,
+            ComponentsBehaviour::Custom(CustomComponentBehaviour::default()),
+        );
+        assert!(!unbound_custom.subscribable());
+
+        // Kind-based subscribability is unaffected.
+        let input = FieldVariant::new("name", "String", false, ComponentsBehaviour::Input);
+        assert!(input.subscribable());
+        let list_input = FieldVariant::new(
+            "tags",
+            "Vec<String>",
+            false,
+            ComponentsBehaviour::List(ListBehaviour {
+                item: ComponentKind::Input,
+                item_struct: None,
+                add_label: None,
+            }),
+        )
+        .with_custom_value_binding(true);
+        assert!(!list_input.subscribable());
     }
 
     #[test]

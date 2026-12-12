@@ -114,14 +114,48 @@ impl FromMeta for NumberInputOptions {
 
     fn from_list(items: &[darling::ast::NestedMeta]) -> darling::Result<Self> {
         let mut r#as = None;
+        let expected = "number_input(as = <numeric_ident>) expects a numeric type identifier (e.g. f64, i32, u64)";
 
         for item in items {
-            if let darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) = item
-                && nv.path.is_ident("as")
-                && let syn::Expr::Path(expr_path) = &nv.value
-                && let Some(ident) = expr_path.path.get_ident()
-            {
-                r#as = Some(ident.clone());
+            match item {
+                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
+                    if nv.path.is_ident("as") =>
+                {
+                    if r#as.is_some() {
+                        return Err(DarlingError::duplicate_field("as").with_span(&nv.path));
+                    }
+                    match &nv.value {
+                        syn::Expr::Path(expr_path) => match expr_path.path.get_ident() {
+                            Some(ident) => r#as = Some(ident.clone()),
+                            None => {
+                                return Err(DarlingError::custom(expected).with_span(&nv.value));
+                            },
+                        },
+                        other => {
+                            return Err(DarlingError::custom(expected).with_span(other));
+                        },
+                    }
+                },
+                darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) if path.is_ident("as") => {
+                    return Err(DarlingError::custom(expected).with_span(path));
+                },
+                darling::ast::NestedMeta::Meta(syn::Meta::List(list))
+                    if list.path.is_ident("as") =>
+                {
+                    return Err(DarlingError::custom(expected).with_span(&list.path));
+                },
+                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
+                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
+                },
+                darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
+                    return Err(DarlingError::unknown_field_path(path).with_span(path));
+                },
+                darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
+                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
+                },
+                darling::ast::NestedMeta::Lit(lit) => {
+                    return Err(DarlingError::custom(expected).with_span(lit));
+                },
             }
         }
 
@@ -175,7 +209,7 @@ impl FromMeta for PhoneInputOptions {
                     if nv.path.is_ident("country") =>
                 {
                     if country.is_some() {
-                        return Err(DarlingError::duplicate_field("country"));
+                        return Err(DarlingError::duplicate_field("country").with_span(&nv.path));
                     }
                     match &nv.value {
                         syn::Expr::Path(expr_path) => match expr_path.path.get_ident() {
@@ -211,7 +245,7 @@ impl FromMeta for PhoneInputOptions {
                     if nv.path.is_ident("region") =>
                 {
                     if region.is_some() {
-                        return Err(DarlingError::duplicate_field("region"));
+                        return Err(DarlingError::duplicate_field("region").with_span(&nv.path));
                     }
                     let raw = match &nv.value {
                         syn::Expr::Lit(syn::ExprLit {
@@ -249,13 +283,13 @@ impl FromMeta for PhoneInputOptions {
                     region = Some(upper);
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(DarlingError::unknown_field_path(&nv.path));
+                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(DarlingError::unknown_field_path(path));
+                    return Err(DarlingError::unknown_field_path(path).with_span(path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(DarlingError::unknown_field_path(&list.path));
+                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
@@ -414,7 +448,7 @@ impl FromMeta for DatePickerOptions {
                     if nv.path.is_ident("min") =>
                 {
                     if min.is_some() {
-                        return Err(DarlingError::duplicate_field("min"));
+                        return Err(DarlingError::duplicate_field("min").with_span(&nv.path));
                     }
                     min = Some(parse_date_bound(&nv.value)?);
                 },
@@ -422,19 +456,19 @@ impl FromMeta for DatePickerOptions {
                     if nv.path.is_ident("max") =>
                 {
                     if max.is_some() {
-                        return Err(DarlingError::duplicate_field("max"));
+                        return Err(DarlingError::duplicate_field("max").with_span(&nv.path));
                     }
                     max_expr = Some(nv.value.clone());
                     max = Some(parse_date_bound(&nv.value)?);
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(DarlingError::unknown_field_path(&nv.path));
+                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(DarlingError::unknown_field_path(path));
+                    return Err(DarlingError::unknown_field_path(path).with_span(path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(DarlingError::unknown_field_path(&list.path));
+                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
@@ -488,7 +522,7 @@ impl FromMeta for TextareaOptions {
                     let slot = if is_min { &mut min_rows } else { &mut max_rows };
                     let field_name = if is_min { "min_rows" } else { "max_rows" };
                     if slot.is_some() {
-                        return Err(DarlingError::duplicate_field(field_name));
+                        return Err(DarlingError::duplicate_field(field_name).with_span(&nv.path));
                     }
                     let value = match &nv.value {
                         syn::Expr::Lit(syn::ExprLit {
@@ -515,13 +549,13 @@ impl FromMeta for TextareaOptions {
                     *slot = Some(value);
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(DarlingError::unknown_field_path(&nv.path));
+                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(DarlingError::unknown_field_path(path));
+                    return Err(DarlingError::unknown_field_path(path).with_span(path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(DarlingError::unknown_field_path(&list.path));
+                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
@@ -562,7 +596,7 @@ impl FromMeta for RadioOptions {
                     if path.is_ident("horizontal") =>
                 {
                     if seen {
-                        return Err(DarlingError::duplicate_field("horizontal"));
+                        return Err(DarlingError::duplicate_field("horizontal").with_span(path));
                     }
                     seen = true;
                     horizontal = true;
@@ -571,7 +605,7 @@ impl FromMeta for RadioOptions {
                     if nv.path.is_ident("horizontal") =>
                 {
                     if seen {
-                        return Err(DarlingError::duplicate_field("horizontal"));
+                        return Err(DarlingError::duplicate_field("horizontal").with_span(&nv.path));
                     }
                     seen = true;
                     match &nv.value {
@@ -588,13 +622,13 @@ impl FromMeta for RadioOptions {
                     }
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(DarlingError::unknown_field_path(&nv.path));
+                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(DarlingError::unknown_field_path(path));
+                    return Err(DarlingError::unknown_field_path(path).with_span(path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(DarlingError::unknown_field_path(&list.path));
+                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(
@@ -619,7 +653,15 @@ fn parse_slider_number(expr: &syn::Expr) -> darling::Result<(f32, String)> {
             ..
         }) => {
             let (value, digits) = parse_slider_number(inner)?;
-            Ok((-value, format!("-{digits}")))
+            // Canonicalize the sign: negating an already-negative
+            // literal (--5) must yield "5", not "--5", so the stored
+            // string parses cleanly with .parse::<f32>() downstream
+            // (SliderBehaviour::min_f32 / max_f32 / step_f32).
+            let canonical = match digits.strip_prefix('-') {
+                Some(rest) => rest.to_string(),
+                None => format!("-{digits}"),
+            };
+            Ok((-value, canonical))
         },
         syn::Expr::Lit(syn::ExprLit {
             lit: syn::Lit::Float(float),
@@ -708,7 +750,7 @@ impl FromMeta for SliderOptions {
                         _ => (&mut options.step, &mut options.step_str),
                     };
                     if value_slot.is_some() {
-                        return Err(DarlingError::duplicate_field(field_name));
+                        return Err(DarlingError::duplicate_field(field_name).with_span(&nv.path));
                     }
                     let (value, digits) = parse_slider_number(&nv.value)?;
                     if !value.is_finite() {
@@ -725,13 +767,13 @@ impl FromMeta for SliderOptions {
                     *str_slot = Some(digits);
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(DarlingError::unknown_field_path(&nv.path));
+                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(DarlingError::unknown_field_path(path));
+                    return Err(DarlingError::unknown_field_path(path).with_span(path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(DarlingError::unknown_field_path(&list.path));
+                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
@@ -866,7 +908,7 @@ impl CustomOptions {
                     if nv.path.is_ident("shape") =>
                 {
                     if shape.is_some() {
-                        return Err(DarlingError::duplicate_field("shape"));
+                        return Err(DarlingError::duplicate_field("shape").with_span(&nv.path));
                     }
                     shape = Some(parse_custom_path(&nv.value, "shape")?);
                 },
@@ -874,7 +916,7 @@ impl CustomOptions {
                     if nv.path.is_ident("state") =>
                 {
                     if state.is_some() {
-                        return Err(DarlingError::duplicate_field("state"));
+                        return Err(DarlingError::duplicate_field("state").with_span(&nv.path));
                     }
                     state = Some(parse_custom_path(&nv.value, "state")?);
                 },
@@ -882,7 +924,7 @@ impl CustomOptions {
                     if nv.path.is_ident("component") =>
                 {
                     if component.is_some() {
-                        return Err(DarlingError::duplicate_field("component"));
+                        return Err(DarlingError::duplicate_field("component").with_span(&nv.path));
                     }
                     component = Some(parse_custom_path(&nv.value, "component")?);
                 },
@@ -890,7 +932,9 @@ impl CustomOptions {
                     if nv.path.is_ident("wraps_in_option") =>
                 {
                     if wraps_seen {
-                        return Err(DarlingError::duplicate_field("wraps_in_option"));
+                        return Err(
+                            DarlingError::duplicate_field("wraps_in_option").with_span(&nv.path)
+                        );
                     }
                     wraps_seen = true;
                     wraps_in_option = parse_custom_bool(&nv.value, "wraps_in_option")?;
@@ -899,7 +943,9 @@ impl CustomOptions {
                     if path.is_ident("wraps_in_option") =>
                 {
                     if wraps_seen {
-                        return Err(DarlingError::duplicate_field("wraps_in_option"));
+                        return Err(
+                            DarlingError::duplicate_field("wraps_in_option").with_span(path)
+                        );
                     }
                     wraps_seen = true;
                     wraps_in_option = true;
@@ -908,7 +954,9 @@ impl CustomOptions {
                     if nv.path.is_ident("value_binding") =>
                 {
                     if value_binding_seen {
-                        return Err(DarlingError::duplicate_field("value_binding"));
+                        return Err(
+                            DarlingError::duplicate_field("value_binding").with_span(&nv.path)
+                        );
                     }
                     value_binding_seen = true;
                     value_binding = parse_custom_bool(&nv.value, "value_binding")?;
@@ -917,7 +965,7 @@ impl CustomOptions {
                     if path.is_ident("value_binding") =>
                 {
                     if value_binding_seen {
-                        return Err(DarlingError::duplicate_field("value_binding"));
+                        return Err(DarlingError::duplicate_field("value_binding").with_span(path));
                     }
                     value_binding_seen = true;
                     value_binding = true;
@@ -926,7 +974,9 @@ impl CustomOptions {
                     if nv.path.is_ident("display_name") =>
                 {
                     if display_name.is_some() {
-                        return Err(DarlingError::duplicate_field("display_name"));
+                        return Err(
+                            DarlingError::duplicate_field("display_name").with_span(&nv.path)
+                        );
                     }
                     match &nv.value {
                         syn::Expr::Lit(syn::ExprLit {
@@ -945,7 +995,7 @@ impl CustomOptions {
                     if nv.path.is_ident("clearable") =>
                 {
                     if clearable_seen {
-                        return Err(DarlingError::duplicate_field("clearable"));
+                        return Err(DarlingError::duplicate_field("clearable").with_span(&nv.path));
                     }
                     clearable_seen = true;
                     clearable = Some(parse_custom_bool(&nv.value, "clearable")?);
@@ -954,7 +1004,7 @@ impl CustomOptions {
                     if path.is_ident("clearable") =>
                 {
                     if clearable_seen {
-                        return Err(DarlingError::duplicate_field("clearable"));
+                        return Err(DarlingError::duplicate_field("clearable").with_span(path));
                     }
                     clearable_seen = true;
                     clearable = Some(true);
@@ -966,21 +1016,18 @@ impl CustomOptions {
                         syn::Expr::Lit(syn::ExprLit {
                             lit: syn::Lit::Str(value),
                             ..
-                        }) => suggested_imports.push(value.value()),
+                        }) => {
+                            let raw = value.value();
+                            syn::parse_str::<syn::Path>(&raw).map_err(|_| {
+                                DarlingError::custom(
+                                    "custom(import = ...) expects a string literal type path",
+                                )
+                                .with_span(value)
+                            })?;
+                            suggested_imports.push(raw);
+                        },
                         syn::Expr::Path(expr_path) => {
-                            let prefix = if expr_path.path.leading_colon.is_some() {
-                                "::"
-                            } else {
-                                ""
-                            };
-                            let joined = expr_path
-                                .path
-                                .segments
-                                .iter()
-                                .map(|segment| segment.ident.to_string())
-                                .collect::<Vec<_>>()
-                                .join("::");
-                            suggested_imports.push(format!("{prefix}{joined}"));
+                            suggested_imports.push(canonical_path_str(&expr_path.path));
                         },
                         other => {
                             return Err(DarlingError::custom(
@@ -994,7 +1041,9 @@ impl CustomOptions {
                     if nv.path.is_ident("render_hint") =>
                 {
                     if render_hint_explicit {
-                        return Err(DarlingError::duplicate_field("render_hint"));
+                        return Err(
+                            DarlingError::duplicate_field("render_hint").with_span(&nv.path)
+                        );
                     }
                     render_hint_explicit = true;
                     render_hint = parse_render_hint(&nv.value)?;
@@ -1003,18 +1052,18 @@ impl CustomOptions {
                     if nv.path.is_ident("wrapper") =>
                 {
                     if wrapper.is_some() {
-                        return Err(DarlingError::duplicate_field("wrapper"));
+                        return Err(DarlingError::duplicate_field("wrapper").with_span(&nv.path));
                     }
                     wrapper = Some(parse_custom_path(&nv.value, "wrapper")?);
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(DarlingError::unknown_field_path(&nv.path));
+                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(DarlingError::unknown_field_path(path));
+                    return Err(DarlingError::unknown_field_path(path).with_span(path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(DarlingError::unknown_field_path(&list.path));
+                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(
@@ -1310,7 +1359,7 @@ impl FromMeta for ListOptions {
                     if nv.path.is_ident("item") =>
                 {
                     if item.is_some() {
-                        return Err(DarlingError::duplicate_field("item"));
+                        return Err(DarlingError::duplicate_field("item").with_span(&nv.path));
                     }
                     match &nv.value {
                         syn::Expr::Call(call) if matches!(&*call.func, syn::Expr::Path(path) if path.path.is_ident("custom")) =>
@@ -1353,7 +1402,7 @@ impl FromMeta for ListOptions {
                     if nv.path.is_ident("add_label") =>
                 {
                     if add_label.is_some() {
-                        return Err(DarlingError::duplicate_field("add_label"));
+                        return Err(DarlingError::duplicate_field("add_label").with_span(&nv.path));
                     }
                     if let syn::Expr::Lit(syn::ExprLit {
                         lit: syn::Lit::Str(value),
@@ -1371,7 +1420,7 @@ impl FromMeta for ListOptions {
                     if list.path.is_ident("item") =>
                 {
                     if item.is_some() {
-                        return Err(DarlingError::duplicate_field("item"));
+                        return Err(DarlingError::duplicate_field("item").with_span(&list.path));
                     }
                     // Handles `item(custom(...))` (Meta::List delivery form).
                     let inner = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
@@ -1417,13 +1466,13 @@ impl FromMeta for ListOptions {
                     }
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(DarlingError::unknown_field_path(&nv.path));
+                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(DarlingError::unknown_field_path(path));
+                    return Err(DarlingError::unknown_field_path(path).with_span(path));
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(DarlingError::unknown_field_path(&list.path));
+                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
@@ -1698,6 +1747,174 @@ fn custom_render_hint_token(hint: CustomRenderHint) -> TokenStream {
     }
 }
 
+/// Canonical path string without spaces around :: (e.g. crate::ui::Widget),
+/// preserving a leading :: when present and any segment arguments
+/// (e.g. crate::shapes::Foo<Data>). TokenStream::to_string would produce
+/// crate :: shapes :: Foo < Data >, which must not leak into generated
+/// schema metadata strings. Consistent with the suggested_imports path
+/// handling.
+fn canonical_path_str(path: &syn::Path) -> String {
+    let prefix = if path.leading_colon.is_some() {
+        "::"
+    } else {
+        ""
+    };
+    let joined = path
+        .segments
+        .iter()
+        .map(|segment| {
+            let arguments = canonical_token_stream_str(&segment.arguments.to_token_stream());
+            format!("{}{arguments}", segment.ident)
+        })
+        .collect::<Vec<_>>()
+        .join("::");
+    format!("{prefix}{joined}")
+}
+
+#[derive(PartialEq, Eq)]
+enum CanonicalTokenKind {
+    Word,
+    Group,
+    Operator,
+}
+
+struct CanonicalToken {
+    kind: CanonicalTokenKind,
+    text: String,
+}
+
+/// Render `tokens` with canonical spacing for path metadata strings, e.g.
+/// `crate :: shapes :: Foo < Data , Other >` becomes
+/// `crate::shapes::Foo<Data, Other>`. Groups recurse and literals are
+/// emitted verbatim, so nested segment arguments survive intact.
+fn canonical_token_stream_str(tokens: &TokenStream) -> String {
+    let chunks = canonical_tokens(tokens);
+    let mut out = String::new();
+    for (index, chunk) in chunks.iter().enumerate() {
+        let prev = index.checked_sub(1).and_then(|i| chunks.get(i));
+        let prev_prev = index.checked_sub(2).and_then(|i| chunks.get(i));
+        if let Some(prev) = prev
+            && canonical_space_between(prev, prev_prev, chunk)
+        {
+            out.push(' ');
+        }
+        out.push_str(&chunk.text);
+    }
+    out
+}
+
+fn canonical_tokens(tokens: &TokenStream) -> Vec<CanonicalToken> {
+    use proc_macro2::{Delimiter, Spacing, TokenTree};
+
+    let mut chunks = Vec::new();
+    let mut iter = tokens.clone().into_iter().peekable();
+    while let Some(tree) = iter.next() {
+        match tree {
+            TokenTree::Group(group) => {
+                let (open, close) = match group.delimiter() {
+                    Delimiter::Parenthesis => ("(", ")"),
+                    Delimiter::Bracket => ("[", "]"),
+                    Delimiter::Brace => ("{", "}"),
+                    Delimiter::None => ("", ""),
+                };
+                let inner = canonical_token_stream_str(&group.stream());
+                chunks.push(CanonicalToken {
+                    kind: CanonicalTokenKind::Group,
+                    text: format!("{open}{inner}{close}"),
+                });
+            },
+            TokenTree::Ident(ident) => chunks.push(CanonicalToken {
+                kind: CanonicalTokenKind::Word,
+                text: ident.to_string(),
+            }),
+            TokenTree::Literal(literal) => chunks.push(CanonicalToken {
+                kind: CanonicalTokenKind::Word,
+                text: literal.to_string(),
+            }),
+            TokenTree::Punct(first) => {
+                // `::`, `->`, `<=`, ... arrive as consecutive jointly-spaced
+                // single-char puncts; merge them so the spacing rules see
+                // whole operators.
+                let mut text = String::new();
+                let mut punct = first;
+                loop {
+                    text.push(punct.as_char());
+                    if punct.spacing() != Spacing::Joint {
+                        break;
+                    }
+                    if !matches!(iter.peek(), Some(TokenTree::Punct(_))) {
+                        break;
+                    }
+                    let Some(TokenTree::Punct(next)) = iter.next() else {
+                        break;
+                    };
+                    punct = next;
+                }
+                chunks.push(CanonicalToken {
+                    kind: CanonicalTokenKind::Operator,
+                    text,
+                });
+            },
+        }
+    }
+    chunks
+}
+
+fn canonical_space_between(
+    prev: &CanonicalToken,
+    prev_prev: Option<&CanonicalToken>,
+    curr: &CanonicalToken,
+) -> bool {
+    fn is_wordlike(token: &CanonicalToken) -> bool {
+        token.kind != CanonicalTokenKind::Operator
+    }
+    fn is_operator(token: &CanonicalToken, operators: &[&str]) -> bool {
+        token.kind == CanonicalTokenKind::Operator && operators.contains(&token.text.as_str())
+    }
+
+    // Closers and separators attach to the previous token: `Foo<Data>`,
+    // `Data, Other` (no space before the comma), `[T; 3]`.
+    if is_operator(curr, &[">", ">>", ",", ";"]) {
+        return false;
+    }
+    // Conventional single space after these operators: `Data, Other`,
+    // `Item = Data`, `Fn(A) -> B`, `Trait: Clone`, `Trait + Clone`.
+    if is_operator(prev, &[",", ";", "=", "->", "=>", ":", "+"]) {
+        return true;
+    }
+    // Punctuation that attaches to the previous token: `crate::Widget`,
+    // `Foo<Data>`, `::crate::Wrap`, `?Sized`, `vec![...]`.
+    if is_operator(curr, &[":", "::", "::<", "<", "?", "!", ".", "..", "..="]) {
+        return false;
+    }
+    // Binary `-`/`&`/`*` (and comparisons/logical ops in const-generic
+    // expressions) take a following space only in binary position, i.e.
+    // after a word/group; unary/reference uses (`-5`, `&mut T`, `*const T`)
+    // do not.
+    if is_operator(prev, &["-", "&", "*", "&&", "||", "==", "!=", "<=", ">="])
+        && prev_prev.is_some_and(is_wordlike)
+    {
+        return true;
+    }
+    // A word after a closing angle bracket (`<Foo as Trait>::Assoc` uses
+    // `as` here; generic types are otherwise followed by punctuation).
+    if is_operator(prev, &[">", ">>"]) && curr.kind == CanonicalTokenKind::Word {
+        return true;
+    }
+    // Adjacent words need separating: `dyn Trait`, `Bar as Trait`, `mut T`.
+    if is_wordlike(prev) && curr.kind == CanonicalTokenKind::Word {
+        return true;
+    }
+    // Space before binary operators: `Item = Data`, `Fn(A) -> B`, `a & b`.
+    is_wordlike(prev)
+        && is_operator(
+            curr,
+            &[
+                "=", "->", "=>", "+", "-", "&", "*", "&&", "||", "==", "!=", "<=", ">=",
+            ],
+        )
+}
+
 fn custom_behaviour_tokens(options: &CustomOptions) -> TokenStream {
     let shape = &options.shape;
     let display_name = match options.display_name.as_deref() {
@@ -1712,7 +1929,7 @@ fn custom_behaviour_tokens(options: &CustomOptions) -> TokenStream {
     let render_hint = custom_render_hint_token(options.render_hint);
     let wrapper = match options.wrapper.as_ref() {
         Some(path) => {
-            let wrapper_str = path.to_token_stream().to_string();
+            let wrapper_str = canonical_path_str(path);
             quote! { Some(#wrapper_str) }
         },
         None => quote! { None },
@@ -2147,7 +2364,7 @@ impl Components {
 
         let shape = &options.shape;
         if let Some(component) = options.component.as_ref() {
-            let component_str = component.to_token_stream().to_string();
+            let component_str = canonical_path_str(component);
             Some(quote! { .with_custom_component(#component_str) })
         } else {
             Some(quote! {
@@ -2161,7 +2378,7 @@ impl Components {
     pub fn custom_shape_tokens(&self) -> Option<TokenStream> {
         let options = self.custom_options()?;
 
-        let shape = options.shape.to_token_stream().to_string();
+        let shape = canonical_path_str(&options.shape);
         Some(quote! { .with_custom_shape(#shape) })
     }
 
@@ -2178,7 +2395,8 @@ impl Components {
 mod tests {
     use super::{
         Components, CustomOptions, DateBound, DatePickerOptions, ListItemSpec, ListOptions,
-        PhoneInputOptions, RadioOptions, SliderOptions, TextareaOptions, extract_vec_inner_type,
+        PhoneInputOptions, RadioOptions, SliderOptions, TextareaOptions, canonical_path_str,
+        extract_vec_inner_type,
     };
     use darling::FromMeta as _;
     use quote::ToTokens as _;
@@ -2605,21 +2823,24 @@ mod tests {
     }
 
     #[test]
-    fn phone_input_region_drives_layout_and_behaviour() {
+    fn phone_input_uses_draft_gate_and_behaviour_records_region_and_country() {
         let component = components_from_tokens("phone_input(region = \"us\")".parse().unwrap())
             .expect("region phone_input parses");
         let layout =
             component.generate_field_layout("phone".to_string(), field_type("String"), None);
         let tokens = layout.field_base_declarations_tokens.to_string();
         assert!(
-            tokens.contains("validate_phone_number_for_optional_country"),
-            "region validation must use strict optional-country helper matching value layer: {tokens}"
+            tokens.contains("is_valid_phone_input_draft"),
+            "region form must use prefix-safe draft gate, not full validation: {tokens}"
         );
         assert!(
-            tokens.contains("parse_phone_country_code"),
-            "region parse helper: {tokens}"
+            !tokens.contains("validate_phone_number_for_optional_country"),
+            "region form must not run full phonenumber validation per keystroke: {tokens}"
         );
-        assert!(tokens.contains("\"US\""), "normalized region: {tokens}");
+        assert!(
+            !tokens.contains("parse_phone_country_code"),
+            "region parse helper must not drive the edit gate: {tokens}"
+        );
         assert!(
             !tokens.contains("validate_optional_phone_number"),
             "region form must not use the country-less validator: {tokens}"
@@ -2637,8 +2858,16 @@ mod tests {
             component.generate_field_layout("phone".to_string(), field_type("String"), None);
         let tokens = layout.field_base_declarations_tokens.to_string();
         assert!(
-            tokens.contains("validate_optional_phone_number"),
-            "country form keeps entity validation country-less: {tokens}"
+            tokens.contains("is_valid_phone_input_draft"),
+            "country form must use prefix-safe draft gate: {tokens}"
+        );
+        assert!(
+            !tokens.contains("validate_optional_phone_number"),
+            "country form must not run full validation per keystroke: {tokens}"
+        );
+        assert!(
+            !tokens.contains("validate_phone_number_for_optional_country"),
+            "country form must not run full validation per keystroke: {tokens}"
         );
         let behaviour = component
             .behaviour_tokens(&field_type("String"))
@@ -2649,7 +2878,6 @@ mod tests {
         );
         assert!(behaviour.contains("region : None"), "{behaviour}");
     }
-
     #[test]
     fn custom_options_parse_introspection_fields() {
         let options: CustomOptions = options_from_tokens(quote! {
@@ -2803,7 +3031,7 @@ mod tests {
             "wrapper auto-hint: {behaviour}"
         );
         assert!(
-            behaviour.contains("crate :: Wrap"),
+            behaviour.contains("crate::Wrap"),
             "wrapper path recorded: {behaviour}"
         );
     }
@@ -2869,7 +3097,7 @@ mod tests {
         assert!(behaviour.contains("min_rows : Some (2"), "{behaviour}");
         assert!(behaviour.contains("max_rows : Some (6"), "{behaviour}");
 
-        // Only min -> auto_grow(min, min).
+        // Only min -> auto_grow(min, usize::MAX) (unbounded clamp; see textarea.rs).
         let component =
             components_from_tokens(quote! { textarea(min_rows = 3) }).expect("min only");
         let tokens = component
@@ -2877,7 +3105,7 @@ mod tests {
             .field_base_declarations_tokens
             .to_string();
         assert!(
-            tokens.contains("auto_grow (3usize , 3usize)"),
+            tokens.contains("auto_grow (3usize , usize :: MAX)"),
             "only-min mapping: {tokens}"
         );
 
@@ -3143,7 +3371,7 @@ mod tests {
             "{shape_tokens}"
         );
         assert!(
-            shape_tokens.to_string().contains("TagsShape"),
+            shape_tokens.to_string().contains("crate::TagsShape"),
             "{shape_tokens}"
         );
         let component_tokens = component
@@ -3156,7 +3384,7 @@ mod tests {
             "{component_tokens}"
         );
         assert!(
-            component_tokens.to_string().contains("TagsInput"),
+            component_tokens.to_string().contains("crate::TagsInput"),
             "{component_tokens}"
         );
         assert!(component.custom_value_binding_tokens().is_none());
@@ -3174,6 +3402,230 @@ mod tests {
                 .to_string()
                 .contains("with_custom_value_binding (true)"),
             "{binding}"
+        );
+    }
+
+    #[test]
+    fn number_input_options_strict_parsing() {
+        use super::NumberInputOptions;
+        let options: NumberInputOptions =
+            options_from_tokens("as = f64".parse().unwrap()).expect("valid as = f64");
+        assert_eq!(
+            options
+                .r#as
+                .as_ref()
+                .map(|ident| ident.to_string())
+                .as_deref(),
+            Some("f64")
+        );
+
+        let bare = NumberInputOptions::from_word().expect("bare number_input word");
+        assert!(bare.r#as.is_none());
+
+        let duplicate: proc_macro2::TokenStream = "as = f64, as = i32".parse().unwrap();
+        let error = options_from_tokens::<NumberInputOptions>(duplicate)
+            .expect_err("duplicate as must be rejected");
+        assert!(error.to_string().contains("as"), "duplicate error: {error}");
+        assert!(
+            error.explicit_span().is_some(),
+            "duplicate error must be spanned: {error}"
+        );
+
+        for (source, needle) in [
+            ("bogus = 1", "bogus"),
+            ("bogus", "bogus"),
+            ("bogus(1)", "bogus"),
+        ] {
+            let tokens: proc_macro2::TokenStream = source.parse().unwrap();
+            let error = options_from_tokens::<NumberInputOptions>(tokens)
+                .expect_err("unknown number_input keys must be rejected");
+            assert!(error.to_string().contains(needle), "{source}: {error}");
+            assert!(
+                error.explicit_span().is_some(),
+                "{source} must be spanned: {error}"
+            );
+        }
+
+        for source in [
+            "as = \"f64\"",
+            "as = 123",
+            "as = crate::Foo",
+            "as = a::b",
+            "as",
+            "as(f64)",
+            "123",
+            "\"f64\"",
+        ] {
+            let tokens: proc_macro2::TokenStream = source.parse().unwrap();
+            let error = options_from_tokens::<NumberInputOptions>(tokens)
+                .expect_err("malformed as must be rejected");
+            assert!(
+                error
+                    .to_string()
+                    .contains("expects a numeric type identifier"),
+                "{source}: {error}"
+            );
+            assert!(
+                error.explicit_span().is_some(),
+                "{source} must be spanned: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn input_component_emits_no_keystroke_validate() {
+        for ty in ["String", "Ipv4Addr", "std::net::Ipv4Addr"] {
+            let component = Components::Input;
+            let layout = component.generate_field_layout("addr".to_string(), field_type(ty), None);
+            let tokens = layout.field_base_declarations_tokens.to_string();
+            assert!(tokens.contains("InputState :: new"), "{ty}: {tokens}");
+            assert!(
+                !tokens.contains(".validate("),
+                "{ty} must not emit a keystroke-blocking validate gate: {tokens}"
+            );
+            assert!(
+                !tokens.contains(". validate ("),
+                "{ty} must not emit a keystroke-blocking validate gate: {tokens}"
+            );
+        }
+    }
+
+    #[test]
+    fn slider_double_negation_canonicalizes() {
+        let options: SliderOptions = options_from_tokens("min = --5, max = 10".parse().unwrap())
+            .expect("double negation slider parses");
+        assert_eq!(options.min, Some(5.0));
+        assert_eq!(options.min_str.as_deref(), Some("5"));
+        // SliderBehaviour stores &'static str bounds, so leak the parsed
+        // canonical strings to static lifetime for this assertion.
+        let min_static: &'static str = Box::leak(options.min_str.clone().unwrap().into_boxed_str());
+        let max_static: &'static str = Box::leak(options.max_str.unwrap().into_boxed_str());
+        let behaviour = gpui_form_schema::components::SliderBehaviour {
+            min: Some(min_static),
+            max: Some(max_static),
+            step: None,
+        };
+        assert_eq!(behaviour.min_f32(), Some(5.0));
+        assert_eq!(behaviour.max_f32(), Some(10.0));
+
+        let options: SliderOptions =
+            options_from_tokens("min = -5".parse().unwrap()).expect("single negation parses");
+        assert_eq!(options.min_str.as_deref(), Some("-5"));
+        let min_static: &'static str = Box::leak(options.min_str.unwrap().into_boxed_str());
+        assert_eq!(
+            gpui_form_schema::components::SliderBehaviour {
+                min: Some(min_static),
+                max: None,
+                step: None,
+            }
+            .min_f32(),
+            Some(-5.0)
+        );
+
+        let options: SliderOptions =
+            options_from_tokens("min = ---5".parse().unwrap()).expect("triple negation parses");
+        assert_eq!(options.min_str.as_deref(), Some("-5"));
+        assert_eq!(options.min, Some(-5.0));
+    }
+
+    #[test]
+    fn slider_negative_zero_and_parenthesized_negation_canonicalizes() {
+        let options: SliderOptions =
+            options_from_tokens("min = -0".parse().unwrap()).expect("-0 parses");
+        assert_eq!(options.min_str.as_deref(), Some("-0"));
+        assert_eq!(options.min, Some(-0.0));
+        assert!(options.min.expect("min present").is_sign_negative());
+        // SliderBehaviour stores &'static str bounds, so leak the parsed
+        // canonical string to static lifetime for this assertion.
+        let min_static: &'static str = Box::leak(options.min_str.unwrap().into_boxed_str());
+        let behaviour = gpui_form_schema::components::SliderBehaviour {
+            min: Some(min_static),
+            max: None,
+            step: None,
+        };
+        assert_eq!(behaviour.min_f32(), Some(-0.0));
+        assert!(behaviour.min_f32().expect("min parses").is_sign_negative());
+
+        let options: SliderOptions =
+            options_from_tokens("min = -(-5)".parse().unwrap()).expect("-(-5) parses");
+        assert_eq!(options.min, Some(5.0));
+        assert_eq!(options.min_str.as_deref(), Some("5"));
+    }
+
+    #[test]
+    fn custom_import_string_must_be_a_valid_path() {
+        let options: CustomOptions =
+            options_from_tokens(quote! { shape = crate::TagsShape, import = "crate::a::A" })
+                .expect("valid string import parses");
+        assert_eq!(options.suggested_imports, vec!["crate::a::A"]);
+
+        for bad in ["not a path!!", "", "crate::", "not a path"] {
+            let tokens: proc_macro2::TokenStream =
+                format!("shape = Foo, import = \"{bad}\"").parse().unwrap();
+            let error = options_from_tokens::<CustomOptions>(tokens)
+                .expect_err("invalid string import must be rejected");
+            assert!(error.to_string().contains("import"), "{bad}: {error}");
+            assert!(
+                error.explicit_span().is_some(),
+                "{bad} must be spanned: {error}"
+            );
+        }
+    }
+
+    #[test]
+    fn custom_canonical_path_strings_have_no_spaces_around_colons() {
+        let component = components_from_tokens(
+            "custom(shape = crate::TagsShape, component = crate::ui::Widget, wrapper = ::crate::Wrap)"
+                .parse()
+                .unwrap(),
+        )
+        .expect("custom component parses");
+        let shape_tokens = component.custom_shape_tokens().expect("shape tokens");
+        let shape_str = shape_tokens.to_string();
+        assert!(shape_str.contains("crate::TagsShape"), "{shape_str}");
+        assert!(!shape_str.contains("crate ::"), "{shape_str}");
+
+        let component_tokens = component
+            .custom_component_tokens()
+            .expect("component tokens");
+        let component_str = component_tokens.to_string();
+        assert!(
+            component_str.contains("crate::ui::Widget"),
+            "{component_str}"
+        );
+        assert!(!component_str.contains("crate ::"), "{component_str}");
+
+        let behaviour = component
+            .behaviour_tokens(&field_type("Vec<String>"))
+            .to_string();
+        assert!(behaviour.contains("::crate::Wrap"), "{behaviour}");
+        assert!(!behaviour.contains("crate :: Wrap"), "{behaviour}");
+    }
+
+    #[test]
+    fn canonical_path_str_preserves_plain_and_generic_paths() {
+        let plain: syn::Path = syn::parse_str("crate::ui::Widget").expect("plain path parses");
+        assert_eq!(canonical_path_str(&plain), "crate::ui::Widget");
+
+        let generic: syn::Path =
+            syn::parse_str("crate::shapes::Foo<Data>").expect("generic path parses");
+        assert_eq!(canonical_path_str(&generic), "crate::shapes::Foo<Data>");
+
+        let nested: syn::Path = syn::parse_str("crate::shapes::Foo<Bar<Baz>, Data>")
+            .expect("nested generic path parses");
+        assert_eq!(
+            canonical_path_str(&nested),
+            "crate::shapes::Foo<Bar<Baz>, Data>"
+        );
+
+        // String-form paths recorded through `custom(shape = "...")` keep
+        // their segment arguments too.
+        let options: CustomOptions =
+            options_from_tokens(quote! { shape = "crate::shapes::Foo<Data>" })
+                .expect("string-form generic shape parses");
+        assert_eq!(
+            canonical_path_str(&options.shape),
+            "crate::shapes::Foo<Data>"
         );
     }
 
