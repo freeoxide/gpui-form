@@ -7,7 +7,7 @@ use crate::imports::ImportItem;
 use super::{
     FieldCodeGenerator, GeneratedSubscription, ResolvedField, dependent_reset_statements,
     generate_entity_creation, generate_entity_field_initializer, generate_entity_focus,
-    generate_text_value_prefill, render_component_entity_field,
+    generate_text_value_prefill, render_component_entity_field, text_parse_call,
 };
 
 pub struct InputCodeGenerator;
@@ -76,7 +76,7 @@ impl FieldCodeGenerator for InputCodeGenerator {
         ];
 
         let field_name_ident = field.field_ident();
-        let field_type_path = field.value_type();
+        let parse_call = text_parse_call(field.value_type());
         let dependent_resets = dependent_reset_statements(field, component, &format_ident!("self"));
 
         let update_current_data = if field.value_holder_wraps_in_option() {
@@ -84,13 +84,13 @@ impl FieldCodeGenerator for InputCodeGenerator {
                 self.current_data.#field_name_ident = if text.is_empty() {
                     None
                 } else {
-                    text.parse::<#field_type_path>().ok()
+                    #parse_call.ok()
                 };
                 #dependent_resets
             }
         } else {
             quote! {
-                if let Ok(value) = text.parse::<#field_type_path>() {
+                if let Ok(value) = #parse_call {
                     self.current_data.#field_name_ident = value;
                 }
                 #dependent_resets

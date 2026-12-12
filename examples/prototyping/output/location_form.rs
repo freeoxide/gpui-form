@@ -23,6 +23,7 @@ use ::gpui::{
     IntoElement, ParentElement as _, Render, Styled, Window,
 };
 use ::gpui_kit::component::Disableable as _;
+use ::gpui_kit::base::StyledExt as _;
 use ::gpui_kit::component::separator::Separator;
 use ::gpui_kit::component::form::v_form;
 use ::gpui_kit::component::v_flex;

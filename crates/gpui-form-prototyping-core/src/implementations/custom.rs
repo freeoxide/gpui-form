@@ -3,13 +3,13 @@ use gpui_form_schema::components::{
 };
 use gpui_form_schema::registry::{FieldVariant, GpuiFormShape};
 use proc_macro2::TokenStream;
-use quote::quote;
+use quote::{format_ident, quote};
 
 use crate::imports::ImportItem;
 
 use super::{
-    FieldCodeGenerator, GeneratedSubscription, ResolvedField, generate_entity_creation,
-    generate_entity_field_initializer, render_standard_field,
+    FieldCodeGenerator, GeneratedSubscription, ResolvedField, dependent_reset_statements,
+    generate_entity_creation, generate_entity_field_initializer, render_standard_field,
 };
 
 /// Custom component support in prototyping: initializes the field's state
@@ -176,7 +176,7 @@ impl FieldCodeGenerator for CustomCodeGenerator {
     fn generate_subscription(
         &self,
         field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
+        component: &GpuiFormShape,
     ) -> Option<GeneratedSubscription> {
         if !field.custom_value_binding() {
             return None;
@@ -187,6 +187,7 @@ impl FieldCodeGenerator for CustomCodeGenerator {
         let field_var_name_ident = field.field_ident_with_behaviour();
         let field_name_ident = field.field_ident();
         let event_handler_fn_name_ident = field.event_handler_ident("custom_event");
+        let dependent_resets = dependent_reset_statements(field, component, &format_ident!("self"));
 
         let calls = vec![
             quote! { cx.subscribe_in(&#field_var_name_ident, window, Self::#event_handler_fn_name_ident) },
@@ -206,17 +207,18 @@ impl FieldCodeGenerator for CustomCodeGenerator {
         // The `Clear` arm stays whenever value binding is on; a `clearable`
         // behaviour is surfaced in placeholder rendering (see
         // `placeholder_tokens`) rather than inventing a clear affordance the
-        // component contract cannot back.
+        // component contract cannot back. Like every other interactive
+        // generator, a change also resets dependents and notifies the view.
         let handler = quote! {
             fn #event_handler_fn_name_ident(
                 &mut self,
                 state: &Entity<<#shape as ::gpui_form::custom::CustomComponentShape>::State>,
                 event: &<#shape as ::gpui_form::custom::CustomComponentValueAdapter<#field_type>>::Event,
                 _window: &mut Window,
-                _cx: &mut Context<Self>,
+                cx: &mut Context<Self>,
             ) {
                 let change = {
-                    let state = state.read(_cx);
+                    let state = state.read(cx);
                     <#shape as ::gpui_form::custom::CustomComponentValueAdapter<#field_type>>::value_change(
                         &state,
                         event,
@@ -232,6 +234,8 @@ impl FieldCodeGenerator for CustomCodeGenerator {
                     }
                     ::gpui_form::custom::CustomComponentValueChange::Unchanged => {}
                 }
+                #dependent_resets
+                cx.notify();
             }
         };
 
@@ -397,6 +401,19 @@ mod tests {
             compact_handler.contains("self.current_data.country=Some(value);"),
             "optional custom value binding should assign Some(value): {compact_handler}"
         );
+        assert!(
+            compact_handler.contains("cx:&mutContext<Self>")
+                && compact_handler.contains("state.read(cx)"),
+            "the handler context must be a live `cx` (not `_cx`) so it can notify: {compact_handler}"
+        );
+        assert!(
+            compact_handler.contains("cx.notify();"),
+            "custom value changes must notify the scaffold view like every other interactive field: {compact_handler}"
+        );
+        assert!(
+            !compact_handler.contains("_cx"),
+            "no `_cx` may remain in the emitted handler: {compact_handler}"
+        );
 
         let init = generator
             .generate_post_subscription_initialization(&field, &SHAPE)
@@ -406,6 +423,57 @@ mod tests {
             compact_init
                 .contains("set_state_value(state,current_data.country.as_ref(),window,cx,)"),
             "custom value binding should seed state from current_data: {compact_init}"
+        );
+    }
+
+    #[test]
+    fn custom_value_binding_resets_dependents_on_change() {
+        const FIELDS: [FieldVariant; 2] = [
+            FieldVariant::new(
+                "country",
+                "CountryCode",
+                false,
+                ComponentsBehaviour::Custom(CustomComponentBehaviour {
+                    display_name: None,
+                    clearable: false,
+                    suggested_imports: &[],
+                    render_hint: CustomRenderHint::Default,
+                    wrapper: None,
+                }),
+            )
+            .with_wraps_in_option(false)
+            .with_custom_shape("crate::shapes::CountryShape")
+            .with_custom_value_binding(true),
+            FieldVariant::new(
+                "state",
+                "CountryCode",
+                true,
+                ComponentsBehaviour::Custom(CustomComponentBehaviour {
+                    display_name: None,
+                    clearable: false,
+                    suggested_imports: &[],
+                    render_hint: CustomRenderHint::Default,
+                    wrapper: None,
+                }),
+            )
+            .with_depends_on(Some("country")),
+        ];
+        const SHAPE: GpuiFormShape = GpuiFormShape::new("Demo", &FIELDS, "src/demo.rs", false);
+
+        let generator = CustomCodeGenerator;
+        let field = crate::implementations::ResolvedField::new(&FIELDS[0]).unwrap();
+        let generated = generator
+            .generate_subscription(&field, &SHAPE)
+            .expect("value-bound custom fields should generate subscriptions");
+        let compact_handler = compact(&generated.handlers[0].to_string());
+
+        assert!(
+            compact_handler.contains("self.current_data.state=::core::option::Option::None;"),
+            "a custom change must reset fields that depends_on it: {compact_handler}"
+        );
+        assert!(
+            compact_handler.contains("cx.notify();"),
+            "a custom change must notify after resetting dependents: {compact_handler}"
         );
     }
 

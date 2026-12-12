@@ -32,6 +32,7 @@ use ::gpui::{
     IntoElement, ParentElement as _, Render, Styled, Window,
 };
 use ::gpui_kit::component::Disableable as _;
+use ::gpui_kit::base::StyledExt as _;
 use ::gpui_kit::component::separator::Separator;
 use ::gpui_kit::component::form::v_form;
 use ::some_lib::structs::form_action::FormAction;
@@ -183,7 +184,7 @@ impl PostEditorForm {
                         cx
                             .listener(|this, _, _, cx| {
                                 this.current_data
-                                    .add_tags(<String as ::core::default::Default>::default());
+                                    .add_tags(::core::default::Default::default());
                                 cx.notify();
                             }),
                     ),
@@ -334,7 +335,7 @@ impl Render for PostEditorForm {
                                                 Some(
                                                     errs
                                                         .iter()
-                                                        .map(|v| v.to_string())
+                                                        .map(|v| format!("{v:?}"))
                                                         .collect::<Vec<_>>()
                                                         .join("\n"),
                                                 )
@@ -362,28 +363,32 @@ impl Render for PostEditorForm {
                             })
                             .child(Input::new(&self.fields.title_input)),
                     )
-                    .child(self.tags_list_control(cx))
+                    .child(field().label_indent(false).child(self.tags_list_control(cx)))
                     .child(
-                        div()
-                            .border_1()
-                            .rounded_md()
-                            .p_2()
+                        field()
+                            .label_indent(false)
                             .child(
-                                v_flex()
-                                    .gap_2()
+                                div()
+                                    .border_1()
+                                    .rounded_md()
+                                    .p_2()
                                     .child(
-                                        field()
-                                            .label({
-                                                let key: &str = "post_editor.address_label";
-                                                let translated = ::rust_i18n::t!(key);
-                                                if &*translated == key {
-                                                    "Address".to_string()
-                                                } else {
-                                                    translated.into_owned()
-                                                }
-                                            }),
-                                    )
-                                    .child(address_nested_form.clone()),
+                                        v_flex()
+                                            .gap_2()
+                                            .child(
+                                                field()
+                                                    .label({
+                                                        let key: &str = "post_editor.address_label";
+                                                        let translated = ::rust_i18n::t!(key);
+                                                        if &*translated == key {
+                                                            "Address".to_string()
+                                                        } else {
+                                                            translated.into_owned()
+                                                        }
+                                                    }),
+                                            )
+                                            .child(self.address_nested_form.clone()),
+                                    ),
                             ),
                     )
                     .child(

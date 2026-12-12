@@ -56,6 +56,7 @@ use ::gpui::{
     IntoElement, ParentElement as _, Render, Styled, Window,
 };
 use ::gpui_kit::component::Disableable as _;
+use ::gpui_kit::base::StyledExt as _;
 use ::gpui_kit::component::separator::Separator;
 use ::gpui_kit::component::form::v_form;
 use ::gpui_kit::component::v_flex;
@@ -181,7 +182,7 @@ impl UserForm {
         match event {
             InputEvent::Change => {
                 let text = state.read(_cx).value();
-                self.current_data.balance = text.parse::<::rust_decimal::Decimal>().ok();
+                self.current_data.balance = text.parse().ok();
             }
             _ => {}
         }
@@ -238,7 +239,7 @@ impl UserForm {
         match event {
             InputEvent::Change => {
                 let text = state.read(_cx).value();
-                self.current_data.debt = text.parse::<::rust_decimal::Decimal>().ok();
+                self.current_data.debt = text.parse().ok();
             }
             _ => {}
         }
@@ -418,6 +419,15 @@ impl UserForm {
                     },
                 );
         }
+        if let Some(value) = current_data.birth_date.as_ref() {
+            birth_date_date_picker
+                .update(
+                    cx,
+                    |state, cx| {
+                        state.set_date(value.to_string().parse().ok(), window, cx);
+                    },
+                );
+        }
         Self {
             current_data,
             fields: UserFormFields {
@@ -540,7 +550,7 @@ impl Render for UserForm {
                                                 Some(
                                                     errs
                                                         .iter()
-                                                        .map(|v| v.to_string())
+                                                        .map(|v| format!("{v:?}"))
                                                         .collect::<Vec<_>>()
                                                         .join("\n"),
                                                 )
@@ -592,7 +602,7 @@ impl Render for UserForm {
                                                 Some(
                                                     errs
                                                         .iter()
-                                                        .map(|v| v.to_string())
+                                                        .map(|v| format!("{v:?}"))
                                                         .collect::<Vec<_>>()
                                                         .join("\n"),
                                                 )
@@ -653,7 +663,7 @@ impl Render for UserForm {
                                                 Some(
                                                     errs
                                                         .iter()
-                                                        .map(|v| v.to_string())
+                                                        .map(|v| format!("{v:?}"))
                                                         .collect::<Vec<_>>()
                                                         .join("\n"),
                                                 )
@@ -713,7 +723,7 @@ impl Render for UserForm {
                                                 Some(
                                                     errs
                                                         .iter()
-                                                        .map(|v| v.to_string())
+                                                        .map(|v| format!("{v:?}"))
                                                         .collect::<Vec<_>>()
                                                         .join("\n"),
                                                 )
@@ -773,7 +783,7 @@ impl Render for UserForm {
                                                 Some(
                                                     errs
                                                         .iter()
-                                                        .map(|v| v.to_string())
+                                                        .map(|v| format!("{v:?}"))
                                                         .collect::<Vec<_>>()
                                                         .join("\n"),
                                                 )
@@ -847,7 +857,8 @@ impl Render for UserForm {
                         field()
                             .label("Enable notifications")
                             .description_fn({
-                                let description = "Toggles whether we email you product updates";
+                                let description = "Toggles whether we email you product updates"
+                                    .to_string();
                                 move |_, _| {
                                     div()
                                         .flex()

@@ -271,8 +271,16 @@ impl<'a> ResolvedField<'a> {
         self.field.required_if()
     }
 
+    /// Whether this field's validation errors are `Option<&Inner>` (an
+    /// optional newtype/nested field whose *only* rule is the inner
+    /// `NewtypeValidation`/`NestedValidation`): koruma then exposes the
+    /// inner errors through the accessor itself. With any additional field
+    /// validator (e.g. `required_if`, `EmailValidation`) koruma generates a
+    /// wrapper error struct instead, whose errors are read via `.all()`
+    /// directly — so extra rules disqualify the optional-inner shape.
     pub fn uses_optional_inner_validation_errors(&self) -> bool {
         self.optional()
+            && self.validation_rules().len() == 1
             && (self.has_validation_rule("NewtypeValidation")
                 || self.has_validation_rule("NestedValidation"))
     }
@@ -481,6 +489,22 @@ pub fn generate_text_value_prefill(field: &ResolvedField<'_>) -> TokenStream {
     }
 }
 
+/// Text-parse call for a change handler: text.parse::<T>() normally,
+/// but a leading-:: path (e.g. ::rust_decimal::Decimal in the source
+/// crate) names an extern crate the scaffold consumer may not depend on
+/// directly. Every caller assigns the result into the holder field (or
+/// binds it straight into it), so the type is inferred from the target
+/// and the absolute path is never named in generated code.
+pub fn text_parse_call(field_type: &Type) -> TokenStream {
+    let is_absolute =
+        matches!(field_type, Type::Path(p) if p.qself.is_none() && p.path.leading_colon.is_some());
+    if is_absolute {
+        quote! { text.parse() }
+    } else {
+        quote! { text.parse::<#field_type>() }
+    }
+}
+
 pub fn render_standard_field(
     field: &ResolvedField<'_>,
     component: &GpuiFormShape,
@@ -615,8 +639,11 @@ pub fn generate_description_fn_tokens(
 ) -> proc_macro2::TokenStream {
     let field_name_ident = field.field_ident();
 
+    // `.to_string()` unifies the layout literal (`&'static str`) with the
+    // localized lookup (`String`) so the `description.clone()` inside the
+    // `move` closure is a real clone, not a noop reference copy.
     let description_tokens = if let Some(description) = field.layout().description {
-        quote! { #description }
+        quote! { #description.to_string() }
     } else {
         localized_text_tokens(field, component, "description")
     };
@@ -624,7 +651,11 @@ pub fn generate_description_fn_tokens(
     let field_has_validations = !field.validation_rules().is_empty() && component.has_koruma();
     let uses_optional_inner_validation_errors = field.uses_optional_inner_validation_errors();
     let error_tokens = if field_has_validations {
-        let conversion_tokens = quote! { v.to_string() };
+        // Render via Debug, not Display: koruma-generated validator enums
+        // only implement Display when the source struct also derives
+        // `KorumaAllDisplay` (opt-in, e.g. fluent forms), while Debug is
+        // always derived. The scaffold is a starting point to localize.
+        let conversion_tokens = quote! { format!("{v:?}") };
 
         if uses_optional_inner_validation_errors {
             quote! {
@@ -849,7 +880,7 @@ mod tests {
     }
 
     #[test]
-    fn description_renders_validation_errors_via_display() {
+    fn description_renders_validation_errors_via_debug() {
         const VALIDATIONS: &[&str] = &["EmailValidation"];
         const FIELDS: [FieldVariant; 1] =
             [
@@ -862,8 +893,8 @@ mod tests {
         let compact = compact(&generate_description_fn_tokens(&field, &SHAPE).to_string());
 
         assert!(
-            compact.contains(".map(|v|v.to_string())"),
-            "validation issues should render through Display, not a localizer: {compact}"
+            compact.contains(".map(|v|format!(\"{v:?}\"))"),
+            "validation issues should render through Debug (always derived by koruma), not Display (opt-in KorumaAllDisplay): {compact}"
         );
         assert!(
             !compact.contains("localize("),
@@ -1056,6 +1087,65 @@ mod tests {
     }
 
     #[test]
+    fn optional_inner_validation_errors_require_the_inner_rule_to_be_the_only_rule() {
+        const ONLY_NEWTYPE: &[&str] = &["NewtypeValidation"];
+        const NEWTYPE_WITH_FIELD_RULE: &[&str] = &["NewtypeValidation", "EmailValidation"];
+        const ONLY_NESTED: &[&str] = &["NestedValidation"];
+        const NESTED_WITH_FIELD_RULE: &[&str] = &["NestedValidation", "LengthValidation"];
+
+        const FIELDS: [FieldVariant; 5] = [
+            FieldVariant::new("age", "Age", true, ComponentsBehaviour::Input)
+                .with_validations(ONLY_NEWTYPE),
+            FieldVariant::new("score", "Score", true, ComponentsBehaviour::Input)
+                .with_validations(NEWTYPE_WITH_FIELD_RULE),
+            FieldVariant::new("home", "Address", true, ComponentsBehaviour::Input)
+                .with_validations(ONLY_NESTED),
+            FieldVariant::new("work", "Address", true, ComponentsBehaviour::Input)
+                .with_validations(NESTED_WITH_FIELD_RULE),
+            FieldVariant::new("level", "Age", false, ComponentsBehaviour::Input)
+                .with_validations(ONLY_NEWTYPE),
+        ];
+
+        let resolved: Vec<_> = FIELDS
+            .iter()
+            .map(|field| ResolvedField::new(field).expect("field metadata should parse"))
+            .collect();
+
+        assert!(
+            resolved[0].uses_optional_inner_validation_errors(),
+            "optional + only NewtypeValidation keeps the Option<&Inner> shape"
+        );
+        assert!(
+            !resolved[1].uses_optional_inner_validation_errors(),
+            "an extra field validator makes koruma generate a wrapper error struct, not Option<&Inner>"
+        );
+        assert!(
+            resolved[2].uses_optional_inner_validation_errors(),
+            "optional + only NestedValidation keeps the Option<&Inner> shape"
+        );
+        assert!(
+            !resolved[3].uses_optional_inner_validation_errors(),
+            "an extra field validator on a nested field also yields a wrapper error struct"
+        );
+        assert!(
+            !resolved[4].uses_optional_inner_validation_errors(),
+            "non-optional fields never use the optional-inner shape"
+        );
+
+        const SHAPE: GpuiFormShape = GpuiFormShape::new("Demo", &FIELDS, "src/demo.rs", true);
+        let wrapper_compact =
+            compact(&generate_description_fn_tokens(&resolved[1], &SHAPE).to_string());
+        assert!(
+            wrapper_compact.contains("leterrs=e.score().all();"),
+            "wrapper-struct errors are read via direct .all(): {wrapper_compact}"
+        );
+        assert!(
+            !wrapper_compact.contains("e.score().and_then(|inner_error|"),
+            "wrapper-struct errors must not be unwrapped as Option<&Inner>: {wrapper_compact}"
+        );
+    }
+
+    #[test]
     fn collect_i18n_keys_list_fields_use_index_free_item_keys() {
         const FIELDS: [FieldVariant; 1] = [FieldVariant::new(
             "tags",
@@ -1184,8 +1274,12 @@ mod tests {
             "the Add button calls add_<field>(..): {compact}"
         );
         assert!(
-            compact.contains("<Stringas::core::default::Default>::default()"),
-            "Add appends a typed default item: {compact}"
+            compact.contains("add_tags(::core::default::Default::default())"),
+            "Add appends an inferred default item (no item type named): {compact}"
+        );
+        assert!(
+            !compact.contains("<Stringas::core::default::Default>::default()"),
+            "scalar Add must not name the item type in a qualified default: {compact}"
         );
         assert!(
             compact.contains("cx.notify();"),
@@ -1263,8 +1357,12 @@ mod tests {
         let compact = compact(&members[0].to_string());
 
         assert!(
-            compact.contains("<Option<String>as::core::default::Default>::default()"),
-            "the Add button must append the inner item type, not the Vec: {compact}"
+            compact.contains("add_matrix(::core::default::Default::default())"),
+            "the Add button must append an inferred default of the inner item type, not the Vec: {compact}"
+        );
+        assert!(
+            !compact.contains("Option<String>as::core::default::Default"),
+            "the Add button must not name the inner item type in a qualified default: {compact}"
         );
     }
 
