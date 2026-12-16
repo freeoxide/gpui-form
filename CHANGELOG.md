@@ -103,8 +103,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   needed: check, tests, clippy, fmt, and the `forms-demo` build pass on
   the new stack. Users tracking `master` from git must switch
   `package = "gpui-pre"` to `gpui = "0.3.0"`. The 0.11.0 crates.io
-  pairing (gpui-pre 0.3.9, gpui-kit 0.8.1) is unchanged. Write-up:
-  [blog/2026-12-16-official-gpui-0-3-0.md](blog/2026-12-16-official-gpui-0-3-0.md).
+  pairing (gpui-pre 0.3.9, gpui-kit 0.8.1) is unchanged.
 - **Breaking (0.x minor): schema payload shapes.** `ComponentsBehaviour::Custom`
   unit → `ComponentsBehaviour::Custom(CustomComponentBehaviour)` and
   `ComponentsBehaviour::DatePicker` unit →
