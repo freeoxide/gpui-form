@@ -49,7 +49,7 @@ Per-field runtime behavior metadata with payloads for:
 - radio behavior (`RadioBehaviour { horizontal }`; value-only kind)
 - slider behavior (`SliderBehaviour { min, max, step }` as canonical token
   strings, with `min_f32()`/`max_f32()`/`step_f32()` parse helpers;
-  subscribable but *not* `Focusable` in gpui-kit 0.13)
+  subscribable but *not* `Focusable` in gpui-kit 1.0)
 - date-picker behavior (`DatePickerBehaviour { min, max }` canonical strings)
 - custom behavior (`CustomComponentBehaviour { display_name, clearable,
   suggested_imports: &'static [&'static str], render_hint, wrapper }` with

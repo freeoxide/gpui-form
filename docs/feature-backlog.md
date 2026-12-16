@@ -588,9 +588,9 @@ component library.
 ### Textarea mapping
 
 > **Status: shipped.** `component(textarea)` (optional `min_rows`/`max_rows`)
-> maps to gpui-kit 0.13 `Entity<TextareaState>` with `auto_grow` bounds;
+> maps to gpui-kit 1.0 `Entity<TextareaState>` with `auto_grow` bounds;
 > `TextareaBehaviour { min_rows, max_rows }` in schema/prototyping. Note
-> `TextareaState` has no `.validate(...)` builder in gpui-kit 0.13, so codegen
+> `TextareaState` has no `.validate(...)` builder in gpui-kit 1.0, so codegen
 > emits no validate chain for textarea.
 
 ```rs
@@ -618,7 +618,7 @@ dropdown is too heavy.
 > maps to gpui-kit `Entity<SliderState>` (`SliderState::new()` chaining
 > `.min/.max/.step` + field default); `SliderBehaviour` carries canonical
 > bound strings (`min_f32()`/`max_f32()`/`step_f32()` helpers). Not
-> `Focusable` in gpui-kit 0.13.
+> `Focusable` in gpui-kit 1.0.
 
 ```rs
 #[gpui_form(component(slider(min = 0, max = 100, step = 5)))]

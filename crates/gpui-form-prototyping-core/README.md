@@ -88,7 +88,7 @@ consumers that own a richer input builder; the v1 generator does not render it
 itself. Layout hints on skipped fields are ignored (no `FieldVariant` is
 emitted for them).
 
-Newer generators (gpui-kit 0.13):
+Newer generators (gpui-kit 1.0):
 
 - `textarea`: entity + `InputEvent::Change` handling mirroring `input`,
   rendering `Textarea::new(&self.fields.<field>_textarea)`; row bounds live in
@@ -98,7 +98,7 @@ Newer generators (gpui-kit 0.13):
   over `EnumIter`, `on_change` writes the holder value. No entity/subscription.
 - `slider`: entity via codegen's `{field}_slider` constructor, `SliderEvent::Change`
   assigns `value.end() as <FieldType>`, prefilled from the holder; not
-  `Focusable` in gpui-kit 0.13, so no focus wiring.
+  `Focusable` in gpui-kit 1.0, so no focus wiring.
 - `date_picker` bounds and `phone_input` region/country need no extra
   prototyping tokens — they live in the codegen constructors.
 

@@ -28,11 +28,11 @@ pub enum ComponentKind {
     Custom,
     DatePicker,
     FilePicker,
-    /// A multi-line text field (`Entity<TextareaState>` in gpui-kit 0.13).
+    /// A multi-line text field (`Entity<TextareaState>` in gpui-kit 1.0).
     Textarea,
     /// A value-only radio group (no state entity; like Checkbox/Switch).
     Radio,
-    /// A slider (`Entity<SliderState>` in gpui-kit 0.13).
+    /// A slider (`Entity<SliderState>` in gpui-kit 1.0).
     Slider,
     /// A field whose type is itself a `#[derive(GpuiForm)]` struct, composed
     /// through the nested form's own generated holder. Value-only: renders no
@@ -74,7 +74,7 @@ impl ComponentKind {
         )
     }
 
-    /// `SliderState` is not `Focusable` in gpui-kit 0.13 (the styled widget
+    /// `SliderState` is not `Focusable` (the styled widget
     /// owns its focus handle) and `Radio` is value-only with no entity, so
     /// neither joins this set; `TextareaState` is focusable like `InputState`.
     pub const fn focusable(self) -> bool {
@@ -557,7 +557,7 @@ mod tests {
         assert!(kind.subscribable());
         assert!(
             !kind.focusable(),
-            "SliderState is not Focusable in gpui-kit 0.13"
+            "SliderState is not Focusable in gpui-kit 1.0"
         );
         assert!(!kind.default_wraps_in_option());
         assert_eq!(kind.component_name(), "slider");

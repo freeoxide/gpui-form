@@ -701,7 +701,7 @@ use the pure `validate_optional_*` / `validate_required_*` helpers directly.
 ## Localization (rust-i18n)
 
 Localization is backed by [`rust-i18n`](https://github.com/longbridge/rust-i18n)
-major 4 (`4.2.1` in this workspace) — the same backend `gpui-kit` 0.13
+major 4 (`4.2.1` in this workspace), the same backend `gpui-kit` 1.0
 components use, so widget text and form text share ONE active locale.
 
 Locale files live under `locales/` in your crate, one YAML file per locale,

@@ -3082,7 +3082,7 @@ mod tests {
         assert!(tokens.contains("6usize"), "{tokens}");
         assert!(
             !tokens.contains("validate"),
-            "TextareaState has no .validate builder in gpui-kit 0.13: {tokens}"
+            "TextareaState has no .validate builder in gpui-kit 1.0: {tokens}"
         );
         assert!(
             layout

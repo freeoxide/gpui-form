@@ -115,8 +115,9 @@ as part of §2's driver, never as a core timer.
 flags exist, but entities live on `<Name>FormFields`, not on the headless
 `<Name>FormState` facade — putting `Window`-taking methods on the facade
 would break its GPUI-free posture (parity D1/D2). Per-kind `Focusable`
-parity in gpui-kit 0.13 is only partly verified (`TextareaState` is
+parity was only partly verified against gpui-kit 0.13 (`TextareaState` is
 focusable like `InputState`; `SliderState` is not; `Radio` is value-only;
+that check needs a recheck against gpui-kit 1.0 before coverage is claimed;
 `DatePicker` is excluded from `focusable()` today). The first errored field
 may be a list-item or nested-root path with **no entity at all**.
 
@@ -137,7 +138,7 @@ App-level today works: `entity.update(cx, |s, cx| s.focus(window, cx))`.
 
 **Recommended default:** A, with "skip entity-less paths, continue to the
 next errored path" as the fallback policy; verify per-kind `Focusable`
-impls in gpui-kit 0.13 before claiming coverage.
+impls in gpui-kit 1.0 first.
 
 ## 5. Per-field reset to the declared `default = ...`
 
