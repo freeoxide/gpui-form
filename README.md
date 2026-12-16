@@ -15,6 +15,17 @@ It is designed for three things:
 1. Runtime helpers, metadata, and prototyping support around the derive-based
    workflow.
 
+## Repository lineage
+
+This repository ([`freeoxide/gpui-form`](https://github.com/freeoxide/gpui-form))
+is the canonical `origin` for this project and follows an independent path:
+it is not synced with, merged from, or upstreamed to the original
+[`stayhydated/gpui-form`](https://github.com/stayhydated/gpui-form)
+repository. The two histories diverged in August 2026 and have been
+developed separately since, so there is no merge path to the original
+upstream. Take releases, issue reports, and contributions against this
+repository, on branch `master`.
+
 ## Compatibility
 
 | `freeoxide-gpui-form` | `gpui-kit` | `gpui` |
