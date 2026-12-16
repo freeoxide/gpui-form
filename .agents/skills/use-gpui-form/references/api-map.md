@@ -10,7 +10,7 @@ the repository root `README.md` (single source) — do not transcribe them here.
 | `freeoxide-gpui-form` | `gpui-kit` | `gpui` |
 | :------------------- | :--------- | :-------------------- |
 | `0.11` (crates.io)   | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
-| `master` (git)       | `0.13.0`   | `0.3.16` (`gpui-pre`) |
+| `master` (git)       | `1.0.0`    | `0.3.0`             |
 
 `master` additionally tracks workspace `jiff` 1.0 and MSRV Rust 1.95.
 

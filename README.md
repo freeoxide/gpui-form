@@ -31,7 +31,7 @@ repository, on branch `master`.
 | `freeoxide-gpui-form` | `gpui-kit` | `gpui` |
 | :------------------- | :--------- | :-------------------- |
 | `0.11` (crates.io)   | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
-| `master` (git)       | `0.13.0`   | `0.3.16` (`gpui-pre`) |
+| `master` (git)       | `1.0.0`    | `0.3.0`             |
 
 The `master` row also tracks workspace `jiff` 1.0 and MSRV Rust 1.95.
 
@@ -61,11 +61,11 @@ freeoxide-gpui-form = "0.11"
 ```
 
 To track `master` instead of a release, pair it with the current stack
-(`gpui-kit` 0.13.0 / `gpui-pre` 0.3.16):
+(`gpui-kit` 1.0.0 / `gpui` 0.3.0):
 
 ```toml
-gpui = { package = "gpui-pre", version = "0.3.16" }
-gpui-kit = "0.13.0"
+gpui = "0.3.0"
+gpui-kit = "1.0.0"
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
 # Features work the same way, e.g.:
 # freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma", "phone", "serde"] }
