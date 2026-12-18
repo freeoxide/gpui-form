@@ -15,12 +15,23 @@ It is designed for three things:
 1. Runtime helpers, metadata, and prototyping support around the derive-based
    workflow.
 
+## Repository lineage
+
+This repository ([`freeoxide/gpui-form`](https://github.com/freeoxide/gpui-form))
+is the canonical `origin` for this project and follows an independent path:
+it is not synced with, merged from, or upstreamed to the original
+[`stayhydated/gpui-form`](https://github.com/stayhydated/gpui-form)
+repository. The two histories diverged in August 2026 and have been
+developed separately since, so there is no merge path to the original
+upstream. Take releases, issue reports, and contributions against this
+repository, on branch `master`.
+
 ## Compatibility
 
 | `freeoxide-gpui-form` | `gpui-kit` | `gpui` |
 | :------------------- | :--------- | :-------------------- |
 | `0.11` (crates.io)   | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
-| `master` (git)       | `0.13.0`   | `0.3.16` (`gpui-pre`) |
+| `master` (git)       | `1.0.0`    | `0.3.0`             |
 
 The `master` row also tracks workspace `jiff` 1.0 and MSRV Rust 1.95.
 
@@ -50,11 +61,11 @@ freeoxide-gpui-form = "0.11"
 ```
 
 To track `master` instead of a release, pair it with the current stack
-(`gpui-kit` 0.13.0 / `gpui-pre` 0.3.16):
+(`gpui-kit` 1.0.0 / `gpui` 0.3.0):
 
 ```toml
-gpui = { package = "gpui-pre", version = "0.3.16" }
-gpui-kit = "0.13.0"
+gpui = "0.3.0"
+gpui-kit = "1.0.0"
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
 # Features work the same way, e.g.:
 # freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma", "phone", "serde"] }
@@ -690,7 +701,7 @@ use the pure `validate_optional_*` / `validate_required_*` helpers directly.
 ## Localization (rust-i18n)
 
 Localization is backed by [`rust-i18n`](https://github.com/longbridge/rust-i18n)
-major 4 (`4.2.1` in this workspace) — the same backend `gpui-kit` 0.13
+major 4 (`4.2.1` in this workspace), the same backend `gpui-kit` 1.0
 components use, so widget text and form text share ONE active locale.
 
 Locale files live under `locales/` in your crate, one YAML file per locale,

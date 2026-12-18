@@ -83,7 +83,7 @@ Important parse-time responsibilities:
   canonical strings
 - `textarea(...)` layout emits `Entity<TextareaState>` and chains
   `auto_grow(min, max)` / `(min, min)` / `(1, max)` by which bounds are set.
-  gpui-kit 0.13 `TextareaState` has **no** `.validate(...)` builder (that
+  gpui-kit 1.0 `TextareaState` has **no** `.validate(...)` builder (that
   lives only on the single-line `InputMode` impl), so no validate chain is
   emitted — unlike `input.rs`
 - `radio(...)` layout is a no-op (value-only kind: no entity, no subscription)

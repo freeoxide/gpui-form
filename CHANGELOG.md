@@ -98,6 +98,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   gpui-pre 0.3.16 still pulls a transitive jiff 0.2, so two jiff lines
   coexist in the lock.) forms-demo detaches the kit `open_window` Task via
   `.detach_and_log_err(cx)`.
+- GPUI stack: `gpui-pre` 0.3.16 → official `gpui` 0.3.0 on crates.io,
+  `gpui-kit` 0.13.0 → 1.0.0 (PR #22). No workspace code changes were
+  needed: check, tests, clippy, fmt, and the `forms-demo` build pass on
+  the new stack. Users tracking `master` from git must switch
+  `package = "gpui-pre"` to `gpui = "0.3.0"`. The 0.11.0 crates.io
+  pairing (gpui-pre 0.3.9, gpui-kit 0.8.1) is unchanged.
 - **Breaking (0.x minor): schema payload shapes.** `ComponentsBehaviour::Custom`
   unit → `ComponentsBehaviour::Custom(CustomComponentBehaviour)` and
   `ComponentsBehaviour::DatePicker` unit →

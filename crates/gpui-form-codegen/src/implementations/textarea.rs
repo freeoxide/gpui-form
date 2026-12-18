@@ -21,10 +21,10 @@ impl super::ComponentLayout for TextareaComponent {
         };
 
         // TextareaState::auto_grow(min, max) is the only public row-bound
-        // builder in gpui-kit 0.13 (rows() is doc-hidden). Mapping:
+        // builder in gpui-kit 1.0 (rows() is doc-hidden). Mapping:
         // both bounds -> auto_grow(min, max); only min_rows ->
         // auto_grow(min, usize::MAX); only max_rows -> auto_grow(1, max).
-        // In gpui-base 0.13 LayoutMode::AutoGrow stores rows/min/max and
+        // In gpui-base 1.0 LayoutMode::AutoGrow stores rows/min/max and
         // update_auto_grow only clamps the wrapped line count to
         // [min, max] via set_rows -- max is purely a clamp, nothing is
         // pre-allocated per max row, and other modes report usize::MAX

@@ -117,7 +117,7 @@ impl FieldCodeGenerator for NestedCodeGenerator {
             }
         };
 
-        // v_form().child(_) takes impl Into<Field> (gpui-component 0.13
+        // v_form().child(_) takes impl Into<Field> (gpui-component 1.0
         // Form::child), so the group container must be wrapped in a
         // label-less field(); a bare div()/Collapsible does not convert
         // into Field. The inner field() carries the label/description

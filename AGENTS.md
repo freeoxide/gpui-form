@@ -26,6 +26,28 @@ Its priorities are:
 2. **Ergonomics**: keep `#[derive(GpuiForm)]` and related attributes concise enough for normal application structs.
 3. **Developer experience**: support inventory-driven prototyping, custom components, and layered crates that can be used directly when needed.
 
+## Repository Lineage
+
+This workspace follows a totally different path from the original
+`gpui-form` project. The remotes are not interchangeable:
+
+- `origin` — `freeoxide/gpui-form`. Canonical remote. The default branch
+  is `master` (there is no `main`). Base all work, PRs, and merged checks
+  on `origin/master`.
+- `fork` — `hmziqagent/gpui-form`. Personal fork used to open PRs into
+  `origin`.
+- `upstream` — `stayhydated/gpui-form`, the original project. The two
+  histories diverged in August 2026 (common ancestor `30a6995`) and have
+  been developed independently since; `upstream/master` is neither a base
+  nor a target, and syncing from it is not possible.
+
+Never take actions against the `upstream` path: do not merge, rebase, or
+cherry-pick `upstream` into this workspace, do not push to `upstream`, and
+do not open PRs targeting `upstream`. Fetching `upstream` for read-only
+comparison is fine; integrating it is not. When checking whether a branch
+is merged, check against `origin/master` — never against `upstream/master`
+or a nonexistent `main`.
+
 ## Quick Decision Flow
 
 Before editing, classify the change:

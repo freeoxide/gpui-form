@@ -21,7 +21,7 @@ impl super::ComponentLayout for InputComponent {
         };
 
         // No per-keystroke .validate(...) gate: InputState::validate runs
-        // on every keystroke in gpui-base 0.13, so a full parse check
+        // on every keystroke in gpui-base 1.0, so a full parse check
         // (value.parse::<T>().is_ok()) would reject partial prefixes
         // (e.g. "192." for Ipv4Addr) and revert typing. General text
         // inputs stay ungated; numeric inputs use NumberInputComponent

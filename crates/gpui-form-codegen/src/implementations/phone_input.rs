@@ -21,7 +21,7 @@ impl super::ComponentLayout for PhoneInputComponent {
         };
 
         // InputState::validate is a per-keystroke edit gate in gpui-base
-        // 0.13, so full phonenumber validation must NOT run here: it
+        // 1.0, so full phonenumber validation must NOT run here: it
         // rejects partial prefixes (e.g. "+", "4") and reverts every
         // keystroke. Use the prefix-safe draft character filter instead;
         // full validation happens at the value layer. region /

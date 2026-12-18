@@ -15,7 +15,7 @@ unchanged.
 | `freeoxide-gpui-form` | `gpui-kit` | `gpui` |
 | :------------------- | :--------- | :-------------------- |
 | `0.11` (crates.io)   | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
-| `master` (git)       | `0.13.0`   | `0.3.16` (`gpui-pre`) |
+| `master` (git)       | `1.0.0`    | `0.3.0`             |
 
 ## Installation
 
@@ -24,8 +24,8 @@ unchanged.
 gpui = { package = "gpui-pre", version = "0.3.9" }
 gpui-kit = "0.8.1"
 # master (git) instead pairs with:
-# gpui = { package = "gpui-pre", version = "0.3.16" }
-# gpui-kit = "0.13.0"
+# gpui = "0.3.0"
+# gpui-kit = "1.0.0"
 freeoxide-gpui-form = "0.11"
 ```
 
