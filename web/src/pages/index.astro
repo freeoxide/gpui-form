@@ -31,27 +31,15 @@ import site, { repository } from "../site.ts";
     </Fragment>
   </ProductHero>
 
-  <Section
-    id="try"
-    title="Edit the form, read the state"
-    lede="A browser sketch of the form this struct describes. The readout shows what UserProfileFormState reports as you type."
-  >
+  <Section id="try" layout="stack" title="Edit the form, read the state">
     <StructForm />
   </Section>
 
-  <Section
-    id="generated"
-    title="What the derive writes"
-    lede="These are the types generated for UserProfile, with paths shortened and bodies left out."
-  >
+  <Section id="generated" layout="stack" title="What the derive writes">
     <GeneratedTypes />
   </Section>
 
-  <Section
-    id="wiring"
-    title="You keep the view"
-    lede="The derive builds state and constructors. Rendering, events, and saving stay in your code."
-  >
+  <Section id="wiring" layout="stack" title="You keep the view">
     <div class="grid gap-6 lg:grid-cols-2">
       <CodeBlock class="min-w-0" label="Build an entity and listen to it" code={wiring} lang="rust" />
       <CodeBlock class="min-w-0" label="Save only when something changed" code={saving} lang="rust" />
@@ -60,6 +48,7 @@ import site, { repository } from "../site.ts";
 
   <Section
     id="components"
+    layout="stack"
     title="Pick a component per field"
     more={{ label: "Component reference", href: "/docs/components/" }}
   >
@@ -68,8 +57,8 @@ import site, { repository } from "../site.ts";
 
   <Section
     id="versions"
+    layout="stack"
     title="Release or master"
-    lede="The crates.io release and the master branch target different GPUI versions."
     more={{ label: "Installation", href: "/docs/installation/" }}
   >
     <DataTable columns={versionColumns} rows={versionRows} accent={1} />
