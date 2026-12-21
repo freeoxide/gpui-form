@@ -1,7 +1,2 @@
 @import "tailwindcss";
 @import "#brand/styles/index.css";
-
-/* why: keep cards flush with the dark canvas until brand-core 0.3.4 ships. */
-.dark {
-  --card: var(--background);
-}
