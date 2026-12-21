@@ -6,5 +6,5 @@ export default defineConfig({
   site: site.url,
   output: "static",
   trailingSlash: "always",
-  integrations: [brand({ site: "./src/site.ts", check: "error" })],
+  integrations: [brand({ site: "./src/site.ts", check: "error", search: true })],
 });

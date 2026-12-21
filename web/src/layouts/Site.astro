@@ -2,14 +2,16 @@
 import "../styles/global.css";
 import SiteLayout from "#brand/blocks/site/site-layout.astro";
 import type { SiteLayoutProps } from "@hmziqrs/brand-core/props";
+import SiteNav from "../components/site-nav.astro";
 import { latest } from "../lib/release.ts";
 
 type Props = Pick<SiteLayoutProps, "head" | "rhythm">;
 
 const { head, rhythm = "page" } = Astro.props;
-const status = latest ? { label: `Latest release ${latest.v}`, href: "/changelog/" } : undefined;
+const status = latest ? { label: `v${latest.v}`, href: "/changelog/" } : undefined;
 ---
 
-<SiteLayout head={head} rhythm={rhythm} nav={{ sticky: true }} footer={{ status }}>
+<SiteLayout head={head} rhythm={rhythm} footer={{ status }}>
+  <SiteNav slot="header" />
   <slot />
 </SiteLayout>
