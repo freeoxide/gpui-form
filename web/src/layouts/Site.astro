@@ -10,6 +10,6 @@ const { head, rhythm = "page" } = Astro.props;
 const status = latest ? { label: `Latest release ${latest.v}`, href: "/changelog/" } : undefined;
 ---
 
-<SiteLayout head={head} rhythm={rhythm} footer={{ status }}>
+<SiteLayout head={head} rhythm={rhythm} nav={{ sticky: true }} footer={{ status }}>
   <slot />
 </SiteLayout>

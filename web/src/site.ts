@@ -58,7 +58,7 @@ export default defineSite({
   },
   socials: [{ platform: "github", href: repository }],
   feeds: { rss: "/feed.xml", title: "gpui-form releases" },
-  sitemap: "/sitemap.xml",
+  sitemap: "/sitemap-index.xml",
   software: { applicationCategory: "DeveloperApplication", operatingSystem: "macOS, Linux" },
   og: { image: { src: "/og.png", width: 1200, height: 630, alt: "gpui-form: typed forms for GPUI" } },
   icons: { dir: "./icons" },

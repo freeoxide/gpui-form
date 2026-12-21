@@ -1,6 +1,6 @@
 {
-  "name": "Paperplane",
-  "short_name": "Paperplane",
+  "name": "gpui-form",
+  "short_name": "gpui-form",
   "icons": [
     {
       "src": "icon-192.png",

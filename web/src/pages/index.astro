@@ -4,7 +4,6 @@ import { siGithub } from "@hmziqrs/brand-core/brand-icons";
 import ProductHero from "#brand/blocks/sections/product-hero.astro";
 import Section from "#brand/blocks/site/section.astro";
 import BrandIcon from "#brand/components/brand-icon.astro";
-import ShaderMaterial from "#brand/components/shader-material.astro";
 import CodeBlock from "#brand/components/code-block.astro";
 import DataTable from "#brand/components/data-table.astro";
 import { Button } from "#brand/starwind/button/index.ts";
@@ -23,12 +22,10 @@ import site, { repository } from "../site.ts";
     accent="from your Rust structs."
     lede="Annotate the fields, derive GpuiForm, and get the entities, state, validation, and field paths a form needs."
     install="cargo add freeoxide-gpui-form"
-    class="-mt-16 md:-mt-24"
   >
-    <ShaderMaterial wash slot="stage" preset="copper-sweep" opacity={0.5} />
     <Fragment slot="actions">
       <Button href="/docs/quick-start/" size="lg">Quick start<ArrowRight data-icon="inline-end" /></Button>
-      <Button href={repository} size="lg" variant="outline" class="bg-background">
+      <Button href={repository} size="lg" variant="outline">
         <BrandIcon icon={siGithub} data-icon="inline-start" />GitHub
       </Button>
     </Fragment>
