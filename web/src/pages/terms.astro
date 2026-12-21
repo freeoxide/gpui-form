@@ -1,0 +1,13 @@
+---
+import LegalPage from "#brand/blocks/content/legal-page.astro";
+import { brandkit_pages_head_terms_description } from "$paraglide/messages/brandkit_pages_head_terms_description.js";
+import Site from "../layouts/Site.astro";
+import { headTitle, legalDocs } from "../lib/pages.ts";
+import site from "../site.ts";
+
+const description = brandkit_pages_head_terms_description({ siteName: site.name });
+---
+
+<Site head={{ title: headTitle("Terms"), description }}>
+  <LegalPage docs={legalDocs.filter(({ id }) => id === "terms")} />
+</Site>

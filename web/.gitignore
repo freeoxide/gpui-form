@@ -1,0 +1,9 @@
+dist/
+.astro/
+node_modules/
+.cloudflare/
+src/paraglide/
+project.inlang/cache/
+.env
+.env.*
+!.env.example

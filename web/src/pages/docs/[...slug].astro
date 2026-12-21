@@ -1,0 +1,27 @@
+---
+import "../../styles/global.css";
+import DocsLayout from "#brand/blocks/content/docs-layout.astro";
+import { docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
+import { render } from "astro:content";
+import { docsSite, publishedDocs } from "../../lib/docs.ts";
+
+export async function getStaticPaths() {
+  const entries = await publishedDocs();
+  const [first] = entries;
+  return [
+    ...(first ? [{ params: { slug: undefined }, props: { entry: first } }] : []),
+    ...entries.map((entry) => ({ params: { slug: entry.id }, props: { entry } })),
+  ];
+}
+
+const { entry } = Astro.props;
+const docs = await docsSite();
+const page = Object.values(docs.pages).find(({ slug }) => slug === entry.id);
+if (!page) throw new Error(`No docs page for ${entry.id}`);
+
+const { Content } = await render(entry);
+---
+
+<DocsLayout site={docs} page={page} path={`/docs/${entry.id}/`} toc={docsTocFromMarkdown(entry.body ?? "")}>
+  <Content />
+</DocsLayout>

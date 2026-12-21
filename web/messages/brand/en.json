@@ -1,0 +1,23 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "brandkit_pages_contact_lede": "Questions about {siteName}, a bug, or a form it cannot express yet? Open an issue on GitHub so the answer stays searchable.",
+  "brandkit_pages_contact_replies_note": "Include the struct, its attributes, and the compiler or runtime output.",
+  "brandkit_pages_head_contact_description": "Report a bug, ask a question, or propose a change to {siteName} on GitHub.",
+  "brandkit_pages_head_privacy_description": "What {siteName} collects, what it does not collect, and what the host processes.",
+  "brandkit_pages_privacy_short": "{siteName} is a static site with no accounts, no analytics, and no advertising trackers.",
+  "brandkit_pages_privacy_collect_intro": "{siteName} runs no analytics. Serving a page still involves:",
+  "brandkit_pages_privacy_collect_item_1": "The page requested",
+  "brandkit_pages_privacy_collect_item_2": "The IP address the request came from",
+  "brandkit_pages_privacy_collect_item_3": "The browser and operating system named in the request",
+  "brandkit_pages_privacy_collect_item_4": "The referring page, when the browser sends one",
+  "brandkit_pages_privacy_collect_item_5": "The time of the request",
+  "brandkit_pages_privacy_collect_title": "What serving a page involves",
+  "brandkit_pages_privacy_storage_body": "[{siteUrl}]({siteUrl}) saves your light or dark theme choice in the browser's local storage. The choice stays on your device.",
+  "brandkit_pages_privacy_storage_cookies": "{siteName} sets no cookies of its own. Clearing site data in your browser resets the theme.",
+  "brandkit_pages_privacy_analytics_title": "How request data is used",
+  "brandkit_pages_privacy_analytics_body": "Request data is used to deliver {siteName} and protect it from abuse. It is not used to build visitor profiles.",
+  "brandkit_pages_privacy_third_party_body": "Cloudflare hosts and delivers this site, and processes technical request data to do so. See the [Cloudflare privacy policy](https://www.cloudflare.com/privacypolicy/).",
+  "brandkit_pages_privacy_choices_item_1": "Browse in a private window",
+  "brandkit_pages_privacy_choices_item_2": "Clear this site's data in your browser",
+  "brandkit_pages_privacy_choices_item_3": "Read the docs from the repository instead"
+}

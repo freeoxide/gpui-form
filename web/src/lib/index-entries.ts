@@ -1,0 +1,46 @@
+import type { SiteEntry } from "@hmziqrs/brand-core/site-index";
+import site, { repository } from "../site.ts";
+import { locale, publishedDocs } from "./docs.ts";
+import { installSnippet, quickStart } from "./examples.ts";
+import { changelog, changelogDescription } from "./release.ts";
+
+const homeBody = [
+  site.description ?? "",
+  "## Install",
+  `\`\`\`toml\n${installSnippet}\n\`\`\``,
+  "## Quick start",
+  `\`\`\`rust\n${quickStart}\n\`\`\``,
+  `Source: ${repository}`,
+].join("\n\n");
+
+const pages: readonly Pick<SiteEntry, "slug" | "title" | "description" | "path" | "body">[] = [
+  { slug: "", title: site.name, description: site.description, path: "/", body: homeBody },
+  {
+    slug: "changelog",
+    title: "Changelog",
+    description: changelogDescription,
+    path: "/changelog/",
+    body: changelog.replace(/^# .*\n/, ""),
+  },
+  { slug: "contact", title: "Contact", description: "Where to report bugs and ask.", path: "/contact/", body: "" },
+  { slug: "privacy", title: "Privacy", description: "What this site processes.", path: "/privacy/", body: "" },
+  { slug: "terms", title: "Terms", description: "Terms for the site and software.", path: "/terms/", body: "" },
+];
+
+export async function siteEntries(): Promise<SiteEntry[]> {
+  const docs = await publishedDocs();
+  return [
+    ...pages.map((page) => ({ ...page, kind: "page", locales: [locale] })),
+    ...docs.map(({ id, data, body }) => ({
+      slug: `docs/${id}`,
+      kind: "docs",
+      title: data.title,
+      description: data.lede,
+      path: `/docs/${id}/`,
+      locales: [locale],
+      body: body ?? "",
+      section: data.group,
+      order: data.order,
+    })),
+  ];
+}

@@ -1,0 +1,17 @@
+@import "tailwindcss";
+@import "@hmziqrs/brand-core/theme.css";
+@import "#brand/styles/base.css";
+
+@layer components {
+  .heading-anchor {
+    margin-inline-start: 0.5rem;
+    color: var(--muted-foreground);
+    text-decoration: none;
+    opacity: 0;
+  }
+
+  :is(h2, h3, h4):hover > .heading-anchor,
+  .heading-anchor:focus-visible {
+    opacity: 1;
+  }
+}

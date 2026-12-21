@@ -1,0 +1,5 @@
+{
+  "$schema": "https://inlang.com/schema/inlang-message-format",
+  "privacy_contact": "For a privacy question about {siteName}, open an [issue on GitHub]({issuesUrl}). Changes to this policy update the date above.",
+  "terms_contact": "For questions about these terms, open an [issue on GitHub]({issuesUrl})."
+}

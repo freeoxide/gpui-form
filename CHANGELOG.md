@@ -67,6 +67,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Skipped-field lint fix: generated `into_original` always carries
   `#[allow(clippy::too_many_arguments, reason = "form reconstruction takes each skipped source field from its application owner")]`.
 
+- A project website in `web/`: landing page, docs, and this changelog, with
+  `web` (checks) and `deploy-web` (Cloudflare) workflows.
 - A scheduled `cache-cleanup` workflow prunes Actions caches not accessed
   for 72 hours (daily cron, plus manual dispatch that accepts a custom
   window or 0 for a full purge), keeping the shared cache store from

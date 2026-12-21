@@ -1,0 +1,50 @@
+{
+  "name": "gpui-form-web",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "packageManager": "bun@1.5.0",
+  "imports": {
+    "#brand/*": "@hmziqrs/brand-astro/*"
+  },
+  "scripts": {
+    "dev": "astro dev",
+    "build": "astro build",
+    "preview": "astro preview",
+    "check-types": "astro check --minimumFailingSeverity hint",
+    "lint": "astro sync >/dev/null && bun lint --no-script --type-aware --deny-warnings --report-unused-disable-directives-severity=error",
+    "fmt": "bun fmt --no-script",
+    "fmt:check": "bun fmt --no-script --check",
+    "brand:check": "bunx --bun hmziq-brand check",
+    "brand:check:source": "bunx --bun hmziq-brand check --no-html",
+    "doctor": "bunx --bun hmziq-brand doctor",
+    "test": "bun test",
+    "deploy": "bun run build && cf deploy ./dist",
+    "deploy:preview": "bun run build && cf previews deploy ./dist",
+    "deploy:dry": "bun run build && cf deploy ./dist --dry-run",
+    "i18n:check": "bunx --bun hmziq-brand i18n --project project.inlang --outdir src/paraglide --strict"
+  },
+  "dependencies": {
+    "@hmziqrs/brand-astro": "0.3.2",
+    "@hmziqrs/brand-core": "0.3.2",
+    "@hmziqrs/brand-textures": "0.3.2",
+    "@lucide/astro": "^1.48.0",
+    "astro": "^7.5.2"
+  },
+  "devDependencies": {
+    "@astrojs/check": "^0.9.12",
+    "@hmziqrs/brand-check": "0.3.2",
+    "@inlang/paraglide-js": "3.5.1",
+    "@inlang/plugin-message-format": "4.6.4",
+    "@resvg/resvg-js": "2.6.2",
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/bun": "^1.4.4",
+    "cf": "1.1.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "~6.0.3"
+  },
+  "trustedDependencies": [
+    "esbuild",
+    "sharp"
+  ]
+}

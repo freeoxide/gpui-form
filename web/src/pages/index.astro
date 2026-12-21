@@ -1,0 +1,80 @@
+---
+import { ArrowRight } from "@lucide/astro";
+import { siGithub } from "@hmziqrs/brand-core/brand-icons";
+import ProductHero from "#brand/blocks/sections/product-hero.astro";
+import Section from "#brand/blocks/site/section.astro";
+import BrandIcon from "#brand/components/brand-icon.astro";
+import ShaderMaterial from "#brand/components/shader-material.astro";
+import CodeBlock from "#brand/components/code-block.astro";
+import DataTable from "#brand/components/data-table.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import ComponentGallery from "../components/ComponentGallery.astro";
+import GeneratedTypes from "../components/GeneratedTypes.astro";
+import StructForm from "../components/StructForm.astro";
+import Site from "../layouts/Site.astro";
+import { saving, versionColumns, versionRows, wiring } from "../lib/examples.ts";
+import site, { repository } from "../site.ts";
+---
+
+<Site head={{ title: "gpui-form · Typed forms for GPUI", description: site.description }} rhythm="landing">
+  <ProductHero
+    layout="centered"
+    title="Typed forms for GPUI, from your Rust structs."
+    accent="from your Rust structs."
+    lede="Annotate the fields, derive GpuiForm, and get the entities, state, validation, and field paths a form needs."
+    install="cargo add freeoxide-gpui-form"
+    class="-mt-16 md:-mt-24"
+  >
+    <ShaderMaterial wash slot="stage" preset="copper-sweep" opacity={0.5} />
+    <Fragment slot="actions">
+      <Button href="/docs/quick-start/" size="lg">Quick start<ArrowRight data-icon="inline-end" /></Button>
+      <Button href={repository} size="lg" variant="outline" class="bg-background">
+        <BrandIcon icon={siGithub} data-icon="inline-start" />GitHub
+      </Button>
+    </Fragment>
+  </ProductHero>
+
+  <Section
+    id="try"
+    title="Edit the form, read the state"
+    lede="A browser sketch of the form this struct describes. The readout shows what UserProfileFormState reports as you type."
+  >
+    <StructForm />
+  </Section>
+
+  <Section
+    id="generated"
+    title="What the derive writes"
+    lede="These are the types generated for UserProfile, with paths shortened and bodies left out."
+  >
+    <GeneratedTypes />
+  </Section>
+
+  <Section
+    id="wiring"
+    title="You keep the view"
+    lede="The derive builds state and constructors. Rendering, events, and saving stay in your code."
+  >
+    <div class="grid gap-6 lg:grid-cols-2">
+      <CodeBlock class="min-w-0" label="Build an entity and listen to it" code={wiring} lang="rust" />
+      <CodeBlock class="min-w-0" label="Save only when something changed" code={saving} lang="rust" />
+    </div>
+  </Section>
+
+  <Section
+    id="components"
+    title="Pick a component per field"
+    more={{ label: "Component reference", href: "/docs/components/" }}
+  >
+    <ComponentGallery />
+  </Section>
+
+  <Section
+    id="versions"
+    title="Release or master"
+    lede="The crates.io release and the master branch target different GPUI versions."
+    more={{ label: "Installation", href: "/docs/installation/" }}
+  >
+    <DataTable columns={versionColumns} rows={versionRows} accent={1} />
+  </Section>
+</Site>
