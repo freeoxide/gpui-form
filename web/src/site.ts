@@ -20,8 +20,10 @@ export default defineSite({
   copyright: { holder: "freeoxide", href: "https://freeoxide.com" },
   firebase: false,
   github: repository,
+  author: { name: "hmziqrs", symbol: "Hq", href: "https://github.com/hmziqrs" },
   nav: [
     { label: "Docs", href: "/docs/" },
+    { label: "Blog", href: "/blog/" },
     { label: "Components", href: "/docs/components/" },
     { label: "Changelog", href: "/changelog/" },
   ],
@@ -41,6 +43,7 @@ export default defineSite({
       {
         title: "Community",
         links: [
+          { label: "Blog", href: "/blog/" },
           { label: "Changelog", href: "/changelog/" },
           { label: "crates.io", href: "https://crates.io/crates/freeoxide-gpui-form", external: true },
           { label: "docs.rs", href: "https://docs.rs/freeoxide-gpui-form/", external: true },

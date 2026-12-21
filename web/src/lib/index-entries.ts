@@ -2,6 +2,7 @@ import type { SiteEntry } from "@hmziqrs/brand-core/site-index";
 import site, { repository } from "../site.ts";
 import { locale, publishedDocs } from "./docs.ts";
 import { installSnippet, quickStart } from "./examples.ts";
+import { publishedPosts } from "./posts.ts";
 import { changelog, changelogDescription } from "./release.ts";
 
 const homeBody = [
@@ -16,6 +17,13 @@ const homeBody = [
 const pages: readonly Pick<SiteEntry, "slug" | "title" | "description" | "path" | "body">[] = [
   { slug: "", title: site.name, description: site.description, path: "/", body: homeBody },
   {
+    slug: "blog",
+    title: "Blog",
+    description: "Architecture notes and release guides for gpui-form.",
+    path: "/blog/",
+    body: "",
+  },
+  {
     slug: "changelog",
     title: "Changelog",
     description: changelogDescription,
@@ -28,9 +36,21 @@ const pages: readonly Pick<SiteEntry, "slug" | "title" | "description" | "path" 
 ];
 
 export async function siteEntries(): Promise<SiteEntry[]> {
-  const docs = await publishedDocs();
+  const [docs, posts] = await Promise.all([publishedDocs(), publishedPosts()]);
   return [
     ...pages.map((page) => ({ ...page, kind: "page", locales: [locale] })),
+    ...posts.map(({ id, data, body }) => ({
+      slug: `blog/${id}`,
+      kind: "post",
+      title: data.title,
+      description: data.description,
+      path: `/blog/${id}/`,
+      locales: [locale],
+      body: body ?? "",
+      date: data.date,
+      tags: data.tags,
+      section: data.category,
+    })),
     ...docs.map(({ id, data, body }) => ({
       slug: `docs/${id}`,
       kind: "docs",

@@ -1,0 +1,59 @@
+---
+import PostArticle from "#brand/blocks/content/post-article.astro";
+import { tocFrom } from "@hmziqrs/brand-core/scroll-spy";
+import { blogPosting } from "@hmziqrs/brand-core/structured-data";
+import { render } from "astro:content";
+import Site from "../../layouts/Site.astro";
+import { publishedPosts, toPostItem } from "../../lib/posts.ts";
+import site from "../../site.ts";
+
+export async function getStaticPaths() {
+  const entries = await publishedPosts();
+  return Promise.all(
+    entries.map(async (entry) => ({
+      params: { id: entry.id },
+      props: { entry, item: await toPostItem(entry) },
+    })),
+  );
+}
+
+const { entry, item } = Astro.props;
+const { Content, headings } = await render(entry);
+const url = new URL(Astro.url.pathname, site.url).href;
+---
+
+<Site
+  head={{
+    title: `${entry.data.title} · ${site.name}`,
+    description: entry.data.description,
+    type: "article",
+    published: entry.data.date,
+    tags: entry.data.tags,
+    twins: { md: `/blog/${entry.id}.md`, txt: `/blog/${entry.id}.txt` },
+    structuredData: blogPosting({
+      headline: entry.data.title,
+      url,
+      description: entry.data.description,
+      image: new URL(`/og/blog/${entry.id}.png`, site.url).href,
+      datePublished: entry.data.date,
+      author: { name: "hmziqrs", url: "https://hmziq.rs" },
+      publisher: { name: site.name, url: site.url },
+      publisherType: "organization",
+      keywords: entry.data.tags,
+      inLanguage: site.lang,
+    }),
+  }}
+  rhythm="flush"
+>
+  <PostArticle
+    post={item}
+    url={url}
+    toc={tocFrom(headings)}
+    contents="float"
+    header={{ width: "wide", align: "start", coverMode: "band" }}
+    author={site.author}
+    back={{ label: "All posts", href: "/blog/" }}
+  >
+    <Content />
+  </PostArticle>
+</Site>

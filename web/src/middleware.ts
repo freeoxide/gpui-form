@@ -1,12 +1,13 @@
 import { defineMiddleware } from "astro:middleware";
 import { withTrailingSlashes } from "./lib/links.ts";
 
-const pageOgPaths = new Set(["/contact", "/privacy", "/changelog", "/terms"]);
+const pageOgPaths = new Set(["/blog", "/contact", "/privacy", "/changelog", "/terms"]);
 
 const ogPathFor = (pathname: string): string | undefined => {
   const normalized = pathname.replace(/\/$/, "");
   if (normalized === "/docs") return "/og/docs/introduction.png";
   if (/^\/docs\/[\w-]+(?:\/[\w-]+)*$/.test(normalized)) return `/og${normalized}.png`;
+  if (/^\/blog\/[\w-]+(?:\/[\w-]+)*$/.test(normalized)) return `/og${normalized}.png`;
   if (pageOgPaths.has(normalized)) return `/og${normalized}.png`;
   return undefined;
 };
