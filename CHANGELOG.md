@@ -92,6 +92,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   read-only mode — their writes are merge-ref scoped and unreadable by
   master, so saving them only spent quota and the cache-upload rate
   limit.
+- The macOS CI job runs on `macos-15-intel`; GitHub's hosted arm64 macOS
+  pool cancels jobs still queued after 15 minutes under capacity pressure.
+  The `forms-demo-macos` artifact is therefore x86_64.
 
 - GPUI stack train (PRs #18/#19 and companions): `gpui-kit` 0.8.1 → 0.13.0,
   `gpui-pre` 0.3.9 → 0.3.16, workspace `jiff` 0.2 → 1.0. (Note:

@@ -49,7 +49,8 @@ jobs:
         run: sccache --show-stats
 
   macos:
-    runs-on: macos-latest
+    # why: GitHub cancels queued arm64 macOS jobs after 15 minutes when its hosted pool is saturated.
+    runs-on: macos-15-intel
     env:
       SCCACHE_GHA_ENABLED: "true"
       RUSTC_WRAPPER: sccache
