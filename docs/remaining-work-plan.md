@@ -115,11 +115,12 @@ as part of §2's driver, never as a core timer.
 flags exist, but entities live on `<Name>FormFields`, not on the headless
 `<Name>FormState` facade — putting `Window`-taking methods on the facade
 would break its GPUI-free posture (parity D1/D2). Per-kind `Focusable`
-parity was only partly verified against gpui-kit 0.13 (`TextareaState` is
-focusable like `InputState`; `SliderState` is not; `Radio` is value-only;
-that check needs a recheck against gpui-kit 1.0 before coverage is claimed;
-`DatePicker` is excluded from `focusable()` today). The first errored field
-may be a list-item or nested-root path with **no entity at all**.
+parity is verified against gpui-kit 1.0: `InputState`, `TextareaState`
+(`InputBaseState<TextareaMode>`), `SelectState`, `InfiniteSelectState`, and
+`FilePickerState` implement `Focusable`; `SliderState` does not;
+`Checkbox`/`Switch`/`Radio` are value-only; `DatePickerState` implements
+`Focusable` but `DatePicker` is excluded from `focusable()` today. The first
+errored field may be a list-item or nested-root path with **no entity at all**.
 
 **Options.**
 
@@ -137,8 +138,8 @@ App-level today works: `entity.update(cx, |s, cx| s.focus(window, cx))`.
 (focus wiring in scaffolds), `gpui-form-component` (picker focus handles).
 
 **Recommended default:** A, with "skip entity-less paths, continue to the
-next errored path" as the fallback policy; verify per-kind `Focusable`
-impls in gpui-kit 1.0 first.
+next errored path" as the fallback policy; per-kind `Focusable` impls are
+verified against gpui-kit 1.0.
 
 ## 5. Per-field reset to the declared `default = ...`
 
