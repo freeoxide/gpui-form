@@ -6,6 +6,6 @@
     "paths": {
       "$paraglide/*": ["./src/paraglide/*"]
     },
-    "types": ["bun"]
+    "types": ["bun-types"]
   }
 }
