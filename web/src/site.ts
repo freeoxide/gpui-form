@@ -8,7 +8,7 @@ export default defineSite({
   id: "gpui-form",
   url: "https://gpui-form.freeoxide.com",
   trailingSlash: "always",
-  lang: "en-US",
+  lang: "en",
   name: "gpui-form",
   wordmark: "gpui-form",
   maker: "by freeoxide",
