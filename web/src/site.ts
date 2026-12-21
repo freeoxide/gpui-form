@@ -15,7 +15,9 @@ export default defineSite({
   tagline: "Typed forms for GPUI, derived from your Rust structs.",
   description:
     "Derive typed form state, component constructors, validation, and field paths for GPUI from ordinary Rust structs.",
+  credit: false,
   signature: false,
+  copyright: { holder: "freeoxide", href: "https://freeoxide.com" },
   firebase: false,
   github: repository,
   nav: [
@@ -25,7 +27,7 @@ export default defineSite({
   ],
   cta: { label: "Get started", href: "/docs/installation/" },
   footer: {
-    variant: "columns",
+    variant: "calm",
     columns: [
       {
         title: "Documentation",
@@ -55,7 +57,10 @@ export default defineSite({
       },
     ],
   },
-  socials: [{ platform: "github", href: repository }],
+  socials: [
+    { platform: "github", href: repository },
+    { platform: "x", href: "https://x.com/hmziqrs" },
+  ],
   feeds: { rss: "/feed.xml", title: "gpui-form releases" },
   sitemap: "/sitemap-index.xml",
   software: { applicationCategory: "DeveloperApplication", operatingSystem: "macOS, Linux" },

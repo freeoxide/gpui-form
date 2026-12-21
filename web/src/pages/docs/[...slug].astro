@@ -3,6 +3,8 @@ import "../../styles/global.css";
 import DocsLayout from "#brand/blocks/content/docs-layout.astro";
 import { docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
 import { render } from "astro:content";
+import SiteFoot from "../../components/site-foot.astro";
+import SiteNav from "../../components/site-nav.astro";
 import { docsSite, publishedDocs } from "../../lib/docs.ts";
 
 export async function getStaticPaths() {
@@ -23,5 +25,7 @@ const { Content } = await render(entry);
 ---
 
 <DocsLayout site={docs} page={page} path={`/docs/${entry.id}/`} toc={docsTocFromMarkdown(entry.body ?? "")}>
+  <SiteNav slot="header" />
   <Content />
+  <SiteFoot slot="footer" />
 </DocsLayout>

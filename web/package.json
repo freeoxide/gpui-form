@@ -25,15 +25,15 @@
     "i18n:check": "bunx --bun hmziq-brand i18n --project project.inlang --outdir src/paraglide --strict"
   },
   "dependencies": {
-    "@hmziqrs/brand-astro": "0.3.2",
-    "@hmziqrs/brand-core": "0.3.2",
-    "@hmziqrs/brand-textures": "0.3.2",
+    "@hmziqrs/brand-astro": "0.3.3",
+    "@hmziqrs/brand-core": "0.3.3",
+    "@hmziqrs/brand-textures": "0.3.3",
     "@lucide/astro": "^1.48.0",
     "astro": "^7.5.2"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@hmziqrs/brand-check": "0.3.2",
+    "@hmziqrs/brand-check": "0.3.3",
     "@inlang/paraglide-js": "3.5.1",
     "@inlang/plugin-message-format": "4.6.4",
     "@resvg/resvg-js": "2.6.2",

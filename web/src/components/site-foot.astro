@@ -1,0 +1,8 @@
+---
+import SiteFooter from "#brand/components/site-footer.astro";
+import { latest } from "../lib/release.ts";
+
+const status = latest ? { label: `v${latest.v}`, href: "/changelog/" } : undefined;
+---
+
+<SiteFooter status={status} />
