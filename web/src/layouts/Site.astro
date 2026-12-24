@@ -3,6 +3,7 @@ import "#src/styles/global.css";
 import { OG_SIZE, ogPathFor } from "@hmziqrs/brand-core/og";
 import type { SiteLayoutProps } from "@hmziqrs/brand-core/props";
 import DocsSearch from "#brand/blocks/content/docs-search.astro";
+import { brandkit_kit_docs_search } from "$paraglide/messages/brandkit_kit_docs_search.js";
 import SiteLayout from "#brand/blocks/site/site-layout.astro";
 import { searchItems } from "#src/lib/docs.ts";
 import { footer } from "#src/lib/release.ts";
@@ -15,6 +16,6 @@ const image = head?.image ?? { src: ogPathFor(Astro.url.pathname), ...OG_SIZE, a
 ---
 
 <SiteLayout head={{ ...head, image }} rhythm={rhythm} mainClassName={mainClassName} footer={footer}>
-  <DocsSearch slot="nav-end" items={await searchItems()} />
+  <DocsSearch slot="nav-end" items={await searchItems()} aria-label={brandkit_kit_docs_search()} />
   <slot />
 </SiteLayout>
