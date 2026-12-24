@@ -41,7 +41,7 @@ For `UserProfile`, the derive emits:
 - `UserProfileFormFields`: holds the live GPUI entities created for each input.
 - `UserProfileFormState`: tracks the baseline snapshot, dirty status, touched fields, and validation errors.
 - `UserProfileFormPatch`: an optional-field diff struct containing only values changed since the last baseline sync.
-- Typed field path enums so focus, reset, and error lookup never rely on raw strings.
+- `UserProfileFormPath`: typed field paths, so focus, reset, and error lookup never rely on raw strings.
 
 Because state stays separate from rendering, you can test form transitions, baseline resets, and patch generation without spinning up a window.
 

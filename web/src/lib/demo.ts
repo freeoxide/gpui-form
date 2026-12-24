@@ -20,7 +20,7 @@ export const viewCode = [
     code: excerpt(
       main,
       "let mut form = SignupFormState::new(",
-      "cx.subscribe_in(&age_number_input, window, Self::on_age_change),",
+      "let address_zip_input = cx.new(|cx| InputState::new(window, cx));",
     ),
   },
   {
@@ -40,6 +40,9 @@ export const viewCode = [
   {
     value: "submit",
     label: "Submit",
-    code: excerpt(main, "fn submit(&mut self, cx: &mut Context<Self>) {", ".detach();\n        cx.notify();\n    }"),
+    code: [
+      excerpt(main, "impl SubmitAction<SignupFormValueHolder> for SignupSubmit {", "\n}"),
+      excerpt(main, "fn submit(&mut self, cx: &mut Context<Self>) {", ".detach();\n        cx.notify();\n    }"),
+    ].join("\n\n"),
   },
 ] as const;

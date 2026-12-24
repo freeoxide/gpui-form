@@ -100,7 +100,7 @@ const days = [undefined, ...Array.from({ length: 30 }, (_, day) => day + 1)];
           )}
         </div>
         <div class="flex min-w-0 flex-col items-start gap-2 text-xs">
-          <code class="max-w-full font-mono break-words">{attribute}</code>
+          <code class="max-w-full font-mono break-words">{attribute.split(/(?<=\()/).map((part) => <span class="inline-block max-w-full">{part}</span>)}</code>
           <code class="max-w-full font-mono break-words text-muted-foreground">{type}</code>
           {unreleased && <Tag>On master, not in 0.11</Tag>}
         </div>

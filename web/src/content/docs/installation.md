@@ -71,7 +71,7 @@ If you switch from the release to master, change `package = "gpui-pre"` to `gpui
 | ------------------ | ----------------------------------------------------------------------------------------------------------- |
 | `derive` (default) | `GpuiForm`, `SelectItem`, `CustomComponentState`, and `InfiniteSelect`.                                     |
 | `inventory`        | Registers `GpuiFormShape` metadata for prototyping and code generation.                                     |
-| `koruma`           | `gpui_form::text::{SlugValidation, UuidValidation}`. See [Validation](/docs/validation/).                   |
+| `koruma`           | `SlugValidation` and `UuidValidation` in `gpui_form::text`. See [Validation](/docs/validation/).            |
 | `phone`            | Parser-backed phone helpers at `gpui_form::phone`. See [Phone input](/docs/phone-input/).                   |
 | `serde`            | `Serialize` and `Deserialize` on generated holders and patches. See [Save and restore](/docs/persistence/). |
 
