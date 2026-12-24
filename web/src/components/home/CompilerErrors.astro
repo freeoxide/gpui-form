@@ -1,0 +1,31 @@
+---
+import TerminalBody from "#brand/components/terminal-body.astro";
+import TerminalWindow from "#brand/components/terminal-window.astro";
+import { compilerErrors } from "#src/lib/compiler-errors.ts";
+
+const tones = {
+  gutter: "text-(--code-token-function)",
+  reason: "text-(--code-token-function)",
+  fault: "text-destructive",
+  text: undefined,
+};
+---
+
+<div class="grid gap-4 xl:grid-cols-[minmax(0,8fr)_minmax(0,7fr)]">
+  {
+    compilerErrors.map(({ file, errors }, index) => (
+      <TerminalWindow title={file} class={index === 0 ? "xl:row-span-2" : undefined}>
+        <TerminalBody class="flex min-h-0 flex-col gap-6 text-xs">
+          {errors.map(({ level, message, lines }) => (
+            <div>
+              <p class="break-words whitespace-pre-wrap">
+                <span class="text-destructive">{level}</span>: {message}
+              </p>
+              <pre class="overflow-x-auto outline-none focus-visible:ring-3 focus-visible:ring-ring/50" tabindex="0">{lines.map((line, at) => <Fragment>{at > 0 && "\n"}{line.map(({ text, tone }) => <span class={tones[tone]}>{text}</span>)}</Fragment>)}</pre>
+            </div>
+          ))}
+        </TerminalBody>
+      </TerminalWindow>
+    ))
+  }
+</div>

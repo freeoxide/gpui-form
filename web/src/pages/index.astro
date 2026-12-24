@@ -1,66 +1,89 @@
 ---
-import { ArrowRight } from "@lucide/astro";
-import { siGithub } from "@hmziqrs/brand-core/brand-icons";
-import ProductHero from "#brand/blocks/sections/product-hero.astro";
+import { softwareSourceCode, webSite } from "@hmziqrs/brand-core/structured-data";
+import AccentTitle from "#brand/blocks/sections/accent-title.astro";
+import HeroNote from "#brand/blocks/site/hero-note.astro";
+import HeroShell from "#brand/blocks/site/hero-shell.astro";
 import Section from "#brand/blocks/site/section.astro";
-import BrandIcon from "#brand/components/brand-icon.astro";
-import CodeBlock from "#brand/components/code-block.astro";
-import DataTable from "#brand/components/data-table.astro";
+import CopyRow from "#brand/components/copy-row.astro";
+import Glass from "#brand/components/glass.astro";
+import ShaderMaterial from "#brand/components/shader-material.astro";
 import { Button } from "#brand/starwind/button/index.ts";
-import ComponentGallery from "#src/components/ComponentGallery.astro";
-import GeneratedTypes from "#src/components/GeneratedTypes.astro";
-import StructForm from "#src/components/StructForm.astro";
+import CompilerErrors from "#src/components/home/CompilerErrors.astro";
+import Controls from "#src/components/home/Controls.astro";
+import SignupWindow from "#src/components/home/SignupWindow.astro";
+import ViewCode from "#src/components/home/ViewCode.astro";
 import Site from "#src/layouts/Site.astro";
-import { saving, versionColumns, versionRows, wiring } from "#src/lib/examples.ts";
-import site, { repository } from "#src/site.ts";
+import { compileTests } from "#src/lib/compiler-errors.ts";
+import { demoCommand } from "#src/lib/demo.ts";
+import { twinsFor } from "#src/lib/pages.ts";
+import { latestVersion } from "#src/lib/release.ts";
+import site, { installCommand, repository } from "#src/site.ts";
+
+const description = site.description ?? "";
+const structuredData = [
+  webSite({ name: site.name, url: site.url, description, inLanguage: site.lang }),
+  softwareSourceCode({
+    name: site.name,
+    url: site.url,
+    description,
+    programmingLanguage: "Rust",
+    codeRepository: repository,
+    author: { name: "hmziqrs", url: "https://hmziq.rs" },
+  }),
+];
 ---
 
-<Site head={{ title: "gpui-form · Typed forms for GPUI", description: site.description }} rhythm="landing">
-  <ProductHero
-    layout="centered"
-    title="Typed forms for GPUI, from your Rust structs."
-    accent="from your Rust structs."
-    lede="Annotate the fields, derive GpuiForm, and get the entities, state, validation, and field paths a form needs."
-    install="cargo add freeoxide-gpui-form"
-  >
-    <Fragment slot="actions">
-      <Button href="/docs/quick-start/" size="lg">Quick start<ArrowRight data-icon="inline-end" /></Button>
-      <Button href={repository} size="lg" variant="outline">
-        <BrandIcon icon={siGithub} data-icon="inline-start" />GitHub
-      </Button>
+<Site
+  head={{
+    title: "gpui-form: typed forms for GPUI apps, derived from Rust structs",
+    description,
+    twins: twinsFor("/"),
+    structuredData,
+  }}
+  rhythm="landing"
+  mainClassName="py-0 md:py-0"
+>
+  <HeroShell align="center" class="dark pt-12 pb-16 text-foreground lg:pb-24">
+    <Fragment slot="stage">
+      <ShaderMaterial preset="copper-sweep" rendering="live" animated={false} controls={false} loading="eager" fetchpriority="high" class="absolute inset-0" />
+      <div aria-hidden="true" class="absolute inset-0 bg-background/50"></div>
     </Fragment>
-  </ProductHero>
-
-  <Section id="try" layout="stack" title="Edit the form, read the state">
-    <StructForm />
-  </Section>
-
-  <Section id="generated" layout="stack" title="What the derive writes">
-    <GeneratedTypes />
-  </Section>
-
-  <Section id="wiring" layout="stack" title="You keep the view">
-    <div class="grid gap-6 lg:grid-cols-2">
-      <CodeBlock class="min-w-0" label="Build an entity and listen to it" code={wiring} lang="rust" />
-      <CodeBlock class="min-w-0" label="Save only when something changed" code={saving} lang="rust" />
+    <AccentTitle slot="heading" title="Typed GPUI forms from your Rust structs" class="font-semibold text-display" />
+    <div slot="actions" class="flex w-full flex-wrap items-center justify-center gap-3">
+      <Glass class="rounded-control shadow-none max-sm:w-full">
+        <CopyRow value={installCommand} size="control" copy="icon" class="max-w-none border-0 max-sm:w-full" />
+      </Glass>
+      <Button href="/docs/quick-start/" variant="foreground" size="lg">Quick start</Button>
+      <Button href={repository} target="_blank" rel="noopener" variant="glass-dark" size="lg">GitHub</Button>
     </div>
+    <div slot="note" class="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
+      <HeroNote><a href="/changelog/" class="underline underline-offset-4">v{latestVersion}</a></HeroNote>
+      <HeroNote>MIT or Apache 2.0</HeroNote>
+      <HeroNote><a href="/docs/installation/" class="underline underline-offset-4">New project? Copy the lockfile first</a></HeroNote>
+    </div>
+    <SignupWindow slot="aside" />
+    <Glass slot="below" class="mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-card p-2 text-sm shadow-none">
+      <p class="px-4 py-1">Six fields of the forms-demo example, redrawn for the web. Run the whole app:</p>
+      <CopyRow value={demoCommand} size="control" copy="icon" class="border-0" />
+    </Glass>
+  </HeroShell>
+
+  <Section id="compiler" title="Field mistakes are compile errors" more={{ label: "All compile tests", href: compileTests }}>
+    <CompilerErrors />
   </Section>
 
-  <Section
-    id="components"
-    layout="stack"
-    title="Pick a component per field"
-    more={{ label: "Component reference", href: "/docs/components/" }}
-  >
-    <ComponentGallery />
+  <Section id="view" title="You still write the view">
+    <ViewCode />
   </Section>
 
-  <Section
-    id="versions"
-    layout="stack"
-    title="Release or master"
-    more={{ label: "Installation", href: "/docs/installation/" }}
-  >
-    <DataTable columns={versionColumns} rows={versionRows} accent={1} />
+  <Section id="controls" title="Twelve controls, one attribute each" more={{ label: "Component reference", href: "/docs/components/" }}>
+    <Controls />
+  </Section>
+
+  <Section id="start" band="orange" title="Derive your first form">
+    <div class="flex flex-wrap gap-3">
+      <Button href="/docs/quick-start/" size="lg">Read the quick start</Button>
+      <Button href={repository} target="_blank" rel="noopener" variant="outline" size="lg">See it on GitHub</Button>
+    </div>
   </Section>
 </Site>

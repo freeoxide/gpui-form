@@ -1,0 +1,110 @@
+---
+import { ChevronDown, ChevronLeft, ChevronRight, FileText, Search } from "@lucide/astro";
+import Tag from "#brand/components/tag.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import { Checkbox } from "#brand/starwind/checkbox/index.ts";
+import { Input } from "#brand/starwind/input/index.ts";
+import { Slider } from "#brand/starwind/slider/index.ts";
+import { Switch } from "#brand/starwind/switch/index.ts";
+import { Textarea } from "#brand/starwind/textarea/index.ts";
+import { components, type FormComponent } from "#src/lib/components.ts";
+
+const cells: readonly FormComponent[] = components;
+const spans: Readonly<Record<string, string>> = {
+  phone_input: "col-span-2 lg:col-span-1",
+  date_picker: "col-span-2 lg:col-span-1 lg:row-span-2",
+  slider: "col-span-2 lg:col-span-1",
+  select: "lg:row-span-2",
+  infinite_select: "lg:row-span-2",
+  file_picker: "col-span-2",
+};
+const countries = ["United States", "France", "China"];
+const levels = [
+  { label: "Country", value: "Canada" },
+  { label: "Province", value: "Ontario" },
+  { label: "City", value: "Toronto" },
+];
+const languages = ["English", "French", "Chinese"];
+const weekdays = ["Su", "Mo", "Tu", "We", "Th", "Fr", "Sa"];
+const days = [undefined, ...Array.from({ length: 30 }, (_, day) => day + 1)];
+---
+
+<ul class="grid grid-cols-2 overflow-hidden rounded-card border lg:grid-cols-4">
+  {
+    cells.map(({ name, attribute, type, unreleased }) => (
+      <li class:list={["-me-px -mb-px flex min-w-0 flex-col justify-between gap-6 border-e border-b p-4 sm:p-6", spans[name]]}>
+        <div aria-hidden="true" inert class="flex min-h-12 min-w-0 flex-col justify-center gap-3 text-sm">
+          {name === "input" && <Input value="ada" />}
+          {name === "number_input" && <Input value="30" />}
+          {name === "phone_input" && <Input value="+1 415 550 2222" />}
+          {name === "checkbox" && <Checkbox checked aria-label="Checked box" />}
+          {name === "switch" && <Switch id="sheet-switch" checked />}
+          {name === "slider" && <Slider value={40} aria-label="Slider at 40" />}
+          {name === "textarea" && <Textarea placeholder="Notes" rows={2} />}
+          {name === "date_picker" && (
+            <div class="flex flex-col gap-3">
+              <div class="flex items-center justify-between">
+                <ChevronLeft class="size-4 text-muted-foreground" />
+                <span class="font-medium">June 2026</span>
+                <ChevronRight class="size-4 text-muted-foreground" />
+              </div>
+              <div class="grid grid-cols-7 gap-1 text-center text-xs tabular-nums">
+                {weekdays.map((day) => <span class="py-1 text-muted-foreground">{day}</span>)}
+                {days.map((day) => (
+                  <span class:list={["rounded-control py-1", day === 15 && "bg-primary text-primary-foreground"]}>{day}</span>
+                ))}
+              </div>
+            </div>
+          )}
+          {name === "select" && (
+            <Button variant="outline" class="w-full justify-between">
+              France
+              <ChevronDown data-icon="inline-end" />
+            </Button>
+          )}
+          {name === "select" && (
+            <div class="overflow-hidden rounded-control border">
+              <div class="flex items-center gap-2 border-b px-3 py-2 text-muted-foreground">
+                <Search class="size-4 shrink-0" />
+                Search
+              </div>
+              {countries.map((country, at) => (
+                <div class:list={["truncate px-3 py-2", at === 1 && "bg-foreground/10"]}>{country}</div>
+              ))}
+            </div>
+          )}
+          {name === "infinite_select" &&
+            levels.map(({ label, value }) => (
+              <div class="flex flex-col gap-2">
+                <span class="font-medium">{label}</span>
+                <Button variant="outline" class="w-full justify-between">
+                  <span class="truncate">{value}</span>
+                  <ChevronDown data-icon="inline-end" />
+                </Button>
+              </div>
+            ))}
+          {name === "radio" &&
+            languages.map((language, at) => (
+              <span class="flex items-center gap-2">
+                <span class="grid size-4 shrink-0 place-items-center rounded-full border border-input">
+                  {at === 0 && <span class="size-2 rounded-full bg-primary" />}
+                </span>
+                {language}
+              </span>
+            ))}
+          {name === "file_picker" && (
+            <div class="flex min-w-0 items-center gap-3 rounded-control border border-dashed px-4 py-3">
+              <FileText class="size-4 shrink-0 text-muted-foreground" />
+              <span class="truncate">~/Documents/invite.pdf</span>
+            </div>
+          )}
+        </div>
+        <div class="flex min-w-0 flex-col items-start gap-2 text-xs">
+          <code class="max-w-full font-mono break-words">{attribute}</code>
+          <code class="max-w-full font-mono break-words text-muted-foreground">{type}</code>
+          {unreleased && <Tag>On master, not in 0.11</Tag>}
+        </div>
+      </li>
+    ))
+  }
+</ul>

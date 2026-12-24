@@ -10,7 +10,9 @@ Guide for the gpui-form website in `web/`. The root [AGENTS.md](../AGENTS.md) co
 - Never edit `node_modules/@hmziqrs`. Fix kit gaps in the brand repository.
 - Every claim and code sample must match the crates. Mark anything under `[Unreleased]` in the root `CHANGELOG.md` as master only.
 - Docs pages live in `src/content/docs`. Update the matching page when a README section it covers changes.
-- `src/lib/examples.ts` holds the generated signatures shown on the home page. Re-check them against a real macro expansion when the derive output changes.
+- The home page reads its Rust from the repository at build time: `src/lib/demo.ts` from `examples/forms-demo`, `src/lib/compiler-errors.ts` from the derive's compile tests. The build fails when an anchor line is gone.
+- `src/lib/signup.ts` repeats the forms-demo validation rules in TypeScript. Update it and its tests when the demo's rules change.
+- `src/lib/examples.ts` holds the install and quick start snippets for `llms.txt`.
 - The changelog page and the feed read the root `CHANGELOG.md`. There is no second copy.
 - Comments are single-line `// why:` notes for constraints the code cannot show. Lint and brand suppressions are not allowed.
 
