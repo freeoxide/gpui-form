@@ -11,7 +11,7 @@ Use `component(infinite_select)` for a value that is picked one level at a time,
 
 The field type implements `gpui_form::InfiniteSelect`, usually through a derive on the enum tree. The tree must also implement `PartialEq`, because the `gpui-kit` select compares selected values.
 
-```rust
+```rust title="On the field"
 #[gpui_form(component(infinite_select(searchable, max_depth = 3)))]
 ```
 
@@ -23,7 +23,7 @@ The field type implements `gpui_form::InfiniteSelect`, usually through a derive 
 
 Fields declared with `component(infinite_select)` are backed by `gpui_form::infinite_select::InfiniteSelectState`. It owns the root and child `SelectState`s, exposes level snapshots for rendering, and emits one typed change event.
 
-```rust
+```rust title="Create it and listen"
 use gpui_form::infinite_select::{InfiniteSelectEvent, InfiniteSelectState};
 
 let location = cx.new(|cx| {
@@ -57,7 +57,7 @@ Each change emits `InfiniteSelectEvent<T>`. The event carries:
 
 `form_fields()` returns the fields for every level. Use it instead of joining select handles with separate label lookups.
 
-```rust
+```rust title="Draw each level"
 for field in location.read(cx).form_fields() {
     let _ = field;
 }

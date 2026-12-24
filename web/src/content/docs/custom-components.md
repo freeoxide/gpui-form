@@ -11,7 +11,7 @@ A custom component is a gpui state type and the component that renders it. The d
 
 Derive `CustomComponentState` on the state type. The derive sets `type State = Self`. Its `new` defaults to `Self::new`. Set `new` and `component` with `#[gpui_form_custom(...)]` to change them.
 
-```rust
+```rust title="The state type"
 use gpui_form::{CustomComponentState, GpuiForm};
 
 #[derive(Clone, Debug, CustomComponentState)]
@@ -31,7 +31,7 @@ pub struct PostEditor {
 
 `custom_component_shape!` declares a unit struct that implements `CustomComponentShape`. Its form is `custom_component_shape!(VIS Name, state = T, new = f[, component = P])`. The `new` function is called with the window and the component context.
 
-```rust
+```rust title="A reusable shape"
 gpui_form::custom_component_shape!(
     pub EmailInputShape,
     state = gpui_kit::component::input::InputState,
@@ -50,7 +50,7 @@ pub struct ContactForm {
 
 Add `value_binding` to the `component(custom(...))` options to sync the component with the form value. You write the adapter, and gpui-form calls it through generic hooks.
 
-```rust
+```rust title="On the field"
 #[gpui_form(component(custom(shape = my::Shape, value_binding)))]
 ```
 
@@ -67,7 +67,7 @@ The shape implements `CustomComponentValueAdapter<T>`, which needs one associate
 
 These options record metadata in `CustomComponentBehaviour` on the schema. Prototyping and schema export read them.
 
-```rust
+```rust title="On the field"
 #[gpui_form(component(custom(
     shape = crate::TagsShape,
     component = crate::ui::TagsInput,

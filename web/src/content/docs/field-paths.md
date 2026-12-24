@@ -7,7 +7,7 @@ order: 13
 
 Every `#[derive(GpuiForm)]` form also emits a `<Name>FormPath` type. It wraps the shared `gpui_form::FieldPath` in a typed newtype. Validation, dirty tracking, and schema export can then refer to fields through one typed value.
 
-```rust
+```rust title="A form and its paths"
 use gpui_form::{FieldPath, GpuiForm};
 
 #[derive(GpuiForm)]

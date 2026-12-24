@@ -11,7 +11,7 @@ Add `#[gpui_form(submit)]` to a form to get a headless submit tracker. Koruma fo
 
 Koruma forms cache the last validation result. `is_valid()` reads the cache during render, so Koruma does not run on every frame.
 
-```rust
+```rust title="Cached validity"
 use gpui_form::GpuiForm;
 
 #[derive(GpuiForm, koruma::Koruma)]
@@ -53,7 +53,7 @@ let field_error = state.error_for(&SignupFormPath::age()); // validates + caches
 
 Add `#[gpui_form(submit)]` to get a per-form tracker alias, `<Name>FormSubmission`, over `gpui_form::SubmitTracker`.
 
-```rust
+```rust title="Track a submit"
 #[derive(GpuiForm, koruma::Koruma)]
 #[gpui_form(submit)]
 pub struct Signup {
@@ -108,7 +108,7 @@ The derive emits no subscriptions, so your app starts the save. Wrap `begin()`, 
 
 `SubmitAction<H>` is the trait for that shape. It needs no executor:
 
-```rust
+```rust title="The submit action"
 use gpui_form::SubmitAction;
 
 struct SaveSignup;
@@ -128,7 +128,7 @@ impl SubmitAction<SignupFormValueHolder> for SaveSignup {
 
 `AsyncFieldValidation<H>` is the trait for checks such as "is this username taken?". It is keyed by `FieldPath`, needs no executor, and has no `Send` bound. Return `Ok(())` for fields you do not handle.
 
-```rust
+```rust title="The async check"
 use gpui_form::{AsyncFieldValidation, FieldPath, PathSegment};
 
 struct UsernameTaken;
@@ -149,6 +149,6 @@ impl AsyncFieldValidation<SignupFormValueHolder> for UsernameTaken {
 
 - Your app handles debouncing, latest-wins cancellation, and merging async results into the sync error map. The trait does not.
 - `#[gpui_form(validate(async_fn = my_check), component(input))]` parses and records the validator path as field metadata (`FieldVariant::async_validator`). Nothing runs it yet.
-- The [`forms-demo`](https://github.com/freeoxide/gpui-form/blob/master/examples/forms-demo) example drives the trait by hand, spawning one task per edit and guarding results with a generation counter.
+- The [forms-demo](https://github.com/freeoxide/gpui-form/blob/master/examples/forms-demo) example drives the trait by hand, spawning one task per edit and guarding results with a generation counter.
 
 For the save and reset behavior this lifecycle depends on, see [Form state](/docs/form-state/).

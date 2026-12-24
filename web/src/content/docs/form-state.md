@@ -9,7 +9,7 @@ Every `#[derive(GpuiForm)]` form generates a `<Name>FormState` facade. The facad
 
 ## Basic usage
 
-```rust
+```rust title="Track one edit"
 use gpui_form::GpuiForm;
 
 #[derive(GpuiForm)]
@@ -68,7 +68,7 @@ With the `serde` feature on, the patch derives `Serialize` and `Deserialize`. Ea
 
 To send only the fields the user touched and changed, filter the patch by the touched set. No extra generated type is needed. The example covers one field, so repeat the check for each one.
 
-```rust
+```rust title="Send touched changes only"
 // Only send what the user actually touched AND changed.
 let touched: std::collections::HashSet<String> = state
     .touched_fields()
@@ -108,7 +108,7 @@ Use `reset_to_baseline()` for a fresh form. Use `reset_to_baseline_keeping_touch
 
 Two helpers round out the facade:
 
-```rust
+```rust title="Reset one field"
 // Reset ONE field to its baseline value and clear its touched state
 // (root index plus any nested/item paths under it). Unknown paths are a no-op.
 // reset_field(&path) resets the entire root field named by the path's first segment.

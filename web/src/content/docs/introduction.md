@@ -5,11 +5,22 @@ group: "Getting started"
 order: 1
 ---
 
-gpui-form is a form-generation crate for `gpui` and [`gpui-kit`](https://github.com/longbridge/gpui-kit). Put `#[derive(GpuiForm)]` on a plain Rust struct, and the derive generates the typed state, components, and paths the form needs.
+gpui-form is a form-generation crate for `gpui` and [gpui-kit](https://github.com/longbridge/gpui-kit). Put `#[derive(GpuiForm)]` on a plain Rust struct, and the derive generates the typed state, components, and paths the form needs.
 
 ## What it generates
 
-For a struct named `UserProfile`, `#[derive(GpuiForm)]` generates these types:
+```rust title="One struct"
+#[derive(Clone, Debug, Default, GpuiForm)]
+pub struct UserProfile {
+    #[gpui_form(component(input))]
+    pub username: Option<String>,
+
+    #[gpui_form(component(number_input))]
+    pub age: Option<u32>,
+}
+```
+
+`#[derive(GpuiForm)]` reads this struct and generates these types:
 
 | Type                         | Purpose                                                                                      |
 | ---------------------------- | -------------------------------------------------------------------------------------------- |
@@ -33,7 +44,7 @@ Most users depend only on the facade crate, `freeoxide-gpui-form`. Its library n
 
 ## Repository
 
-[`freeoxide/gpui-form`](https://github.com/freeoxide/gpui-form) is the canonical repository for this project. It is separate from the original [`stayhydated/gpui-form`](https://github.com/stayhydated/gpui-form), whose history diverged in August 2026. Report issues and send contributions to this repository, on `master`.
+[freeoxide/gpui-form](https://github.com/freeoxide/gpui-form) is the canonical repository for this project. It is separate from the original [stayhydated/gpui-form](https://github.com/stayhydated/gpui-form), whose history diverged in August 2026. Report issues and send contributions to this repository, on `master`.
 
 ## Where to go next
 

@@ -11,7 +11,7 @@ Generated forms can save and restore their data, and they can tell whether the u
 
 Turn on the feature in your `Cargo.toml`:
 
-```toml
+```toml title="Cargo.toml"
 freeoxide-gpui-form = { version = "0.11", features = ["serde"] }
 ```
 
@@ -23,7 +23,7 @@ The holder always derives `PartialEq` but not `Eq`, because some field types, su
 
 The example uses `serde_json`, so your crate needs `serde` with the `derive` feature and `serde_json` as dependencies.
 
-```rust
+```rust title="Save and restore"
 use gpui_form::{FormState, GpuiForm};
 use serde::{Deserialize, Serialize};
 
@@ -59,14 +59,12 @@ assert!(!state.is_dirty());
 
 `FormState` is available as `gpui_form::FormState` with or without the `serde` feature. It has no GPUI dependency. It keeps a baseline and a current holder. `FormState::new` copies the holder you pass in to both.
 
-| Method                                      | What it does                                                                  |
-| ------------------------------------------- | ----------------------------------------------------------------------------- |
-| `is_dirty()`                                | True when the current holder differs from the baseline.                       |
-| `reset_to_baseline()`                       | Replaces the current holder with a copy of the baseline.                      |
-| `sync_baseline()`                           | Copies the current holder into the baseline. Call it after a successful save. |
-| `diff_against(&other)`                      | True when the current holder differs from `other`.                            |
-| `current()`, `current_mut()`, `baseline()`  | Read or edit the holder.                                                      |
-| `replace_current(holder)`, `into_current()` | Replace the current holder, or take it out.                                   |
+- `is_dirty()` is true when the current holder differs from the baseline.
+- `reset_to_baseline()` replaces the current holder with a copy of the baseline.
+- `sync_baseline()` copies the current holder into the baseline. Call it after a successful save.
+- `diff_against(&other)` is true when the current holder differs from `other`.
+- `current()`, `current_mut()`, and `baseline()` read or edit the holder.
+- `replace_current(holder)` replaces the current holder. `into_current()` takes it out.
 
 ## Field-level changes
 
@@ -96,7 +94,7 @@ With the `serde` feature on, `#[gpui_form(serde(...))]` passes allowed serde att
 
 `serde(...)` without the `serde` feature is a compile error that names the feature. It is rejected on `#[gpui_form(skip)]` fields and on fields without `component(...)`.
 
-```rust
+```rust title="The form struct"
 use gpui_form::GpuiForm;
 
 #[derive(Clone, Debug, Default, GpuiForm, serde::Serialize, serde::Deserialize)]

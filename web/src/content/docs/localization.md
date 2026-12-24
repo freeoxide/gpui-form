@@ -11,8 +11,7 @@ Form text and widget text share one locale. The backend is `rust-i18n` 4, the sa
 
 Put one YAML file per locale in the `locales/` folder of your crate. Name each file after its locale, for example `locales/en.yml`, `locales/fr-FR.yml`, or `locales/zh-CN.yml`.
 
-```yaml
-# locales/en.yml
+```yaml title="locales/en.yml"
 signup:
   username_label: "Username"
 validation:
@@ -25,7 +24,7 @@ Keys are namespaced per crate, for example `date_picker.select_date`, `file_pick
 
 Add these dependencies for the macro and language tags:
 
-```toml
+```toml title="Cargo.toml"
 [dependencies]
 rust-i18n = "4"
 unic-langid = "0.9"
@@ -33,7 +32,7 @@ unic-langid = "0.9"
 
 Call the macro once at the crate root:
 
-```rust
+```rust title="Crate root"
 rust_i18n::i18n!("locales", fallback = "en");
 ```
 
@@ -45,7 +44,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 The locale is process-wide. Switch it through the `gpui_form::i18n` bridge:
 
-```rust
+```rust title="Switch to French"
 use gpui_form::i18n::{change_locale, init, localize_message, locale};
 use unic_langid::LanguageIdentifier;
 
@@ -70,7 +69,7 @@ A key with no translation shows a humanized form of the key. For example, `file_
 
 Applications normally use `gpui_form::i18n`. Form and extension crates that need only these helpers can depend on `freeoxide-gpui-form-i18n` directly. See its [README](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-i18n/README.md) for the full API.
 
-```rust
+```rust title="With the bridge crate"
 use gpui_form_i18n::{change_locale, init, localize_message};
 
 fn setup(cx: &mut gpui::App) {

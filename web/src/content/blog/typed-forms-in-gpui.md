@@ -15,7 +15,7 @@ Building a multi-field form in GPUI usually means writing the same plumbing for 
 
 Annotate each field with the GPUI component it maps to:
 
-```rust
+```rust title="The form struct"
 #[derive(Clone, Debug, Default, GpuiForm)]
 pub struct UserProfile {
     #[gpui_form(component(input))]
@@ -49,7 +49,7 @@ Because state stays separate from rendering, you can test form transitions, base
 
 When the user submits a form, ask the state for the changed fields instead of serializing the entire struct blindly:
 
-```rust
+```rust title="Save the patch"
 if state.is_dirty() {
     let patch = state.patch();
     save_profile(patch);

@@ -9,7 +9,7 @@ The workspace has three example crates under `examples/`, run from the repositor
 
 ## Run an example
 
-```bash
+```bash title="Terminal"
 cargo run -p forms-demo
 cargo run -p prototyping
 cargo test -p some-lib
@@ -39,7 +39,7 @@ Source: [examples/some-lib](https://github.com/freeoxide/gpui-form/blob/master/e
 
 A generator that walks the `GpuiFormShape` inventory and writes scaffolded GPUI form files into `examples/prototyping/output`. Generated form titles use the example's active locale. See [Prototyping](/docs/prototyping/) for the API.
 
-```bash
+```bash title="Terminal"
 cargo run -p prototyping
 ```
 
@@ -68,7 +68,7 @@ A standalone GPUI app on the current stack. It has one signup form covering the 
 > [!NOTE] On master, not in 0.11
 > The `date_picker(min = ...)` bound used by the demo ships in the next release. Track master to use it today.
 
-```bash
+```bash title="Terminal"
 cargo run -p forms-demo
 ```
 

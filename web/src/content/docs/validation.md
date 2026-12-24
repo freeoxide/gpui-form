@@ -11,7 +11,7 @@ Koruma validators on your form struct are mirrored into the generated holder. Yo
 
 Derive `Koruma` next to `GpuiForm` and put `#[koruma(...)]` on each field that needs a rule. Forms that use Koruma need `koruma` as a direct dependency. The validators come from `koruma-collection`. The `koruma(fluent)` option in this sample also needs the `rust-i18n` setup under [Localized messages](#localized-messages). Without that setup, use `#[gpui_form(koruma)]` instead.
 
-```rust
+```rust title="The form struct"
 use gpui_form::GpuiForm;
 use koruma::{Koruma, KorumaAllDisplay};
 use koruma_collection::{
@@ -45,7 +45,7 @@ See [Typed field paths](/docs/field-paths/) for the path types.
 
 `validate_fields()` returns the error map. `error_for` reads one field by typed path. `issue_keys()` returns the i18n keys of the validators that failed.
 
-```rust
+```rust title="Read the errors"
 use gpui_form::core::FormFieldErrors;
 
 let errors = holder.validate_fields();
@@ -74,7 +74,7 @@ With `koruma(fluent)`, the holder also resolves validation text through `rust-i1
 
 - depend on `rust-i18n`
 - call `rust_i18n::i18n!` at its crate root
-- define the `validation.*` keys, such as `validation.required` and `validation.email`. The reference strings are in [`crates/gpui-form-derive/locales`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-derive/locales).
+- define the `validation.*` keys, such as `validation.required` and `validation.email`. The reference strings are in [crates/gpui-form-derive/locales](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-derive/locales).
 
 The derive generates these items:
 
@@ -95,13 +95,13 @@ The derive generates these items:
 
 Without Koruma, call these helpers directly. With the `koruma` feature on the facade, the same rules are Koruma validators, `SlugValidation` and `UuidValidation`. Enable the feature in `Cargo.toml`:
 
-```toml
+```toml title="Cargo.toml"
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma"] }
 # For EmailValidation / UrlValidation below, your crate also needs:
 # koruma-collection = { version = "0.9", features = ["email", "url"] }
 ```
 
-```rust
+```rust title="The form struct"
 use gpui_form::GpuiForm;
 use koruma_collection::format::{EmailValidation, UrlValidation};
 

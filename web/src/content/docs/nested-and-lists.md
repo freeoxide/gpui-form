@@ -11,7 +11,7 @@ order: 10
 
 The nested struct derives `GpuiForm` itself. The outer holder stores the nested form's own generated value holder and converts through its `From` impls. Add `#[koruma(nested)]` to the source field to run the nested form's validators from the outer `validate()`.
 
-```rust
+```rust title="A form inside a form"
 use gpui_form::GpuiForm;
 use koruma::Koruma;
 use koruma_collection::collection::NonEmptyValidation;
@@ -42,7 +42,7 @@ Typed paths compose across the forms. The outer form names the nested root, and 
 
 Errors route through composed paths. `address_errors()` returns the nested form's own error map, keyed by the nested paths.
 
-```rust
+```rust title="Composed paths"
 let city = ResidentFormPath::address_root().join(&AddressFormPath::city());
 assert_eq!(city.to_string(), "address.city");
 
@@ -67,7 +67,7 @@ let inner = errors.address_errors() // Option<AddressFormFieldErrors>
 
 Scalar lists store the plain item `Vec`, with no per-item `Option`. The holder and the `<Name>FormState` facade both get typed add, remove, insert, move, swap, and items methods. `each(...)` validators stay on the element, so koruma reports failures per item index.
 
-```rust
+```rust title="A form with lists"
 use gpui_form::GpuiForm;
 use koruma::Koruma;
 use koruma_collection::collection::LenValidation;
@@ -95,7 +95,7 @@ let items_mut: &mut [String] = holder.tags_items_mut(); // holder-only escape ha
 
 List-item paths carry a typed index segment, never a formatted string.
 
-```rust
+```rust title="Item paths"
 assert_eq!(PostEditorFormPath::tags(2).to_string(), "tags.2");
 
 let errors = holder.validate_fields();
@@ -114,7 +114,7 @@ Form state keys composed fields by their root paths, `tags_root()` and `address_
 
 With `item = nested`, the holder stores `Vec<ItemHolder>`. For an `Option<Vec<Contact>>` source, it stores `Option<Vec<ContactFormValueHolder>>`. Conversions run elementwise through each item's own `From` impls. Module prefixes are kept, so `sub::Contact` converts to `sub::ContactFormValueHolder`.
 
-```rust
+```rust title="A list of nested forms"
 #[derive(Clone, Debug, Default, GpuiForm)]
 pub struct Team {
     #[gpui_form(component(list(item = nested)))]
@@ -144,7 +144,7 @@ Koruma has no `each(nested)`, so `#[koruma(nested)]` on a list field validates t
 > [!NOTE] On master, not in 0.11
 > `list(item = custom(...))` ships in the next release. Track master to use them today.
 
-```rust
+```rust title="On the field"
 #[gpui_form(component(list(item = custom(shape = crate::TagsShape, component = crate::TagsInput))))]
 pub tags: Vec<String>,
 ```
@@ -160,7 +160,7 @@ The per-field introspection hints (`display_name`, `clearable`, `import` and `im
 
 `<Name>FormState` records touched item and nested paths, such as `tags.2` or `contacts.1.email`, next to the root-field flags. `touch` and `is_touched` accept typed index and joined paths. `is_any_touched()` covers both kinds. The resets clear both. Structural changes made through the facade remap item paths automatically.
 
-```rust
+```rust title="Item touched state"
 state.touch(&PostEditorFormPath::tags(1));
 state.insert_tags(0, "x".to_string()); // item 1's touched path shifts to tags.2
 state.move_tags(2, 0);                 // ...and follows the move/swap/remove

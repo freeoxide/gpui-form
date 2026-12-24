@@ -14,7 +14,7 @@ Layout hints describe how a field should be shown. They are metadata only. Your 
 
 Put hints in the field's `gpui_form` attribute, next to the `component(...)` option.
 
-```rust
+```rust title="The form struct"
 #[derive(gpui_form::GpuiForm)]
 pub struct AccountSettings {
     #[gpui_form(section = "Account", label = "Username", component(input))]
@@ -66,7 +66,7 @@ Fields marked `#[gpui_form(skip)]` emit no form metadata, so their hints never r
 
 You can query wizard steps on the exported schema. `steps()` returns the unique step names in first-appearance order. `fields_for_step()` returns the fields of one step in declaration order.
 
-```rust
+```rust title="Read the steps"
 let schema = AccountSettingsFormSchema::schema();
 assert_eq!(schema.steps(), vec!["Profile"]); // first-appearance order
 let profile_fields: Vec<&str> = schema

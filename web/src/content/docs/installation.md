@@ -8,7 +8,7 @@ order: 2
 gpui-form 0.11 is published on crates.io. Pair it with the matching `gpui` and `gpui-kit` versions. To build against master, depend on the git repository instead.
 
 > [!WARNING] New projects cannot resolve koruma 0.9
-> Both setups below depend on `koruma-derive-core` 0.9. Version 0.9.0 was yanked from crates.io, so Cargo rejects it in a new lockfile. A project whose `Cargo.lock` already pins 0.9.0 still builds. To start a new project on master, copy the repository's [`Cargo.lock`](https://github.com/freeoxide/gpui-form/blob/master/Cargo.lock) next to your `Cargo.toml` before the first build.
+> Both setups below depend on `koruma-derive-core` 0.9. Version 0.9.0 was yanked from crates.io, so Cargo rejects it in a new lockfile. A project whose `Cargo.lock` already pins 0.9.0 still builds. To start a new project on master, copy the repository's [Cargo.lock](https://github.com/freeoxide/gpui-form/blob/master/Cargo.lock) next to your `Cargo.toml` before the first build.
 
 ## Compatibility
 
@@ -23,7 +23,7 @@ The `master` row also tracks workspace `jiff` 1.0. Both rows need Rust 1.95 as t
 
 Add the release versions to `Cargo.toml`:
 
-```toml
+```toml title="Cargo.toml"
 [dependencies]
 gpui = { package = "gpui-pre", version = "0.3.9" }
 gpui-kit = "0.8.1"
@@ -49,7 +49,7 @@ The `package = "gpui-pre"` key keeps the dependency name `gpui`, so code imports
 
 Use a git dependency to build against master, with the master stack: `gpui` 0.3.0 and `gpui-kit` 1.0.0.
 
-```toml
+```toml title="Cargo.toml"
 gpui = "0.3.0"
 gpui-kit = "1.0.0"
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
@@ -77,7 +77,7 @@ If you switch from the release to master, change `package = "gpui-pre"` to `gpui
 
 Enable a feature with the `features` key:
 
-```toml
+```toml title="Cargo.toml"
 freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
 ```
 
@@ -85,12 +85,12 @@ freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
 
 The packages publish to crates.io under the `freeoxide-` prefix, such as `freeoxide-gpui-form`. Each library keeps its original name, so `use gpui_form::...` compiles unchanged. The same applies to `freeoxide-gpui-form-core`, which imports as `gpui_form_core`.
 
-```toml
+```toml title="Cargo.toml"
 [dependencies]
 freeoxide-gpui-form = "0.11"
 ```
 
-```rust
+```rust title="The import"
 use gpui_form::{GpuiForm, SelectItem};
 ```
 

@@ -11,7 +11,7 @@ A `phone_input` field checks phone numbers with a parser. Use it in a derived fo
 
 The phone forms and helpers need the `phone` feature of `freeoxide-gpui-form`.
 
-```toml
+```toml title="Cargo.toml"
 freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
 ```
 
@@ -19,11 +19,9 @@ freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
 
 `component(phone_input)` renders a text input. Pick one of three forms:
 
-| Form                                        | Use it for                                                                             |
-| ------------------------------------------- | -------------------------------------------------------------------------------------- |
-| `component(phone_input)`                    | Any globally valid number.                                                             |
-| `component(phone_input(country = <field>))` | A number for a sibling field's country. On master, the number must match that country. |
-| `component(phone_input(region = "US"))`     | A number in national format for one fixed ISO region.                                  |
+- `component(phone_input)` takes any globally valid number.
+- `component(phone_input(country = <field>))` takes a number for a sibling field's country. On master, the number must match that country.
+- `component(phone_input(region = "US"))` takes a number in national format for one fixed ISO region.
 
 > [!NOTE] On master, not in 0.11
 > `phone_input(region = "US")`, value-layer phone checks for all three forms under koruma, the typing filter for every form, and the blank check on required `phone: String` fields ship in the next release. Track master to use them today.
@@ -36,7 +34,7 @@ The derive checks these rules at compile time:
 
 This example uses all three forms:
 
-```rust
+```rust title="All three forms"
 use gpui_form::{GpuiForm, SelectItem};
 
 #[derive(Clone, Debug, Default, PartialEq, SelectItem, strum::Display, strum::EnumIter)]
@@ -125,7 +123,7 @@ The helpers live in `gpui_form::phone` and need no form. Use `validate_phone_num
 > [!NOTE] On master, not in 0.11
 > `parse_phone_country_code` and `validate_phone_number_for_optional_country` ship in the next release. Track master to use them today.
 
-```rust
+```rust title="Parse and validate"
 use gpui_form::phone::{
     country,
     parse_phone_country_code,
@@ -186,7 +184,7 @@ For per-keystroke `InputState::validate(...)` checks in your own inputs, use `gp
 
 `country::Id` implements `PhoneCountry`. `phone_country_id()` returns the id, and `phone_country_label()` returns the variant name, such as `"US"`. For your own country enum, implement the trait once and validate with `validate_phone_number_for`. The generated `country = <field>` validator uses the same two methods.
 
-```rust
+```rust title="Your own country enum"
 use gpui_form::phone::{country, validate_phone_number_for, PhoneCountry};
 
 enum Region {

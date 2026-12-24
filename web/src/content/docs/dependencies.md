@@ -18,7 +18,7 @@ Two field attributes describe how fields relate. Both name a sibling field in th
 
 `required_if` adds a generated koruma validator to the holder field. The rule is enforced. A failure is a typed error that you read by field path.
 
-```rust
+```rust title="The form struct"
 use gpui_form::GpuiForm;
 
 #[derive(GpuiForm)]
@@ -57,7 +57,7 @@ assert_eq!(error.issue_keys(), vec!["validation.required"]);
 
 The derive emits no event wiring. The app resets the dependent field in the parent's change handler. The prototyping scaffold emits a placeholder reset of the dependent's holder value.
 
-```rust
+```rust title="The form struct"
 #[derive(GpuiForm)]
 pub struct Location {
     #[gpui_form(component(select(searchable)))]

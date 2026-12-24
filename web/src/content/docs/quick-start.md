@@ -11,14 +11,14 @@ Annotate a struct, create its component entities with the generated constructors
 
 Install gpui-form first, as described in [Installation](/docs/installation/). The enum below derives `Display` and `EnumIter` from `strum`, so add `strum` to your crate too:
 
-```toml
+```toml title="Cargo.toml"
 [dependencies]
 strum = { version = "0.28", features = ["derive"] }
 ```
 
 ## Annotate the struct
 
-```rust
+```rust title="The form struct"
 use gpui_form::{GpuiForm, SelectItem};
 use strum::{Display, EnumIter};
 
@@ -61,11 +61,11 @@ See [Component reference](/docs/components/) for every component form.
 The derive generates `UserProfileFormFields`, which holds the component entities, and `UserProfileFormComponents`, the constructors that build them. Import both from the module that defines `UserProfile`.
 
 > [!NOTE] On master, not in 0.11
-> The view sample follows [`forms-demo`](https://github.com/freeoxide/gpui-form/blob/master/examples/forms-demo/src/main.rs), which builds on master with `gpui` 0.3.0 and `gpui-kit` 1.0.0. Check the import paths against the stack you use.
+> The view sample follows [forms-demo](https://github.com/freeoxide/gpui-form/blob/master/examples/forms-demo/src/main.rs), which builds on master with `gpui` 0.3.0 and `gpui-kit` 1.0.0. Check the import paths against the stack you use.
 
 Constructors take `window` and `cx`, so wrap each one in `cx.new`:
 
-```rust
+```rust title="The view"
 use gpui::{
     AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Subscription,
     Window, div,
@@ -128,7 +128,7 @@ Text inputs write their value into the holder on `InputEvent::Change`. Checkboxe
 
 Read the holder with `current()`, change it with `current_mut()`, and mark the changed field with `touch`. The username handler is the pattern for every text field:
 
-```rust
+```rust title="Handle a change"
 impl ProfileView {
     fn on_username_change(
         &mut self,
@@ -163,7 +163,7 @@ This form has no rules yet. Add `#[koruma(...)]` attributes to get `validate`, `
 
 Each field has a path constructor like `UserProfileFormPath::username()`, so you pass typed paths to `touch` and `is_field_dirty` instead of strings:
 
-```rust
+```rust title="Field paths"
 let username = UserProfileFormPath::username();
 assert_eq!(username.to_string(), "username");
 assert_ne!(username, UserProfileFormPath::age());

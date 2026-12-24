@@ -9,7 +9,7 @@ Every `#[derive(GpuiForm)]` form also generates a `<Name>FormSchema` type. Its `
 
 ## Read a schema
 
-```rust
+```rust title="Read the schema"
 use gpui_form::FormSchema;
 use gpui_form::GpuiForm;
 
@@ -59,7 +59,7 @@ The `inventory` feature is not needed. It only controls the registration that pr
 
 The document round-trips through serde with no feature flag. That makes it useful for documentation, test fixtures, and tools that inspect a form's shape without running GPUI.
 
-```rust
+```rust title="To JSON and back"
 let json = serde_json::to_string_pretty(&schema).unwrap();
 let restored: FormSchema = serde_json::from_str(&json).unwrap();
 assert_eq!(restored, schema);

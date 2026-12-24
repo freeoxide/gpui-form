@@ -11,7 +11,7 @@ Prototyping reads the form metadata that `#[derive(GpuiForm)]` registers and wri
 
 Enable the `inventory` feature on `freeoxide-gpui-form` and add the prototyping crate:
 
-```toml
+```toml title="Cargo.toml"
 [dependencies]
 freeoxide-gpui-form = { version = "0.11", features = ["inventory"] }
 freeoxide-gpui-form-prototyping-core = "0.11"
@@ -21,7 +21,7 @@ Shapes register through `inventory`. A crate that is not linked into the generat
 
 ## Quick example
 
-```rust
+```rust title="Walk the inventory"
 use gpui_form::schema::registry::{GpuiFormShape, inventory};
 use gpui_form_prototyping_core::FormShapeAdapter;
 
@@ -36,21 +36,19 @@ for shape in inventory::iter::<GpuiFormShape>() {
 
 ## Main API
 
-| Item                                                 | Purpose                                                                                                       |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------- |
-| `FormShapeAdapter::new(shape)`                       | Wraps one `GpuiFormShape`.                                                                                    |
-| `FormShapeAdapter::parts()`                          | Returns `PrototypingResult<FormParts>` with validated identifiers, imports, and form fragments for one shape. |
-| `FormShapeAdapter::generate_file(&layout)`           | Returns `PrototypingResult<syn::File>` built by your `FormLayout`.                                            |
-| `FormLayout`                                         | Trait that defines the file structure. Its `generate_file` method receives the `FormParts`.                   |
-| `schema_markdown(&FormSchema)`                       | Renders a schema export as a Markdown reference table. See [Schema export](/docs/schema-export/).             |
-| `implementations::collect_i18n_keys(&GpuiFormShape)` | Lists every i18n key one shape needs.                                                                         |
-| `PrototypingError`                                   | Reports malformed metadata as an error instead of panicking.                                                  |
+- `FormShapeAdapter::new(shape)` wraps one `GpuiFormShape`.
+- `FormShapeAdapter::parts()` returns `PrototypingResult<FormParts>` with validated identifiers, imports, and form fragments for one shape.
+- `FormShapeAdapter::generate_file(&layout)` returns `PrototypingResult<syn::File>` built by your `FormLayout`.
+- `FormLayout` is the trait that defines the file structure. Its `generate_file` method receives the `FormParts`.
+- `schema_markdown(&FormSchema)` renders a schema export as a Markdown reference table. See [Schema export](/docs/schema-export/).
+- `implementations::collect_i18n_keys(&GpuiFormShape)` lists every i18n key one shape needs.
+- `PrototypingError` reports malformed metadata as an error instead of panicking.
 
 ## Run the example
 
 The `examples/prototyping` crate is a generator that walks the inventory and writes files to `examples/prototyping/output`.
 
-```bash
+```bash title="Terminal"
 cargo run -p prototyping
 ```
 
@@ -72,7 +70,7 @@ Generated labels, descriptions, and titles resolve through `rust-i18n`. The crat
 - call `rust_i18n::i18n!("locales", fallback = "en");` at its crate root,
 - define a `<form>.<field>_label` and `<form>.<field>_description` key for each field.
 
-```rust
+```rust title="Crate root"
 rust_i18n::i18n!("locales", fallback = "en");
 ```
 
