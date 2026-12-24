@@ -22,13 +22,11 @@ pub struct UserProfile {
 
 `#[derive(GpuiForm)]` reads this struct and generates these types:
 
-| Type                         | Purpose                                                                                      |
-| ---------------------------- | -------------------------------------------------------------------------------------------- |
-| `UserProfileFormFields`      | Entity handles for the GPUI component state of each field.                                   |
-| `UserProfileFormComponents`  | Constructors that build those component states.                                              |
-| `UserProfileFormValueHolder` | Typed editing values and defaults, with validation and conversion back into `UserProfile`.   |
-| `UserProfileFormState`       | Wraps the value holder with touched tracking, validation, and reads of the current value.    |
-| `UserProfileFormPath`        | Typed field paths shared by validation, dirty tracking, focus, analytics, and schema export. |
+- `UserProfileFormFields`: entity handles for the GPUI component state of each field.
+- `UserProfileFormComponents`: constructors that build those component states.
+- `UserProfileFormValueHolder`: typed editing values and defaults, with validation and conversion back into `UserProfile`.
+- `UserProfileFormState`: wraps the value holder with touched tracking, validation, and reads of the current value.
+- `UserProfileFormPath`: typed field paths shared by validation, dirty tracking, focus, analytics, and schema export.
 
 ## When to use it
 

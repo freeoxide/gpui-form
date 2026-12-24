@@ -15,11 +15,11 @@ cargo run -p prototyping
 cargo test -p some-lib
 ```
 
-| Crate         | Kind                                   | Command                    |
-| ------------- | -------------------------------------- | -------------------------- |
-| `some-lib`    | Library with derive examples and tests | `cargo test -p some-lib`   |
-| `prototyping` | Generator binary                       | `cargo run -p prototyping` |
-| `forms-demo`  | GPUI demo app                          | `cargo run -p forms-demo`  |
+| Crate         | Kind                                   |
+| ------------- | -------------------------------------- |
+| `some-lib`    | Library with derive examples and tests |
+| `prototyping` | Generator binary                       |
+| `forms-demo`  | GPUI demo app                          |
 
 ## some-lib
 

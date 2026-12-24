@@ -12,12 +12,10 @@ gpui-form 0.11 is published on crates.io. Pair it with the matching `gpui` and `
 
 ## Compatibility
 
-| `freeoxide-gpui-form` | `gpui-kit` | `gpui`               |
-| :-------------------- | :--------- | :------------------- |
-| `0.11` (crates.io)    | `0.8.1`    | `0.3.9` (`gpui-pre`) |
-| `master` (git)        | `1.0.0`    | `0.3.0`              |
+- The `0.11` release from crates.io needs `gpui-kit` 0.8.1 and `gpui-pre` 0.3.9, imported as `gpui`.
+- The `master` branch from git needs `gpui-kit` 1.0.0 and `gpui` 0.3.0.
 
-The `master` row also tracks workspace `jiff` 1.0. Both rows need Rust 1.95 as their minimum supported Rust version (MSRV).
+The `master` branch also tracks workspace `jiff` 1.0. Both need Rust 1.95 as their minimum supported Rust version (MSRV).
 
 ## Released setup
 

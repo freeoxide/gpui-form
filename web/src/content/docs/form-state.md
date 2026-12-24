@@ -93,13 +93,11 @@ Blur and change wiring stays in your app. Call `state.touch(&path)` from your co
 
 The reset methods differ in which parts of the state they clear.
 
-| Method                                | Current value            | Touched set |
-| ------------------------------------- | ------------------------ | ----------- |
-| `reset_to_baseline()`                 | Reverted to the baseline | Cleared     |
-| `reset_to_baseline_keeping_touched()` | Reverted to the baseline | Kept        |
-| `sync_baseline()`                     | Becomes the new baseline | Kept        |
+- `reset_to_baseline()` reverts the current value to the baseline and clears the touched set. Use it for a fresh form.
+- `reset_to_baseline_keeping_touched()` reverts the current value and keeps the touched set. Use it for an undo-style revert.
+- `sync_baseline()` makes the current value the new baseline and keeps the touched set. Call it after a successful save.
 
-Use `reset_to_baseline()` for a fresh form. Use `reset_to_baseline_keeping_touched()` for an undo-style revert. Call `sync_baseline()` after a successful save. `replace_current()` also keeps the touched set.
+`replace_current()` also keeps the touched set.
 
 ## Per-field helpers
 
