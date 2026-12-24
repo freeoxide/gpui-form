@@ -1,58 +1,72 @@
 ---
-import PostArticle from "#brand/blocks/content/post-article.astro";
-import { tocFrom } from "@hmziqrs/brand-core/scroll-spy";
-import { blogPosting } from "@hmziqrs/brand-core/structured-data";
 import { render } from "astro:content";
-import Site from "../../layouts/Site.astro";
-import { publishedPosts, toPostItem } from "../../lib/posts.ts";
-import site from "../../site.ts";
+import { docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
+import { ogPathFor } from "@hmziqrs/brand-core/og";
+import { blogPosting, breadcrumbList } from "@hmziqrs/brand-core/structured-data";
+import PostArticle from "#brand/blocks/content/post-article.astro";
+import Site from "#src/layouts/Site.astro";
+import { headTitle, twinsFor } from "#src/lib/pages.ts";
+import { postItems, publishedPosts } from "#src/lib/posts.ts";
+import site from "#src/site.ts";
 
 export async function getStaticPaths() {
-  const entries = await publishedPosts();
-  return Promise.all(
-    entries.map(async (entry) => ({
-      params: { id: entry.id },
-      props: { entry, item: await toPostItem(entry) },
-    })),
-  );
+  const [entries, items] = await Promise.all([publishedPosts(), postItems()]);
+  return entries.flatMap((entry, at) => {
+    const item = items[at];
+    if (!item) return [];
+    const related = items.filter(({ href }) => href !== item.href).slice(0, 3);
+    return [{ params: { id: entry.id }, props: { entry, item, related, prev: items[at + 1], next: items[at - 1] } }];
+  });
 }
 
-const { entry, item } = Astro.props;
-const { Content, headings } = await render(entry);
-const url = new URL(Astro.url.pathname, site.url).href;
+const { entry, item, related, prev, next } = Astro.props;
+const { Content } = await render(entry);
+const path = `/blog/${entry.id}/`;
+const url = new URL(path, site.url).href;
+const link = (post: typeof prev) => (post?.href ? { title: post.title, href: post.href } : undefined);
 ---
 
 <Site
   head={{
-    title: `${entry.data.title} · ${site.name}`,
+    title: headTitle(entry.data.title),
     description: entry.data.description,
     type: "article",
     published: entry.data.date,
+    modified: entry.data.updated,
     tags: entry.data.tags,
-    twins: { md: `/blog/${entry.id}.md`, txt: `/blog/${entry.id}.txt` },
-    structuredData: blogPosting({
-      headline: entry.data.title,
-      url,
-      description: entry.data.description,
-      image: new URL(`/og/blog/${entry.id}.png`, site.url).href,
-      datePublished: entry.data.date,
-      author: { name: "hmziqrs", url: "https://hmziq.rs" },
-      publisher: { name: site.name, url: site.url },
-      publisherType: "organization",
-      keywords: entry.data.tags,
-      inLanguage: site.lang,
-    }),
+    twins: twinsFor(path),
+    structuredData: [
+      blogPosting({
+        headline: entry.data.title,
+        url,
+        description: entry.data.description,
+        image: new URL(ogPathFor(path), site.url).href,
+        datePublished: entry.data.date,
+        dateModified: entry.data.updated,
+        author: { name: "hmziqrs", url: "https://hmziq.rs" },
+        publisher: { name: site.name, url: site.url },
+        publisherType: "organization",
+        keywords: entry.data.tags,
+        inLanguage: site.lang,
+      }),
+      breadcrumbList([
+        { name: site.name, url: `${site.url}/` },
+        { name: "Blog", url: `${site.url}/blog/` },
+        { name: entry.data.title, url },
+      ]),
+    ],
   }}
   rhythm="flush"
 >
   <PostArticle
     post={item}
     url={url}
-    toc={tocFrom(headings)}
-    contents="float"
-    header={{ width: "wide", align: "start", coverMode: "band" }}
+    toc={docsTocFromMarkdown(entry.body ?? "")}
     author={site.author}
     back={{ label: "All posts", href: "/blog/" }}
+    related={related}
+    prev={link(prev)}
+    next={link(next)}
   >
     <Content />
   </PostArticle>

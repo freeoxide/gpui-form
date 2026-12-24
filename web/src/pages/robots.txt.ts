@@ -1,6 +1,6 @@
 import { robotsText } from "@hmziqrs/brand-core/i18n/routing";
 import type { APIRoute } from "astro";
-import site from "../site.ts";
+import site from "#src/site.ts";
 
 export const GET: APIRoute = () => {
   const body = `${robotsText({ sitemapUrl: `${site.url}/sitemap-index.xml` }).trimEnd()}\n# llms.txt: ${site.url}/llms.txt\n# llms-full.txt: ${site.url}/llms-full.txt\n`;

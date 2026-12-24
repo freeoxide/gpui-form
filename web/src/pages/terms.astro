@@ -1,13 +1,19 @@
 ---
-import LegalPage from "#brand/blocks/content/legal-page.astro";
+import { toLegalDocument } from "@hmziqrs/brand-core/legal-page";
+import LegalDocument from "#brand/blocks/content/legal-document.astro";
+import { Button } from "#brand/starwind/button/index.ts";
 import { brandkit_pages_head_terms_description } from "$paraglide/messages/brandkit_pages_head_terms_description.js";
-import Site from "../layouts/Site.astro";
-import { headTitle, legalDocs } from "../lib/pages.ts";
-import site from "../site.ts";
+import Site from "#src/layouts/Site.astro";
+import { headTitle, legalDocs } from "#src/lib/pages.ts";
+import site from "#src/site.ts";
 
+const doc = legalDocs.find(({ id }) => id === "terms");
+if (!doc) throw new Error("The kit returned no terms document.");
 const description = brandkit_pages_head_terms_description({ siteName: site.name });
 ---
 
 <Site head={{ title: headTitle("Terms"), description }}>
-  <LegalPage docs={legalDocs.filter(({ id }) => id === "terms")} />
+  <LegalDocument doc={toLegalDocument(doc)}>
+    <Button slot="aside" href="/privacy/" variant="secondary">Read the privacy policy</Button>
+  </LegalDocument>
 </Site>

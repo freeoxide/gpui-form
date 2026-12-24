@@ -1,7 +1,7 @@
 import { pageMarkdown, twinEntries, type TwinEntry } from "@hmziqrs/brand-core/twins";
 import type { APIRoute, GetStaticPaths } from "astro";
-import { siteEntries } from "../lib/index-entries.ts";
-import site from "../site.ts";
+import { siteEntries } from "#src/lib/index-entries.ts";
+import site from "#src/site.ts";
 
 export const getStaticPaths = (async () => {
   const entries = (await siteEntries()).filter((entry) => entry.body);

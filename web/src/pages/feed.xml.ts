@@ -1,7 +1,7 @@
 import { rssFeed } from "@hmziqrs/brand-core/feed";
 import type { APIRoute } from "astro";
-import { changelogDescription, releaseItems } from "../lib/release.ts";
-import site from "../site.ts";
+import { changelogDescription, releaseItems } from "#src/lib/release.ts";
+import site from "#src/site.ts";
 
 export const GET: APIRoute = () =>
   new Response(

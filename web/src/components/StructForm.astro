@@ -5,8 +5,8 @@ import { Button } from "#brand/starwind/button/index.ts";
 import { Checkbox } from "#brand/starwind/checkbox/index.ts";
 import { Input } from "#brand/starwind/input/index.ts";
 import { Label } from "#brand/starwind/label/index.ts";
-import { profileLines } from "../lib/examples.ts";
-import { defaultProfile, patchText } from "../lib/profile-state.ts";
+import { profileLines } from "#src/lib/examples.ts";
+import { defaultProfile, patchText } from "#src/lib/profile-state.ts";
 
 const countries = ["UnitedStates", "France", "Japan"];
 const groups = profileLines.map((group) => ({
@@ -81,7 +81,7 @@ const readouts = [
 
 <script>
   import { mountEach } from "@hmziqrs/brand-core/page";
-  import { bindStructForm } from "../lib/struct-form.ts";
+  import { bindStructForm } from "#src/lib/struct-form.ts";
 
   mountEach<HTMLElement>("[data-struct-form]", bindStructForm);
 </script>

@@ -7,12 +7,12 @@ import BrandIcon from "#brand/components/brand-icon.astro";
 import CodeBlock from "#brand/components/code-block.astro";
 import DataTable from "#brand/components/data-table.astro";
 import { Button } from "#brand/starwind/button/index.ts";
-import ComponentGallery from "../components/ComponentGallery.astro";
-import GeneratedTypes from "../components/GeneratedTypes.astro";
-import StructForm from "../components/StructForm.astro";
-import Site from "../layouts/Site.astro";
-import { saving, versionColumns, versionRows, wiring } from "../lib/examples.ts";
-import site, { repository } from "../site.ts";
+import ComponentGallery from "#src/components/ComponentGallery.astro";
+import GeneratedTypes from "#src/components/GeneratedTypes.astro";
+import StructForm from "#src/components/StructForm.astro";
+import Site from "#src/layouts/Site.astro";
+import { saving, versionColumns, versionRows, wiring } from "#src/lib/examples.ts";
+import site, { repository } from "#src/site.ts";
 ---
 
 <Site head={{ title: "gpui-form · Typed forms for GPUI", description: site.description }} rhythm="landing">

@@ -2,6 +2,7 @@ import { hmziq } from "@hmziqrs/brand-core/presets/hmziq";
 import { defineSite } from "@hmziqrs/brand-core/site";
 
 export const repository = "https://github.com/freeoxide/gpui-form";
+export const installCommand = "cargo add freeoxide-gpui-form";
 
 export default defineSite({
   preset: hmziq,
@@ -11,43 +12,50 @@ export default defineSite({
   lang: "en",
   name: "gpui-form",
   wordmark: "gpui-form",
-  maker: "by freeoxide",
   tagline: "Typed forms for GPUI, derived from your Rust structs.",
   description:
     "Derive typed form state, component constructors, validation, and field paths for GPUI from ordinary Rust structs.",
-  credit: false,
-  signature: false,
   copyright: { holder: "freeoxide", href: "https://freeoxide.com" },
   firebase: false,
   github: repository,
-  author: { name: "hmziqrs", symbol: "Hq", href: "https://github.com/hmziqrs" },
+  author: {
+    name: "hmziqrs",
+    symbol: "Hq",
+    href: "https://hmziq.rs",
+    socials: [
+      { platform: "github", href: "https://github.com/hmziqrs" },
+      { platform: "x", href: "https://x.com/hmziqrs", handle: "hmziqrs" },
+    ],
+  },
   nav: [
     { label: "Docs", href: "/docs/" },
     { label: "Blog", href: "/blog/" },
-    { label: "Components", href: "/docs/components/" },
     { label: "Changelog", href: "/changelog/" },
   ],
   cta: { label: "Get started", href: "/docs/installation/" },
   footer: {
-    variant: "calm",
+    command: installCommand,
     columns: [
       {
         title: "Documentation",
         links: [
-          { label: "Introduction", href: "/docs/introduction/" },
           { label: "Installation", href: "/docs/installation/" },
           { label: "Quick start", href: "/docs/quick-start/" },
+          { label: "Components", href: "/docs/components/" },
+          { label: "Validation", href: "/docs/validation/" },
           { label: "Examples", href: "/docs/examples/" },
+          { label: "Changelog", href: "/changelog/" },
+          { label: "Blog", href: "/blog/" },
         ],
       },
       {
         title: "Community",
         links: [
-          { label: "Blog", href: "/blog/" },
-          { label: "Changelog", href: "/changelog/" },
-          { label: "crates.io", href: "https://crates.io/crates/freeoxide-gpui-form", external: true },
-          { label: "docs.rs", href: "https://docs.rs/freeoxide-gpui-form/", external: true },
-          { label: "GitHub", href: repository, external: true },
+          { label: "GitHub", href: repository },
+          { label: "Issues", href: `${repository}/issues` },
+          { label: "crates.io", href: "https://crates.io/crates/freeoxide-gpui-form" },
+          { label: "docs.rs", href: "https://docs.rs/freeoxide-gpui-form/" },
+          { label: "hmziq.rs", href: "https://hmziq.rs" },
         ],
       },
       {
@@ -56,13 +64,15 @@ export default defineSite({
           { label: "Privacy", href: "/privacy/" },
           { label: "Terms", href: "/terms/" },
           { label: "Contact", href: "/contact/" },
+          { label: "MIT license", href: `${repository}/blob/master/LICENSE-MIT` },
+          { label: "Apache 2.0 license", href: `${repository}/blob/master/LICENSE-APACHE` },
         ],
       },
     ],
   },
   socials: [
     { platform: "github", href: repository },
-    { platform: "x", href: "https://x.com/hmziqrs" },
+    { platform: "x", href: "https://x.com/hmziqrs", handle: "hmziqrs" },
   ],
   feeds: { rss: "/feed.xml", title: "gpui-form releases" },
   sitemap: "/sitemap-index.xml",

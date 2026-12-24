@@ -1,9 +1,9 @@
 import { llmsSectionsFromIndex, llmsText } from "@hmziqrs/brand-core/llms";
 import type { APIRoute } from "astro";
-import { locale } from "../lib/docs.ts";
-import { installSnippet } from "../lib/examples.ts";
-import { siteEntries } from "../lib/index-entries.ts";
-import site from "../site.ts";
+import { locale } from "#src/lib/docs.ts";
+import { installSnippet } from "#src/lib/examples.ts";
+import { siteEntries } from "#src/lib/index-entries.ts";
+import site from "#src/site.ts";
 
 export const GET: APIRoute = async () => {
   const sections = llmsSectionsFromIndex(await siteEntries(), { locale });

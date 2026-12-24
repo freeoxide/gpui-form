@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { changedFields, defaultProfile, parseAge, patchText, pathList } from "../src/lib/profile-state.ts";
+import { changedFields, defaultProfile, parseAge, patchText, pathList } from "#src/lib/profile-state.ts";
 
 describe("profile state preview", () => {
   test("an untouched form has no changes", () => {

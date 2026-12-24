@@ -1,9 +1,9 @@
 ---
 import ContactPage from "#brand/blocks/content/contact-page.astro";
 import { brandkit_pages_head_contact_description } from "$paraglide/messages/brandkit_pages_head_contact_description.js";
-import Site from "../layouts/Site.astro";
-import { contactPage, headTitle } from "../lib/pages.ts";
-import site from "../site.ts";
+import Site from "#src/layouts/Site.astro";
+import { contactPage, headTitle } from "#src/lib/pages.ts";
+import site from "#src/site.ts";
 
 const description = brandkit_pages_head_contact_description({ siteName: site.name });
 ---

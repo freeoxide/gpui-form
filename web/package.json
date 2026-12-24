@@ -5,7 +5,9 @@
   "type": "module",
   "packageManager": "bun@1.5.0",
   "imports": {
-    "#brand/*": "@hmziqrs/brand-astro/*"
+    "#brand/*": "@hmziqrs/brand-astro/*",
+    "#src/*": "./src/*",
+    "#root/*": "./*"
   },
   "scripts": {
     "dev": "astro dev",
@@ -25,9 +27,9 @@
     "i18n:check": "bunx --bun hmziq-brand i18n --project project.inlang --outdir src/paraglide --strict"
   },
   "dependencies": {
-    "@hmziqrs/brand-astro": "0.3.3",
-    "@hmziqrs/brand-core": "0.3.3",
-    "@hmziqrs/brand-textures": "0.3.3",
+    "@hmziqrs/brand-astro": "0.5.3",
+    "@hmziqrs/brand-core": "0.5.3",
+    "@hmziqrs/brand-textures": "0.5.3",
     "@inlang/paraglide-js": "3.5.1",
     "@inlang/plugin-message-format": "4.6.4",
     "@lucide/astro": "^1.48.0",
@@ -35,7 +37,7 @@
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
-    "@hmziqrs/brand-check": "0.3.3",
+    "@hmziqrs/brand-check": "0.5.3",
     "@resvg/resvg-js": "2.6.2",
     "@tailwindcss/vite": "^4.3.5",
     "bun-types": "^1.4.5",

@@ -8,7 +8,7 @@ import {
   pathList,
   type FieldName,
   type Profile,
-} from "./profile-state.ts";
+} from "#src/lib/profile-state.ts";
 
 function fieldOf(target: EventTarget | null): FieldName | undefined {
   const name = target instanceof Element ? target.closest<HTMLElement>("[data-field]")?.dataset.field : undefined;

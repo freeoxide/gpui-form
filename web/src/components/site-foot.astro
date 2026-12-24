@@ -1,8 +1,0 @@
----
-import SiteFooter from "#brand/components/site-footer.astro";
-import { latest } from "../lib/release.ts";
-
-const status = latest ? { label: `v${latest.v}`, href: "/changelog/" } : undefined;
----
-
-<SiteFooter backdrop="heat" command="cargo add freeoxide-gpui-form" status={status} />

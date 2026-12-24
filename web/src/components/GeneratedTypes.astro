@@ -1,7 +1,7 @@
 ---
 import CodeBlock from "#brand/components/code-block.astro";
 import TabStrip from "#brand/components/tab-strip.astro";
-import { generated } from "../lib/examples.ts";
+import { generated } from "#src/lib/examples.ts";
 
 const items = generated.map(({ value, label }) => ({ value, label }));
 ---

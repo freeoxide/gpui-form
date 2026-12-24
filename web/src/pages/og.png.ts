@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { ogCard } from "../lib/og.ts";
-import site from "../site.ts";
+import { ogCard } from "#src/lib/og.ts";
+import site from "#src/site.ts";
 
-export const GET: APIRoute = () => ogCard("Typed forms for GPUI.", site.tagline);
+export const GET: APIRoute = () => ogCard({ title: "Typed forms for GPUI.", description: site.tagline }, true);
