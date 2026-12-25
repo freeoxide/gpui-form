@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - "web/**"
+      - "examples/forms-demo/**"
+      - "crates/gpui-form-derive/tests/ui/**"
       - "CHANGELOG.md"
       - ".github/workflows/web.yml"
       - ".github/workflows/deploy-web.yml"
