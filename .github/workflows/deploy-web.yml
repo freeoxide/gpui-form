@@ -34,7 +34,7 @@ jobs:
     if: github.ref == 'refs/heads/master'
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    environment: cloudflare
+    environment: prod
     concurrency:
       group: deploy-web
       cancel-in-progress: false
