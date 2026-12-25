@@ -1,0 +1,16 @@
+---
+import BlogIndex from "#brand/blocks/content/blog-index.astro";
+import Site from "#src/layouts/Site.astro";
+import { headTitle } from "#src/lib/pages.ts";
+import { postItems } from "#src/lib/posts.ts";
+
+const posts = await postItems();
+const topics = [...new Set(posts.flatMap((post) => (post.topic ? [post.topic] : [])))];
+---
+
+<Site
+  head={{ title: headTitle("Blog"), description: "Architecture notes and release guides for gpui-form." }}
+  rhythm="flush"
+>
+  <BlogIndex posts={posts} topics={topics} title="Blog" />
+</Site>

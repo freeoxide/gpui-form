@@ -1,0 +1,60 @@
+---
+import "#src/styles/global.css";
+import { render } from "astro:content";
+import { docsForLocale, docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
+import { OG_SIZE, ogPathFor } from "@hmziqrs/brand-core/og";
+import { breadcrumbList } from "@hmziqrs/brand-core/structured-data";
+import DocsLayout from "#brand/blocks/content/docs-layout.astro";
+import { docsPath, docsSite, locale, publishedDocs } from "#src/lib/docs.ts";
+import { headTitle, twinsFor } from "#src/lib/pages.ts";
+import { footer } from "#src/lib/release.ts";
+import site from "#src/site.ts";
+
+export async function getStaticPaths() {
+  const entries = await publishedDocs();
+  const [first] = entries;
+  return [
+    ...(first ? [{ params: { slug: undefined }, props: { entry: first } }] : []),
+    ...entries.map((entry) => ({ params: { slug: entry.id }, props: { entry } })),
+  ];
+}
+
+const { entry } = Astro.props;
+const docs = docsForLocale(await docsSite(), locale);
+const page = docs.pages[entry.id];
+if (!page) throw new Error(`No docs page for ${entry.id}`);
+
+const { Content } = await render(entry);
+const path = docsPath(entry.id);
+const url = new URL(path, site.url).href;
+const image = { src: ogPathFor(path), ...OG_SIZE, alt: page.title };
+const structuredData = [
+  {
+    "@context": "https://schema.org",
+    "@type": "TechArticle",
+    headline: page.title,
+    description: entry.data.lede,
+    url,
+    image: new URL(image.src, site.url).href,
+    inLanguage: locale,
+    isPartOf: { "@type": "WebSite", name: site.name, url: site.url },
+    author: { "@type": "Person", name: "hmziqrs", url: "https://hmziq.rs" },
+  },
+  breadcrumbList([
+    { name: site.name, url: `${site.url}/` },
+    { name: "Docs", url: `${site.url}/docs/` },
+    { name: page.title, url },
+  ]),
+];
+---
+
+<DocsLayout
+  site={docs}
+  page={page}
+  toc={docsTocFromMarkdown(entry.body ?? "", locale)}
+  path={path}
+  footer={footer}
+  meta={{ title: headTitle(page.title), image, twins: twinsFor(path), structuredData }}
+>
+  <Content />
+</DocsLayout>

@@ -1,0 +1,14 @@
+---
+import { changelogPage } from "@hmziqrs/brand-core/changelog";
+import ReleaseTimelinePage from "#brand/blocks/content/release-timeline-page.astro";
+import SitePage from "#brand/blocks/site/site-page.astro";
+import Site from "#src/layouts/Site.astro";
+import { headTitle, twinsFor } from "#src/lib/pages.ts";
+import { changelogDescription, releases } from "#src/lib/release.ts";
+---
+
+<Site head={{ title: headTitle("Changelog"), description: changelogDescription, twins: twinsFor("/changelog/") }}>
+  <SitePage title="Changelog">
+    <ReleaseTimelinePage {...changelogPage(releases)} bare anchors />
+  </SitePage>
+</Site>

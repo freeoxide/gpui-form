@@ -231,6 +231,12 @@ inventory or codegen workflows change.
 
   Run with `cargo run -p forms-demo`.
 
+### Website
+
+- `web`
+  Docs: [Guide](web/AGENTS.md)
+  Role: Astro site for `gpui-form.freeoxide.com`, built on the `@hmziqrs/brand-*` packages with Bun and separate from the Cargo workspace. Its docs pages restate the README, so update them together. The changelog page reads the root `CHANGELOG.md`.
+
 ## Validation and Editing Rules
 
 ### Validation After Changes

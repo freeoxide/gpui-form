@@ -1,0 +1,19 @@
+---
+import { toLegalDocument } from "@hmziqrs/brand-core/legal-page";
+import LegalDocument from "#brand/blocks/content/legal-document.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import { brandkit_pages_head_privacy_description } from "$paraglide/messages/brandkit_pages_head_privacy_description.js";
+import Site from "#src/layouts/Site.astro";
+import { headTitle, legalDocs } from "#src/lib/pages.ts";
+import site from "#src/site.ts";
+
+const doc = legalDocs.find(({ id }) => id === "privacy");
+if (!doc) throw new Error("The kit returned no privacy document.");
+const description = brandkit_pages_head_privacy_description({ siteName: site.name });
+---
+
+<Site head={{ title: headTitle("Privacy"), description }}>
+  <LegalDocument doc={toLegalDocument(doc)}>
+    <Button slot="aside" href="/terms/" variant="secondary">Read the terms</Button>
+  </LegalDocument>
+</Site>

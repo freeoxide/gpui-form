@@ -1,0 +1,195 @@
+---
+import { ChevronRight } from "@lucide/astro";
+import CodeTokens from "#brand/components/code-tokens.astro";
+import { tokenize, type Token } from "#brand/components/code-tokenize.ts";
+import WindowChrome from "#brand/components/window-chrome.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import { Checkbox } from "#brand/starwind/checkbox/index.ts";
+import { Input } from "#brand/starwind/input/index.ts";
+import { Label } from "#brand/starwind/label/index.ts";
+import { demoPath, demoSource, locales, struct } from "#src/lib/demo.ts";
+import { readouts, rejectedView } from "#src/lib/signup-form.ts";
+import { sourceRows } from "#src/lib/signup-source.ts";
+import { failingRules, rejectedSignup, rules } from "#src/lib/signup.ts";
+
+interface Control {
+  name: string;
+  label: "username" | "email" | "age" | "code" | "address_city" | "address_zip";
+  value: string | number | null;
+  placeholder?: string;
+  numeric?: boolean;
+  checked?: boolean;
+}
+
+const { app, errors, labels } = locales.en;
+const { username, email, age, code, city, zip } = rejectedSignup;
+const controls: Readonly<Record<string, readonly Control[]>> = {
+  username: [{ name: "username", label: "username", value: username, placeholder: "ada", checked: true }],
+  email: [{ name: "email", label: "email", value: email, placeholder: "you@example.com", checked: true }],
+  age: [{ name: "age", label: "age", value: age, numeric: true, checked: true }],
+  code: [{ name: "code", label: "code", value: code, placeholder: "AB12", checked: true }],
+  address: [
+    { name: "city", label: "address_city", value: city, checked: true },
+    { name: "zip", label: "address_zip", value: zip },
+  ],
+};
+const failing = failingRules(rejectedSignup);
+const state = readouts(rejectedView);
+const tokens = tokenize(struct, "rust");
+const rows = sourceRows(struct);
+const localeButtons = [
+  { code: "en", label: "EN" },
+  { code: "fr", label: "FR" },
+  { code: "zh", label: "中文" },
+];
+
+const errorOf = (field: string): string => {
+  const rule = failing.find((id) => rules[id].field === field);
+  return rule ? errors[rules[rule].message] : "";
+};
+
+function dedent(line: Token[]): Token[] {
+  const [first, ...rest] = line;
+  return first ? [{ ...first, content: first.content.replace(/^ {4}/, "") }, ...rest] : line;
+}
+---
+
+<div
+  data-signup
+  class="overflow-hidden rounded-card border bg-background text-start text-foreground shadow-overlay"
+>
+  <script is:inline type="application/json" data-locales set:html={JSON.stringify(locales).replaceAll("<", "\\u003c")} />
+  <WindowChrome title={demoPath}>
+    <a
+      slot="title"
+      href={demoSource}
+      target="_blank"
+      rel="noopener noreferrer"
+      dir="ltr"
+      class="rounded-control font-mono text-xs underline-offset-4 outline-none hover:underline focus-visible:ring-3 focus-visible:ring-ring/50"
+    >{demoPath}</a>
+  </WindowChrome>
+  <form novalidate autocomplete="off" aria-label="Signup form from the forms-demo example">
+    {
+      rows.map(({ field, folded, lines }, index) => (
+        <div
+          data-field={field}
+          class:list={[
+            "grid border-b lg:grid-cols-[minmax(0,5fr)_minmax(0,3fr)]",
+            field && "transition-colors hover:bg-foreground/5 focus-within:bg-foreground/5",
+          ]}
+        >
+          <div data-localized class="flex min-w-0 flex-col gap-2 px-4 pt-4 lg:px-6 lg:py-3">
+            {index === 0 && (
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <p data-text="title" class="font-semibold">{app.title}</p>
+                <div role="group" aria-label={app.locale_hint} class="flex gap-1">
+                  {localeButtons.map((item) => (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      data-locale={item.code}
+                      aria-pressed={item.code === "en" ? "true" : "false"}
+                      class="aria-pressed:bg-foreground/15"
+                    >
+                      {item.label}
+                    </Button>
+                  ))}
+                </div>
+              </div>
+            )}
+            {field === "newsletter" && (
+              <div class="flex items-center gap-3 lg:pt-6">
+                <Checkbox
+                  id="signup-newsletter"
+                  name="newsletter"
+                  aria-labelledby="signup-newsletter-label"
+                  checked={rejectedSignup.newsletter}
+                />
+                <Label id="signup-newsletter-label" for="signup-newsletter" data-text="newsletter">{labels.newsletter}</Label>
+              </div>
+            )}
+            {field && field !== "newsletter" && (
+              <>
+                <div class="flex gap-4">
+                  {controls[field]?.map((control) => (
+                    <div class="flex min-w-0 flex-1 flex-col gap-2">
+                      <Label for={`signup-${control.name}`} data-text={control.label}>{labels[control.label]}</Label>
+                      <Input
+                        id={`signup-${control.name}`}
+                        name={control.name}
+                        type="text"
+                        inputmode={control.numeric ? "numeric" : undefined}
+                        value={control.value ?? ""}
+                        placeholder={control.placeholder}
+                        aria-describedby={control.checked ? `signup-${field}-error` : undefined}
+                        aria-invalid={control.checked && errorOf(field) ? "true" : undefined}
+                      />
+                    </div>
+                  ))}
+                </div>
+                <p id={`signup-${field}-error`} data-error={field} class="min-h-5 text-sm text-destructive">{errorOf(field)}</p>
+              </>
+            )}
+            {index === rows.length - 1 && (
+              <>
+                <div class="flex flex-wrap gap-2">
+                  <Button type="submit" size="sm" class="aria-disabled:opacity-50"><span data-text="submit">{app.submit}</span></Button>
+                  <Button type="button" size="sm" variant="outline" data-reset><span data-text="reset">{app.reset}</span></Button>
+                </div>
+                <p data-status role="status" class="min-h-10 text-sm">{app.invalid}</p>
+              </>
+            )}
+          </div>
+          <div
+            dir="ltr"
+            lang="en"
+            class="min-w-0 py-3 font-mono text-xs break-words whitespace-pre-wrap text-(--code-foreground) lg:order-first lg:border-e lg:text-code"
+          >
+            {folded.length > 0 && (
+              <span class="flex items-center gap-2 px-4 whitespace-normal text-muted-foreground lg:px-6">
+                <ChevronRight class="size-glyph shrink-0" aria-hidden="true" />
+                <span><span class="sr-only">Folded fields: </span>{folded.join(", ")}</span>
+              </span>
+            )}
+            {lines.map(({ at, rule }) => (
+              <code
+                data-rule={rule}
+                data-failing={rule && failing.includes(rule) ? "" : undefined}
+                class:list={[
+                  "relative block px-4 transition-colors before:absolute before:inset-y-0 before:start-0 before:w-1 before:content-[''] data-failing:bg-destructive/20 data-failing:before:bg-destructive pe-4 max-lg:ps-8 max-lg:-indent-4 lg:ps-6",
+                  field && "lg:ps-12",
+                ]}
+              ><CodeTokens line={field ? dedent(tokens[at] ?? []) : (tokens[at] ?? [])} /></code>
+            ))}
+          </div>
+        </div>
+      ))
+    }
+  </form>
+  <dl class="flex flex-wrap gap-x-6 gap-y-2 px-4 py-3 font-mono text-xs text-muted-foreground lg:px-6" data-localized>
+    {
+      (["dirty", "valid", "submit_count", "changed", "touched"] as const).map((key) => (
+        <div class="flex gap-2">
+          <dt data-text={key}>{app[key]}</dt>
+          <dd data-readout={key} class="min-w-0 text-foreground">{state[key]}</dd>
+        </div>
+      ))
+    }
+  </dl>
+</div>
+
+<style>
+  [data-signup] {
+    --primary: var(--foreground);
+    --primary-foreground: var(--background);
+  }
+</style>
+
+<script>
+  import { mountEach } from "@hmziqrs/brand-core/page";
+  import { bindSignup } from "#src/lib/signup-form.ts";
+
+  mountEach<HTMLElement>("[data-signup]", bindSignup);
+</script>

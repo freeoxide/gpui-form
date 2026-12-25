@@ -1,0 +1,89 @@
+---
+import { softwareSourceCode, webSite } from "@hmziqrs/brand-core/structured-data";
+import AccentTitle from "#brand/blocks/sections/accent-title.astro";
+import HeroNote from "#brand/blocks/site/hero-note.astro";
+import HeroShell from "#brand/blocks/site/hero-shell.astro";
+import Section from "#brand/blocks/site/section.astro";
+import CopyRow from "#brand/components/copy-row.astro";
+import Glass from "#brand/components/glass.astro";
+import ShaderMaterial from "#brand/components/shader-material.astro";
+import { Button } from "#brand/starwind/button/index.ts";
+import CompilerErrors from "#src/components/home/CompilerErrors.astro";
+import Controls from "#src/components/home/Controls.astro";
+import SignupWindow from "#src/components/home/SignupWindow.astro";
+import ViewCode from "#src/components/home/ViewCode.astro";
+import Site from "#src/layouts/Site.astro";
+import { compileTests } from "#src/lib/compiler-errors.ts";
+import { demoCommand } from "#src/lib/demo.ts";
+import { twinsFor } from "#src/lib/pages.ts";
+import { latestVersion } from "#src/lib/release.ts";
+import site, { installCommand, repository } from "#src/site.ts";
+
+const description = site.description ?? "";
+const structuredData = [
+  webSite({ name: site.name, url: site.url, description, inLanguage: site.lang }),
+  softwareSourceCode({
+    name: site.name,
+    url: site.url,
+    description,
+    programmingLanguage: "Rust",
+    codeRepository: repository,
+    author: { name: "hmziqrs", url: "https://hmziq.rs" },
+  }),
+];
+---
+
+<Site
+  head={{
+    title: "gpui-form: typed forms for GPUI apps, derived from Rust structs",
+    description,
+    twins: twinsFor("/"),
+    structuredData,
+  }}
+  rhythm="landing"
+  mainClassName="py-0 md:py-0"
+>
+  <HeroShell align="center" class="dark pt-12 pb-16 text-foreground lg:pb-24">
+    <Fragment slot="stage">
+      <ShaderMaterial preset="copper-sweep" rendering="live" animated={false} controls={false} loading="eager" fetchpriority="high" class="absolute inset-0" />
+      <div aria-hidden="true" class="absolute inset-0 bg-background/50"></div>
+    </Fragment>
+    <AccentTitle slot="heading" title="Typed GPUI forms from your Rust structs" class="font-semibold text-display" />
+    <div slot="actions" class="flex w-full flex-wrap items-center justify-center gap-3">
+      <Glass class="rounded-control shadow-none max-sm:w-full">
+        <CopyRow value={installCommand} size="control" copy="icon" class="max-w-none border-0 max-sm:w-full" />
+      </Glass>
+      <Button href="/docs/quick-start/" variant="foreground" size="lg">Quick start</Button>
+      <Button href={repository} target="_blank" rel="noopener" variant="glass-dark" size="lg">GitHub</Button>
+    </div>
+    <div slot="note" class="flex flex-wrap justify-center gap-x-6 gap-y-2 text-sm">
+      <HeroNote><a href="/changelog/" class="underline underline-offset-4">v{latestVersion}</a></HeroNote>
+      <HeroNote>MIT or Apache 2.0</HeroNote>
+      <HeroNote><a href="/docs/installation/" class="underline underline-offset-4">New project? Copy the lockfile first</a></HeroNote>
+    </div>
+    <SignupWindow slot="aside" />
+    <Glass slot="below" class="mx-auto flex w-fit max-w-full flex-wrap items-center justify-center gap-x-4 gap-y-2 rounded-card p-2 text-sm shadow-none">
+      <p class="px-4 py-1">Six fields of the forms-demo example, redrawn for the web. Run the whole app:</p>
+      <CopyRow value={demoCommand} size="control" copy="icon" class="border-0" />
+    </Glass>
+  </HeroShell>
+
+  <Section id="compiler" title="Field mistakes are compile errors" more={{ label: "All compile tests", href: compileTests }}>
+    <CompilerErrors />
+  </Section>
+
+  <Section id="view" title="You still write the view">
+    <ViewCode />
+  </Section>
+
+  <Section id="controls" title="Twelve controls, one attribute each" more={{ label: "Component reference", href: "/docs/components/" }}>
+    <Controls />
+  </Section>
+
+  <Section id="start" band="orange" title="Derive your first form">
+    <div class="flex flex-wrap gap-3">
+      <Button href="/docs/quick-start/" size="lg">Read the quick start</Button>
+      <Button href={repository} target="_blank" rel="noopener" variant="outline" size="lg">See it on GitHub</Button>
+    </div>
+  </Section>
+</Site>
