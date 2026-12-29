@@ -4,7 +4,7 @@
 use gpui_form::InfiniteSelect;
 use strum::EnumIter;
 
-#[derive(Clone, Debug, Default, EnumIter, InfiniteSelect, PartialEq)]
+#[derive(Clone, Debug, Default, EnumIter, Eq, InfiniteSelect, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CaliforniaCity {
     #[default]
@@ -15,7 +15,7 @@ pub enum CaliforniaCity {
     Sacramento,
 }
 
-#[derive(Clone, Debug, Default, EnumIter, InfiniteSelect, PartialEq)]
+#[derive(Clone, Debug, Default, EnumIter, Eq, InfiniteSelect, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TexasCity {
     #[default]
@@ -26,7 +26,7 @@ pub enum TexasCity {
     FortWorth,
 }
 
-#[derive(Clone, Debug, Default, EnumIter, InfiniteSelect, PartialEq)]
+#[derive(Clone, Debug, Default, EnumIter, Eq, InfiniteSelect, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum NewYorkCity {
     #[default]
@@ -37,7 +37,7 @@ pub enum NewYorkCity {
     Syracuse,
 }
 
-#[derive(Clone, Debug, Default, EnumIter, InfiniteSelect, PartialEq)]
+#[derive(Clone, Debug, Default, EnumIter, Eq, InfiniteSelect, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum OntarioCity {
     #[default]
@@ -48,7 +48,7 @@ pub enum OntarioCity {
     London,
 }
 
-#[derive(Clone, Debug, Default, EnumIter, InfiniteSelect, PartialEq)]
+#[derive(Clone, Debug, Default, EnumIter, Eq, InfiniteSelect, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum QuebecCity {
     #[default]
@@ -59,7 +59,7 @@ pub enum QuebecCity {
     Longueuil,
 }
 
-#[derive(Clone, Debug, Default, EnumIter, InfiniteSelect, PartialEq)]
+#[derive(Clone, Debug, Default, EnumIter, Eq, InfiniteSelect, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum BritishColumbiaCity {
     #[default]
@@ -70,7 +70,7 @@ pub enum BritishColumbiaCity {
     Richmond,
 }
 
-#[derive(Clone, Debug, EnumIter, InfiniteSelect, PartialEq)]
+#[derive(Clone, Debug, EnumIter, Eq, InfiniteSelect, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum USAState {
     California(CaliforniaCity),
@@ -84,7 +84,7 @@ impl Default for USAState {
     }
 }
 
-#[derive(Clone, Debug, EnumIter, InfiniteSelect, PartialEq)]
+#[derive(Clone, Debug, EnumIter, Eq, InfiniteSelect, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum CanadaProvince {
     Ontario(OntarioCity),
@@ -98,7 +98,7 @@ impl Default for CanadaProvince {
     }
 }
 
-#[derive(Clone, Debug, EnumIter, InfiniteSelect, PartialEq)]
+#[derive(Clone, Debug, EnumIter, Eq, InfiniteSelect, PartialEq)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum Country {
     USA(USAState),

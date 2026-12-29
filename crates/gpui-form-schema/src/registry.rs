@@ -708,9 +708,6 @@ mod tests {
     #[test]
     fn subscribable_only_honours_value_binding_for_top_level_custom() {
         use crate::components::{ComponentKind, CustomComponentBehaviour, ListBehaviour};
-        // list(item = custom(..., value_binding)): the list itself is
-        // value-only, so a per-item value binding must not make the
-        // list field subscribable.
         let list_custom = FieldVariant::new(
             "tags",
             "Vec<String>",
@@ -728,7 +725,6 @@ mod tests {
             "list custom value_binding must not make the list subscribable"
         );
 
-        // Top-level custom(..., value_binding) is subscribable.
         let top_custom = FieldVariant::new(
             "tags",
             "String",
@@ -741,7 +737,6 @@ mod tests {
             "top-level custom value_binding must be subscribable"
         );
 
-        // Top-level custom without the binding is not.
         let unbound_custom = FieldVariant::new(
             "tags",
             "String",
@@ -750,7 +745,6 @@ mod tests {
         );
         assert!(!unbound_custom.subscribable());
 
-        // Kind-based subscribability is unaffected.
         let input = FieldVariant::new("name", "String", false, ComponentsBehaviour::Input);
         assert!(input.subscribable());
         let list_input = FieldVariant::new(
@@ -1061,7 +1055,6 @@ mod tests {
             .collect();
         assert_eq!(profile, vec!["c", "e"]);
         assert!(schema.fields_for_step("Nope").is_empty());
-        // No-step shape yields no steps.
         const PLAIN_FIELDS: [FieldVariant; 1] = [FieldVariant::new(
             "x",
             "String",
@@ -1102,71 +1095,69 @@ mod tests {
         assert_eq!(restored, schema);
     }
 
-    #[test]
-    fn new_components_project_and_round_trip_json() {
-        use crate::components::{
-            CustomComponentBehaviour, CustomRenderHint, DatePickerBehaviour, RadioBehaviour,
-            SliderBehaviour, TextareaBehaviour,
-        };
-        const FIELDS: [FieldVariant; 6] = [
-            FieldVariant::new(
-                "bio",
-                "String",
-                false,
-                ComponentsBehaviour::Textarea(TextareaBehaviour {
-                    min_rows: Some(2),
-                    max_rows: Some(6),
-                }),
-            ),
-            FieldVariant::new(
-                "choice",
-                "Choice",
-                false,
-                ComponentsBehaviour::Radio(RadioBehaviour { horizontal: true }),
-            ),
-            FieldVariant::new(
-                "volume",
-                "f32",
-                false,
-                ComponentsBehaviour::Slider(SliderBehaviour {
-                    min: Some("0"),
-                    max: Some("100"),
-                    step: Some("5"),
-                }),
-            ),
-            FieldVariant::new(
-                "birth",
-                "String",
-                false,
-                ComponentsBehaviour::DatePicker(DatePickerBehaviour {
-                    min: Some("2024-01-01"),
-                    max: Some("2024-12-31"),
-                }),
-            ),
-            FieldVariant::new(
-                "phone",
-                "String",
-                false,
-                ComponentsBehaviour::PhoneInput(crate::components::PhoneInputBehaviour {
-                    country_field: None,
-                    region: Some("FR"),
-                }),
-            ),
-            FieldVariant::new(
-                "tags",
-                "Vec<String>",
-                false,
-                ComponentsBehaviour::Custom(CustomComponentBehaviour {
-                    display_name: Some("Tags"),
-                    clearable: true,
-                    suggested_imports: &["crate::TagsInput", "crate::other::Thing"],
-                    render_hint: CustomRenderHint::Wrapper,
-                    wrapper: Some("crate::Wrap"),
-                }),
-            ),
-        ];
-        let shape = GpuiFormShape::new("All", &FIELDS, "src/all.rs", false);
-        let schema = FormSchema::from(&shape);
+    use crate::components::{
+        CustomComponentBehaviour, CustomRenderHint, DatePickerBehaviour, RadioBehaviour,
+        SliderBehaviour, TextareaBehaviour,
+    };
+    const NEW_COMPONENT_FIELDS: [FieldVariant; 6] = [
+        FieldVariant::new(
+            "bio",
+            "String",
+            false,
+            ComponentsBehaviour::Textarea(TextareaBehaviour {
+                min_rows: Some(2),
+                max_rows: Some(6),
+            }),
+        ),
+        FieldVariant::new(
+            "choice",
+            "Choice",
+            false,
+            ComponentsBehaviour::Radio(RadioBehaviour { horizontal: true }),
+        ),
+        FieldVariant::new(
+            "volume",
+            "f32",
+            false,
+            ComponentsBehaviour::Slider(SliderBehaviour {
+                min: Some("0"),
+                max: Some("100"),
+                step: Some("5"),
+            }),
+        ),
+        FieldVariant::new(
+            "birth",
+            "String",
+            false,
+            ComponentsBehaviour::DatePicker(DatePickerBehaviour {
+                min: Some("2024-01-01"),
+                max: Some("2024-12-31"),
+            }),
+        ),
+        FieldVariant::new(
+            "phone",
+            "String",
+            false,
+            ComponentsBehaviour::PhoneInput(crate::components::PhoneInputBehaviour {
+                country_field: None,
+                region: Some("FR"),
+            }),
+        ),
+        FieldVariant::new(
+            "tags",
+            "Vec<String>",
+            false,
+            ComponentsBehaviour::Custom(CustomComponentBehaviour {
+                display_name: Some("Tags"),
+                clearable: true,
+                suggested_imports: &["crate::TagsInput", "crate::other::Thing"],
+                render_hint: CustomRenderHint::Wrapper,
+                wrapper: Some("crate::Wrap"),
+            }),
+        ),
+    ];
+
+    fn assert_new_component_projections(schema: &FormSchema) {
         assert_eq!(
             schema.field("bio").unwrap().component,
             FormSchemaComponent::Textarea {
@@ -1213,6 +1204,9 @@ mod tests {
                 wrapper: Some("crate::Wrap".to_string()),
             }
         );
+    }
+
+    fn assert_new_component_kinds(schema: &FormSchema) {
         assert_eq!(
             schema.field("bio").unwrap().kind(),
             crate::components::ComponentKind::Textarea
@@ -1225,6 +1219,14 @@ mod tests {
             schema.field("volume").unwrap().kind(),
             crate::components::ComponentKind::Slider
         );
+    }
+
+    #[test]
+    fn new_components_project_and_round_trip_json() {
+        let shape = GpuiFormShape::new("All", &NEW_COMPONENT_FIELDS, "src/all.rs", false);
+        let schema = FormSchema::from(&shape);
+        assert_new_component_projections(&schema);
+        assert_new_component_kinds(&schema);
 
         let json = serde_json::to_string(&schema).unwrap();
         for tag in [
@@ -1258,7 +1260,6 @@ mod tests {
             }
         );
         assert_eq!(date.kind(), crate::components::ComponentKind::DatePicker);
-        // Serializing the defaulted struct variant omits every default field.
         assert_eq!(
             serde_json::to_string(&date).unwrap(),
             r#"{"component":"date_picker"}"#

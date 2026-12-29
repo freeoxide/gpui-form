@@ -32,6 +32,21 @@ struct VariantInfo {
 }
 
 impl VariantInfo {
+    fn from_args(variant: &VariantArgs) -> syn::Result<Self> {
+        let (inner_type, field_name) = tree_field(variant)?;
+        let is_unit = inner_type.is_none();
+        Ok(Self {
+            ident: variant.ident.clone(),
+            key: variant
+                .key
+                .clone()
+                .unwrap_or_else(|| variant.ident.to_string()),
+            inner_type,
+            field_name,
+            is_unit,
+        })
+    }
+
     fn ignore_pattern(&self) -> proc_macro2::TokenStream {
         let ident = &self.ident;
         if self.is_unit {
@@ -64,24 +79,6 @@ impl VariantInfo {
             quote! { Self::#ident(#value) }
         }
     }
-}
-
-fn map_variant_arms<FLeaf, FInner>(
-    variants: &[VariantInfo],
-    mut leaf: FLeaf,
-    mut inner: FInner,
-) -> Vec<proc_macro2::TokenStream>
-where
-    FLeaf: FnMut(&VariantInfo) -> proc_macro2::TokenStream,
-    FInner: FnMut(&VariantInfo, &Type) -> proc_macro2::TokenStream,
-{
-    variants
-        .iter()
-        .map(|variant| match variant.inner_type.as_ref() {
-            Some(inner_type) => inner(variant, inner_type),
-            None => leaf(variant),
-        })
-        .collect()
 }
 
 fn runtime_lib_name(pkg: &str) -> Option<&'static str> {
@@ -129,6 +126,593 @@ fn resolve_runtime_crate() -> syn::Result<proc_macro2::TokenStream> {
     ))
 }
 
+fn tree_field(variant: &VariantArgs) -> syn::Result<(Option<Type>, Option<Ident>)> {
+    let fields = variant.fields.fields.as_slice();
+    match (&variant.fields.style, fields) {
+        (darling::ast::Style::Unit, _) | (_, []) => Ok((None, None)),
+        (darling::ast::Style::Tuple, [field]) => Ok((Some(field.ty.clone()), None)),
+        (darling::ast::Style::Struct, [field]) => {
+            let field_name = field.ident.clone().expect("struct field must have a name");
+            Ok((Some(field.ty.clone()), Some(field_name)))
+        },
+        (darling::ast::Style::Tuple, _) => Err(syn::Error::new_spanned(
+            &variant.ident,
+            format!(
+                "InfiniteSelect only supports single-element tuple variants for tree construction, got {} elements in variant `{}`",
+                fields.len(),
+                variant.ident
+            ),
+        )),
+        (darling::ast::Style::Struct, _) => Err(syn::Error::new_spanned(
+            &variant.ident,
+            format!(
+                "InfiniteSelect only supports single-field struct variants for tree construction, got {} fields in variant `{}`",
+                fields.len(),
+                variant.ident
+            ),
+        )),
+    }
+}
+
+fn collect_variants(data: &darling::ast::Data<VariantArgs, ()>) -> syn::Result<Vec<VariantInfo>> {
+    match data {
+        darling::ast::Data::Enum(variants) => variants
+            .iter()
+            .filter(|variant| !variant.skip)
+            .map(VariantInfo::from_args)
+            .collect(),
+        _ => unreachable!("InfiniteSelect only supports enums"),
+    }
+}
+
+fn reject_duplicate_keys(variants: &[VariantInfo]) -> syn::Result<()> {
+    let mut seen_keys = HashMap::new();
+    for variant in variants {
+        if let Some(previous_variant) = seen_keys.insert(variant.key.clone(), variant.ident.clone())
+        {
+            return Err(syn::Error::new_spanned(
+                &variant.ident,
+                format!(
+                    "duplicate infinite-select key {:?} on variants `{}` and `{}`",
+                    variant.key, previous_variant, variant.ident
+                ),
+            ));
+        }
+    }
+    Ok(())
+}
+
+fn variant_arms<F>(
+    variants: &[VariantInfo],
+    leaf_value: proc_macro2::TokenStream,
+    mut inner: F,
+) -> Vec<proc_macro2::TokenStream>
+where
+    F: FnMut(&VariantInfo, &Type) -> proc_macro2::TokenStream,
+{
+    variants
+        .iter()
+        .map(|variant| match variant.inner_type.as_ref() {
+            Some(inner_type) => inner(variant, inner_type),
+            None => {
+                let pattern = variant.ignore_pattern();
+                quote! { #pattern => #leaf_value, }
+            },
+        })
+        .collect()
+}
+
+fn identity_methods(variants: &[VariantInfo]) -> proc_macro2::TokenStream {
+    let variant_items = variants.iter().map(|variant| {
+        let constructor = variant.constructor(quote! { Default::default() });
+        quote! { #constructor, }
+    });
+
+    let variant_name_arms = variants.iter().map(|variant| {
+        let pattern = variant.ignore_pattern();
+        let name = variant.ident.to_string();
+        quote! { #pattern => #name, }
+    });
+
+    let variant_key_arms = variants.iter().map(|variant| {
+        let pattern = variant.ignore_pattern();
+        let key = &variant.key;
+        quote! { #pattern => #key, }
+    });
+
+    let variant_label_arms = variants.iter().map(|variant| {
+        let pattern = variant.ignore_pattern();
+        let label = variant.ident.to_string();
+        quote! { #pattern => #label.into(), }
+    });
+
+    let has_inner_arms = variant_arms(variants, quote! { false }, |variant, _| {
+        let pattern = variant.ignore_pattern();
+        quote! { #pattern => true, }
+    });
+
+    quote! {
+        fn variants() -> Vec<Self> {
+            vec![
+                #(#variant_items)*
+            ]
+        }
+
+        fn variant_name(&self) -> &'static str {
+            match self {
+                #(#variant_name_arms)*
+            }
+        }
+
+        fn variant_key(&self) -> &'static str {
+            match self {
+                #(#variant_key_arms)*
+            }
+        }
+
+        fn variant_label(&self) -> ::gpui::SharedString {
+            match self {
+                #(#variant_label_arms)*
+            }
+        }
+
+        fn has_inner(&self) -> bool {
+            match self {
+                #(#has_inner_arms)*
+            }
+        }
+    }
+}
+
+fn child_list_arms(
+    variants: &[VariantInfo],
+    runtime_crate: &proc_macro2::TokenStream,
+    accessor: proc_macro2::TokenStream,
+) -> Vec<proc_macro2::TokenStream> {
+    variant_arms(variants, quote! { vec![] }, |variant, inner_type| {
+        let pattern = variant.ignore_pattern();
+        quote! {
+            #pattern => {
+                <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants()
+                    .into_iter()
+                    .map(|variant| variant.#accessor())
+                    .collect()
+            }
+        }
+    })
+}
+
+fn child_list_methods(
+    variants: &[VariantInfo],
+    runtime_crate: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    let name_arms = child_list_arms(variants, runtime_crate, quote! { variant_name });
+    let key_arms = child_list_arms(variants, runtime_crate, quote! { variant_key });
+    let label_arms = child_list_arms(variants, runtime_crate, quote! { variant_label });
+
+    quote! {
+        fn child_variant_names(&self) -> Vec<&'static str> {
+            match self {
+                #(#name_arms)*
+            }
+        }
+
+        fn child_variant_keys(&self) -> Vec<&'static str> {
+            match self {
+                #(#key_arms)*
+            }
+        }
+
+        fn child_variant_labels(&self) -> Vec<::gpui::SharedString> {
+            match self {
+                #(#label_arms)*
+            }
+        }
+    }
+}
+
+fn set_child_by_path_arms(
+    variants: &[VariantInfo],
+    runtime_crate: &proc_macro2::TokenStream,
+    child_lookup: proc_macro2::TokenStream,
+    recurse: proc_macro2::TokenStream,
+) -> Vec<proc_macro2::TokenStream> {
+    variant_arms(variants, quote! { None }, |variant, inner_type| {
+        let pattern = variant.ignore_pattern();
+        let constructor_child = variant.constructor(quote! { child });
+        let constructor_updated = variant.constructor(quote! { updated_child });
+        quote! {
+            #pattern => {
+                if path.is_empty() {
+                    return None;
+                }
+                let children = <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants();
+                let child = #child_lookup;
+                if path.len() == 1 {
+                    Some(#constructor_child)
+                } else {
+                    let updated_child = child.#recurse(&path[1..])?;
+                    Some(#constructor_updated)
+                }
+            }
+        }
+    })
+}
+
+fn set_child_arms(
+    variants: &[VariantInfo],
+    runtime_crate: &proc_macro2::TokenStream,
+) -> Vec<proc_macro2::TokenStream> {
+    variant_arms(variants, quote! { None }, |variant, inner_type| {
+        let pattern = variant.ignore_pattern();
+        let constructor = variant.constructor(quote! { child.clone() });
+        quote! {
+            #pattern => {
+                let children = <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants();
+                children.get(index).map(|child| #constructor)
+            }
+        }
+    })
+}
+
+fn set_child_key_arms(
+    variants: &[VariantInfo],
+    runtime_crate: &proc_macro2::TokenStream,
+) -> Vec<proc_macro2::TokenStream> {
+    variant_arms(variants, quote! { None }, |variant, inner_type| {
+        let pattern = variant.ignore_pattern();
+        let constructor = variant.constructor(quote! { child });
+        quote! {
+            #pattern => {
+                let children = <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants();
+                children
+                    .into_iter()
+                    .find(|child| child.variant_key() == key)
+                    .map(|child| #constructor)
+            }
+        }
+    })
+}
+
+fn set_child_methods(
+    variants: &[VariantInfo],
+    runtime_crate: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    let index_arms = set_child_arms(variants, runtime_crate);
+    let key_arms = set_child_key_arms(variants, runtime_crate);
+    let path_arms = set_child_by_path_arms(
+        variants,
+        runtime_crate,
+        quote! { children.get(path[0])?.clone() },
+        quote! { set_child_by_path },
+    );
+    let key_path_arms = set_child_by_path_arms(
+        variants,
+        runtime_crate,
+        quote! {
+            children
+                .into_iter()
+                .find(|child| child.variant_key() == path[0].as_str())?
+        },
+        quote! { set_child_by_key_path },
+    );
+
+    quote! {
+        fn set_child_by_index(&self, index: usize) -> Option<Self> {
+            match self {
+                #(#index_arms)*
+            }
+        }
+
+        fn set_child_by_key(&self, key: &str) -> Option<Self> {
+            match self {
+                #(#key_arms)*
+            }
+        }
+
+        fn set_child_by_path(&self, path: &[usize]) -> Option<Self> {
+            match self {
+                #(#path_arms)*
+            }
+        }
+
+        fn set_child_by_key_path(&self, path: &[String]) -> Option<Self> {
+            match self {
+                #(#key_path_arms)*
+            }
+        }
+    }
+}
+
+fn depth_methods(
+    variants: &[VariantInfo],
+    runtime_crate: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    let child_depth_arms = variant_arms(variants, quote! { 0 }, |variant, inner_type| {
+        let pattern = variant.ignore_pattern();
+        quote! { #pattern => <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::depth(), }
+    });
+
+    let depth_calculation = if variants.iter().all(|variant| variant.is_unit) {
+        quote! { 1 }
+    } else {
+        let depth_checks = variants
+            .iter()
+            .filter_map(|variant| variant.inner_type.as_ref())
+            .map(|inner_type| {
+                quote! { <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::depth() }
+            });
+
+        quote! {
+            1 + [#(#depth_checks),*].into_iter().max().unwrap_or(0)
+        }
+    };
+
+    quote! {
+        fn child_depth(&self) -> usize {
+            match self {
+                #(#child_depth_arms)*
+            }
+        }
+
+        fn depth() -> usize {
+            #depth_calculation
+        }
+    }
+}
+
+fn selection_path_arm(
+    root_index: usize,
+    variant: &VariantInfo,
+    runtime_crate: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    if variant.inner_type.is_none() {
+        let pattern = variant.ignore_pattern();
+        return quote! {
+            #pattern => {
+                #runtime_crate::infinite_select::InfiniteSelectPath::with_indices(vec![#root_index])
+            }
+        };
+    }
+
+    let pattern = variant.binding_pattern();
+    quote! {
+        #pattern => {
+            let mut indices = vec![#root_index];
+            indices.extend(inner.selection_path().indices().iter().copied());
+            #runtime_crate::infinite_select::InfiniteSelectPath::with_indices(indices)
+        }
+    }
+}
+
+fn selection_key_path_arm(
+    variant: &VariantInfo,
+    runtime_crate: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    let root_key = &variant.key;
+    if variant.inner_type.is_none() {
+        let pattern = variant.ignore_pattern();
+        return quote! {
+            #pattern => {
+                #runtime_crate::infinite_select::InfiniteSelectKeyPath::with_keys(vec![#root_key.to_string()])
+            }
+        };
+    }
+
+    let pattern = variant.binding_pattern();
+    quote! {
+        #pattern => {
+            let mut keys = vec![#root_key.to_string()];
+            keys.extend(inner.selection_key_path().keys().iter().cloned());
+            #runtime_crate::infinite_select::InfiniteSelectKeyPath::with_keys(keys)
+        }
+    }
+}
+
+fn selection_methods(
+    variants: &[VariantInfo],
+    runtime_crate: &proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    let path_arms = variants
+        .iter()
+        .enumerate()
+        .map(|(index, variant)| selection_path_arm(index, variant, runtime_crate));
+    let key_path_arms = variants
+        .iter()
+        .map(|variant| selection_key_path_arm(variant, runtime_crate));
+
+    quote! {
+        fn selection_path(&self) -> #runtime_crate::infinite_select::InfiniteSelectPath {
+            match self {
+                #(#path_arms)*
+            }
+        }
+
+        fn selection_key_path(&self) -> #runtime_crate::infinite_select::InfiniteSelectKeyPath {
+            match self {
+                #(#key_path_arms)*
+            }
+        }
+    }
+}
+
+fn delegating_arms(
+    variants: &[VariantInfo],
+    leaf_value: proc_macro2::TokenStream,
+    delegated: proc_macro2::TokenStream,
+) -> Vec<proc_macro2::TokenStream> {
+    variant_arms(variants, leaf_value, |variant, _| {
+        let pattern = variant.binding_pattern();
+        quote! { #pattern => #delegated, }
+    })
+}
+
+fn inner_set_child_arms(
+    variants: &[VariantInfo],
+    setter_call: proc_macro2::TokenStream,
+) -> Vec<proc_macro2::TokenStream> {
+    variant_arms(variants, quote! { None }, |variant, _| {
+        let pattern = variant.binding_pattern();
+        let constructor = variant.constructor(quote! { new_inner });
+        quote! {
+            #pattern => {
+                inner.#setter_call.map(|new_inner| #constructor)
+            }
+        }
+    })
+}
+
+fn inner_methods(variants: &[VariantInfo]) -> proc_macro2::TokenStream {
+    let name_arms = delegating_arms(
+        variants,
+        quote! { vec![] },
+        quote! { inner.child_variant_names() },
+    );
+    let key_arms = delegating_arms(
+        variants,
+        quote! { vec![] },
+        quote! { inner.child_variant_keys() },
+    );
+    let label_arms = delegating_arms(
+        variants,
+        quote! { vec![] },
+        quote! { inner.child_variant_labels() },
+    );
+    let set_index_arms = inner_set_child_arms(variants, quote! { set_child_by_index(index) });
+    let set_key_arms = inner_set_child_arms(variants, quote! { set_child_by_key(key) });
+    let has_inner_arms = delegating_arms(variants, quote! { false }, quote! { inner.has_inner() });
+
+    quote! {
+        fn inner_child_variant_names(&self) -> Vec<&'static str> {
+            match self {
+                #(#name_arms)*
+            }
+        }
+
+        fn inner_child_variant_keys(&self) -> Vec<&'static str> {
+            match self {
+                #(#key_arms)*
+            }
+        }
+
+        fn inner_child_variant_labels(&self) -> Vec<::gpui::SharedString> {
+            match self {
+                #(#label_arms)*
+            }
+        }
+
+        fn inner_set_child_by_index(&self, index: usize) -> Option<Self> {
+            match self {
+                #(#set_index_arms)*
+            }
+        }
+
+        fn inner_set_child_by_key(&self, key: &str) -> Option<Self> {
+            match self {
+                #(#set_key_arms)*
+            }
+        }
+
+        fn inner_has_inner(&self) -> bool {
+            match self {
+                #(#has_inner_arms)*
+            }
+        }
+    }
+}
+
+fn label_methods(enum_ident: &Ident, variants: &[VariantInfo]) -> proc_macro2::TokenStream {
+    let inner_label_arms = delegating_arms(
+        variants,
+        quote! { None },
+        quote! { inner.child_label_at_depth(depth) },
+    );
+    let inner_description_arms = delegating_arms(
+        variants,
+        quote! { None },
+        quote! { inner.child_description_at_depth(depth) },
+    );
+    let immediate_label_arms = delegating_arms(
+        variants,
+        quote! { None },
+        quote! { Some(inner.type_label()) },
+    );
+    let immediate_description_arms = delegating_arms(
+        variants,
+        quote! { None },
+        quote! { Some(inner.type_description()) },
+    );
+
+    quote! {
+        fn type_label(&self) -> ::gpui::SharedString {
+            stringify!(#enum_ident).into()
+        }
+
+        fn type_description(&self) -> ::gpui::SharedString {
+            stringify!(#enum_ident).into()
+        }
+
+        fn inner_child_label_at_depth(&self, depth: usize) -> Option<::gpui::SharedString> {
+            match self {
+                #(#inner_label_arms)*
+            }
+        }
+
+        fn inner_child_description_at_depth(&self, depth: usize) -> Option<::gpui::SharedString> {
+            match self {
+                #(#inner_description_arms)*
+            }
+        }
+
+        fn child_label_at_depth(&self, depth: usize) -> Option<::gpui::SharedString> {
+            if depth == 0 {
+                match self {
+                    #(#immediate_label_arms)*
+                }
+            } else {
+                self.inner_child_label_at_depth(depth - 1)
+            }
+        }
+
+        fn child_description_at_depth(&self, depth: usize) -> Option<::gpui::SharedString> {
+            if depth == 0 {
+                match self {
+                    #(#immediate_description_arms)*
+                }
+            } else {
+                self.inner_child_description_at_depth(depth - 1)
+            }
+        }
+    }
+}
+
+fn expand(args: &InfiniteSelectArgs) -> syn::Result<proc_macro2::TokenStream> {
+    let enum_ident = &args.ident;
+    let runtime_crate = resolve_runtime_crate()?;
+    let variants = collect_variants(&args.data)?;
+    reject_duplicate_keys(&variants)?;
+
+    let identity = identity_methods(&variants);
+    let child_lists = child_list_methods(&variants, &runtime_crate);
+    let child_setters = set_child_methods(&variants, &runtime_crate);
+    let depths = depth_methods(&variants, &runtime_crate);
+    let selections = selection_methods(&variants, &runtime_crate);
+    let inner = inner_methods(&variants);
+    let labels = label_methods(enum_ident, &variants);
+
+    Ok(quote! {
+        impl #runtime_crate::infinite_select::InfiniteSelect for #enum_ident {
+            #identity
+            #child_lists
+            #child_setters
+            #depths
+            #selections
+            #inner
+            #labels
+        }
+    })
+}
+
 pub fn from(input: TokenStream) -> TokenStream {
     let input = syn::parse_macro_input!(input as DeriveInput);
 
@@ -137,691 +721,10 @@ pub fn from(input: TokenStream) -> TokenStream {
         Err(err) => return err.write_errors().into(),
     };
 
-    let enum_ident = &args.ident;
-    let runtime_crate = match resolve_runtime_crate() {
-        Ok(path) => path,
-        Err(err) => return err.to_compile_error().into(),
-    };
-
-    let type_label_impl = quote! { stringify!(#enum_ident).into() };
-
-    let type_description_impl = quote! { stringify!(#enum_ident).into() };
-
-    let variants: Result<Vec<VariantInfo>, syn::Error> = match &args.data {
-        darling::ast::Data::Enum(variants) => variants
-            .iter()
-            .filter(|variant| !variant.skip)
-            .map(|variant| {
-                let (inner_type, field_name) = match &variant.fields.style {
-                    darling::ast::Style::Tuple => {
-                        if variant.fields.fields.len() == 1 {
-                            (Some(variant.fields.fields[0].ty.clone()), None)
-                        } else if variant.fields.fields.is_empty() {
-                            (None, None)
-                        } else {
-                            return Err(syn::Error::new_spanned(
-                                &variant.ident,
-                                format!(
-                                    "InfiniteSelect only supports single-element tuple variants for tree construction, got {} elements in variant `{}`",
-                                    variant.fields.fields.len(),
-                                    variant.ident
-                                ),
-                            ));
-                        }
-                    }
-                    darling::ast::Style::Unit => (None, None),
-                    darling::ast::Style::Struct => {
-                        if variant.fields.fields.len() == 1 {
-                            let field = &variant.fields.fields[0];
-                            let field_name =
-                                field.ident.clone().expect("struct field must have a name");
-                            (Some(field.ty.clone()), Some(field_name))
-                        } else if variant.fields.fields.is_empty() {
-                            (None, None)
-                        } else {
-                            return Err(syn::Error::new_spanned(
-                                &variant.ident,
-                                format!(
-                                    "InfiniteSelect only supports single-field struct variants for tree construction, got {} fields in variant `{}`",
-                                    variant.fields.fields.len(),
-                                    variant.ident
-                                ),
-                            ));
-                        }
-                    }
-                };
-
-                let is_unit = inner_type.is_none();
-                Ok(VariantInfo {
-                    ident: variant.ident.clone(),
-                    key: variant
-                        .key
-                        .clone()
-                        .unwrap_or_else(|| variant.ident.to_string()),
-                    inner_type,
-                    field_name,
-                    is_unit,
-                })
-            })
-            .collect(),
-        _ => unreachable!("InfiniteSelect only supports enums"),
-    };
-
-    let variants = match variants {
-        Ok(variants) => variants,
-        Err(err) => return err.to_compile_error().into(),
-    };
-
-    let mut seen_keys = HashMap::new();
-    for variant in &variants {
-        if let Some(previous_variant) = seen_keys.insert(variant.key.clone(), variant.ident.clone())
-        {
-            return syn::Error::new_spanned(
-                &variant.ident,
-                format!(
-                    "duplicate infinite-select key {:?} on variants `{}` and `{}`",
-                    variant.key, previous_variant, variant.ident
-                ),
-            )
-            .to_compile_error()
-            .into();
-        }
+    match expand(&args) {
+        Ok(expanded) => expanded.into(),
+        Err(err) => err.to_compile_error().into(),
     }
-
-    let all_unit = variants.iter().all(|variant| variant.is_unit);
-
-    let variant_items: Vec<_> = variants
-        .iter()
-        .map(|variant| {
-            let constructor = variant.constructor(quote! { Default::default() });
-            quote! { #constructor, }
-        })
-        .collect();
-
-    let variant_name_arms: Vec<_> = variants
-        .iter()
-        .map(|variant| {
-            let pattern = variant.ignore_pattern();
-            let name = variant.ident.to_string();
-            quote! { #pattern => #name, }
-        })
-        .collect();
-
-    let variant_key_arms: Vec<_> = variants
-        .iter()
-        .map(|variant| {
-            let pattern = variant.ignore_pattern();
-            let key = &variant.key;
-            quote! { #pattern => #key, }
-        })
-        .collect();
-
-    let variant_label_arms: Vec<_> = variants
-        .iter()
-        .map(|variant| {
-            let pattern = variant.ignore_pattern();
-            let label = variant.ident.to_string();
-            quote! { #pattern => #label.into(), }
-        })
-        .collect();
-
-    let has_inner_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => false, }
-        },
-        |variant, _| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => true, }
-        },
-    );
-
-    let child_variant_names_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => vec![], }
-        },
-        |variant, inner_type| {
-            let pattern = variant.ignore_pattern();
-            quote! {
-                #pattern => {
-                    <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants()
-                        .into_iter()
-                        .map(|variant| variant.variant_name())
-                        .collect()
-                }
-            }
-        },
-    );
-
-    let child_variant_key_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => vec![], }
-        },
-        |variant, inner_type| {
-            let pattern = variant.ignore_pattern();
-            quote! {
-                #pattern => {
-                    <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants()
-                        .into_iter()
-                        .map(|variant| variant.variant_key())
-                        .collect()
-                }
-            }
-        },
-    );
-
-    let child_variant_label_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => vec![], }
-        },
-        |variant, inner_type| {
-            let pattern = variant.ignore_pattern();
-            quote! {
-                #pattern => {
-                    <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants()
-                        .into_iter()
-                        .map(|variant| variant.variant_label())
-                        .collect()
-                }
-            }
-        },
-    );
-
-    let inner_child_variant_names_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => vec![], }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            quote! { #pattern => inner.child_variant_names(), }
-        },
-    );
-
-    let inner_child_variant_key_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => vec![], }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            quote! { #pattern => inner.child_variant_keys(), }
-        },
-    );
-
-    let inner_child_variant_label_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => vec![], }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            quote! { #pattern => inner.child_variant_labels(), }
-        },
-    );
-
-    let inner_set_child_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            let constructor = variant.constructor(quote! { new_inner });
-            quote! {
-                #pattern => {
-                    inner.set_child_by_index(index).map(|new_inner| #constructor)
-                }
-            }
-        },
-    );
-
-    let inner_set_child_key_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            let constructor = variant.constructor(quote! { new_inner });
-            quote! {
-                #pattern => {
-                    inner.set_child_by_key(key).map(|new_inner| #constructor)
-                }
-            }
-        },
-    );
-
-    let inner_has_inner_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => false, }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            quote! { #pattern => inner.has_inner(), }
-        },
-    );
-
-    let set_child_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, inner_type| {
-            let pattern = variant.ignore_pattern();
-            let constructor = variant.constructor(quote! { child.clone() });
-            quote! {
-                #pattern => {
-                    let children = <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants();
-                    children.get(index).map(|child| #constructor)
-                }
-            }
-        },
-    );
-
-    let set_child_key_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, inner_type| {
-            let pattern = variant.ignore_pattern();
-            let constructor = variant.constructor(quote! { child });
-            quote! {
-                #pattern => {
-                    let children = <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants();
-                    children
-                        .into_iter()
-                        .find(|child| child.variant_key() == key)
-                        .map(|child| #constructor)
-                }
-            }
-        },
-    );
-
-    let set_child_by_path_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, inner_type| {
-            let pattern = variant.ignore_pattern();
-            let constructor_child = variant.constructor(quote! { child });
-            let constructor_updated = variant.constructor(quote! { updated_child });
-            quote! {
-                #pattern => {
-                    if path.is_empty() {
-                        return None;
-                    }
-                    let children = <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants();
-                    let child = children.get(path[0])?.clone();
-                    if path.len() == 1 {
-                        Some(#constructor_child)
-                    } else {
-                        let updated_child = child.set_child_by_path(&path[1..])?;
-                        Some(#constructor_updated)
-                    }
-                }
-            }
-        },
-    );
-
-    let set_child_by_key_path_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, inner_type| {
-            let pattern = variant.ignore_pattern();
-            let constructor_child = variant.constructor(quote! { child });
-            let constructor_updated = variant.constructor(quote! { updated_child });
-            quote! {
-                #pattern => {
-                    if path.is_empty() {
-                        return None;
-                    }
-                    let children = <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::variants();
-                    let child = children
-                        .into_iter()
-                        .find(|child| child.variant_key() == path[0].as_str())?;
-                    if path.len() == 1 {
-                        Some(#constructor_child)
-                    } else {
-                        let updated_child = child.set_child_by_key_path(&path[1..])?;
-                        Some(#constructor_updated)
-                    }
-                }
-            }
-        },
-    );
-
-    let child_depth_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => 0, }
-        },
-        |variant, inner_type| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::depth(), }
-        },
-    );
-
-    let selection_path_arms: Vec<_> = variants
-        .iter()
-        .enumerate()
-        .map(|(index, variant)| {
-            let root_index = index;
-            match variant.inner_type.as_ref() {
-                Some(_) => {
-                    let pattern = variant.binding_pattern();
-                    quote! {
-                        #pattern => {
-                            let mut indices = vec![#root_index];
-                            indices.extend(inner.selection_path().indices().iter().copied());
-                            #runtime_crate::infinite_select::InfiniteSelectPath::with_indices(indices)
-                        }
-                    }
-                },
-                None => {
-                    let pattern = variant.ignore_pattern();
-                    quote! {
-                        #pattern => {
-                            #runtime_crate::infinite_select::InfiniteSelectPath::with_indices(vec![#root_index])
-                        }
-                    }
-                },
-            }
-        })
-        .collect();
-
-    let selection_key_path_arms: Vec<_> = variants
-        .iter()
-        .map(|variant| {
-            let root_key = &variant.key;
-            match variant.inner_type.as_ref() {
-                Some(_) => {
-                    let pattern = variant.binding_pattern();
-                    quote! {
-                        #pattern => {
-                            let mut keys = vec![#root_key.to_string()];
-                            keys.extend(inner.selection_key_path().keys().iter().cloned());
-                            #runtime_crate::infinite_select::InfiniteSelectKeyPath::with_keys(keys)
-                        }
-                    }
-                },
-                None => {
-                    let pattern = variant.ignore_pattern();
-                    quote! {
-                        #pattern => {
-                            #runtime_crate::infinite_select::InfiniteSelectKeyPath::with_keys(vec![#root_key.to_string()])
-                        }
-                    }
-                },
-            }
-        })
-        .collect();
-
-    let inner_child_label_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            quote! { #pattern => inner.child_label_at_depth(depth), }
-        },
-    );
-
-    let inner_child_description_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            quote! { #pattern => inner.child_description_at_depth(depth), }
-        },
-    );
-
-    let child_label_immediate_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            quote! { #pattern => Some(inner.type_label()), }
-        },
-    );
-
-    let child_description_immediate_arms = map_variant_arms(
-        &variants,
-        |variant| {
-            let pattern = variant.ignore_pattern();
-            quote! { #pattern => None, }
-        },
-        |variant, _| {
-            let pattern = variant.binding_pattern();
-            quote! { #pattern => Some(inner.type_description()), }
-        },
-    );
-
-    let depth_calculation = if all_unit {
-        quote! { 1 }
-    } else {
-        let depth_checks = map_variant_arms(
-            &variants,
-            |_| quote! {},
-            |_, inner_type| {
-                quote! { <#inner_type as #runtime_crate::infinite_select::InfiniteSelect>::depth() }
-            },
-        )
-        .into_iter()
-        .filter(|tokens| !tokens.is_empty())
-        .collect::<Vec<_>>();
-
-        quote! {
-            1 + [#(#depth_checks),*].into_iter().max().unwrap_or(0)
-        }
-    };
-
-    let expanded = quote! {
-        impl #runtime_crate::infinite_select::InfiniteSelect for #enum_ident {
-            fn variants() -> Vec<Self> {
-                vec![
-                    #(#variant_items)*
-                ]
-            }
-
-            fn variant_name(&self) -> &'static str {
-                match self {
-                    #(#variant_name_arms)*
-                }
-            }
-
-            fn variant_key(&self) -> &'static str {
-                match self {
-                    #(#variant_key_arms)*
-                }
-            }
-
-            fn variant_label(&self) -> ::gpui::SharedString {
-                match self {
-                    #(#variant_label_arms)*
-                }
-            }
-
-            fn has_inner(&self) -> bool {
-                match self {
-                    #(#has_inner_arms)*
-                }
-            }
-
-            fn child_variant_names(&self) -> Vec<&'static str> {
-                match self {
-                    #(#child_variant_names_arms)*
-                }
-            }
-
-            fn child_variant_keys(&self) -> Vec<&'static str> {
-                match self {
-                    #(#child_variant_key_arms)*
-                }
-            }
-
-            fn child_variant_labels(&self) -> Vec<::gpui::SharedString> {
-                match self {
-                    #(#child_variant_label_arms)*
-                }
-            }
-
-            fn set_child_by_index(&self, index: usize) -> Option<Self> {
-                match self {
-                    #(#set_child_arms)*
-                }
-            }
-
-            fn set_child_by_key(&self, key: &str) -> Option<Self> {
-                match self {
-                    #(#set_child_key_arms)*
-                }
-            }
-
-            fn set_child_by_path(&self, path: &[usize]) -> Option<Self> {
-                match self {
-                    #(#set_child_by_path_arms)*
-                }
-            }
-
-            fn set_child_by_key_path(&self, path: &[String]) -> Option<Self> {
-                match self {
-                    #(#set_child_by_key_path_arms)*
-                }
-            }
-
-            fn child_depth(&self) -> usize {
-                match self {
-                    #(#child_depth_arms)*
-                }
-            }
-
-            fn depth() -> usize {
-                #depth_calculation
-            }
-
-            fn selection_path(&self) -> #runtime_crate::infinite_select::InfiniteSelectPath {
-                match self {
-                    #(#selection_path_arms)*
-                }
-            }
-
-            fn selection_key_path(&self) -> #runtime_crate::infinite_select::InfiniteSelectKeyPath {
-                match self {
-                    #(#selection_key_path_arms)*
-                }
-            }
-
-            fn inner_child_variant_names(&self) -> Vec<&'static str> {
-                match self {
-                    #(#inner_child_variant_names_arms)*
-                }
-            }
-
-            fn inner_child_variant_keys(&self) -> Vec<&'static str> {
-                match self {
-                    #(#inner_child_variant_key_arms)*
-                }
-            }
-
-            fn inner_child_variant_labels(&self) -> Vec<::gpui::SharedString> {
-                match self {
-                    #(#inner_child_variant_label_arms)*
-                }
-            }
-
-            fn inner_set_child_by_index(&self, index: usize) -> Option<Self> {
-                match self {
-                    #(#inner_set_child_arms)*
-                }
-            }
-
-            fn inner_set_child_by_key(&self, key: &str) -> Option<Self> {
-                match self {
-                    #(#inner_set_child_key_arms)*
-                }
-            }
-
-            fn inner_has_inner(&self) -> bool {
-                match self {
-                    #(#inner_has_inner_arms)*
-                }
-            }
-
-            fn type_label(&self) -> ::gpui::SharedString {
-                #type_label_impl
-            }
-
-            fn type_description(&self) -> ::gpui::SharedString {
-                #type_description_impl
-            }
-
-            fn inner_child_label_at_depth(&self, depth: usize) -> Option<::gpui::SharedString> {
-                match self {
-                    #(#inner_child_label_arms)*
-                }
-            }
-
-            fn inner_child_description_at_depth(&self, depth: usize) -> Option<::gpui::SharedString> {
-                match self {
-                    #(#inner_child_description_arms)*
-                }
-            }
-
-            fn child_label_at_depth(&self, depth: usize) -> Option<::gpui::SharedString> {
-                if depth == 0 {
-                    match self {
-                        #(#child_label_immediate_arms)*
-                    }
-                } else {
-                    self.inner_child_label_at_depth(depth - 1)
-                }
-            }
-
-            fn child_description_at_depth(&self, depth: usize) -> Option<::gpui::SharedString> {
-                if depth == 0 {
-                    match self {
-                        #(#child_description_immediate_arms)*
-                    }
-                } else {
-                    self.inner_child_description_at_depth(depth - 1)
-                }
-            }
-        }
-    };
-
-    TokenStream::from(expanded)
 }
 
 #[cfg(test)]

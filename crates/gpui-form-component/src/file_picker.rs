@@ -4,10 +4,10 @@
 use std::path::PathBuf;
 
 use gpui::{
-    App, ClickEvent, Context, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
+    App, ClickEvent, Context, Div, ElementId, Entity, EventEmitter, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, ParentElement as _, PathPromptOptions, Render,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled, Window,
-    div, prelude::FluentBuilder as _,
+    RenderOnce, SharedString, Stateful, StatefulInteractiveElement as _, StyleRefinement, Styled,
+    Window, div, prelude::FluentBuilder as _,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable, Icon, IconName, Sizable, Size, StyleSized as _, StyledExt as _,
@@ -317,30 +317,84 @@ impl FilePicker {
     }
 }
 
-impl RenderOnce for FilePicker {
-    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
-        let is_focused = self.focus_handle(cx).contains_focused(window, cx);
-        let entity_id = self.state.entity_id();
-        let state = self.state.read(cx);
+impl FilePicker {
+    fn selection_prompt(&self) -> SelectionPrompt {
+        SelectionPrompt {
+            state: self.state.clone(),
+            mode: self.mode,
+            multiple: self.multiple,
+            prompt: self
+                .prompt
+                .clone()
+                .or_else(|| Some(self.mode.default_prompt())),
+        }
+    }
+
+    fn render_display(&self, state: &FilePickerState, cx: &App) -> Stateful<Div> {
         let has_paths = !state.paths.is_empty();
-        let show_clean = self.cleanable && has_paths;
         let placeholder = self
             .placeholder
             .clone()
             .unwrap_or_else(|| self.mode.default_placeholder());
         let display_title = display_paths(&state.paths, placeholder);
-        let prompt = self
-            .prompt
-            .clone()
-            .or_else(|| Some(self.mode.default_prompt()));
-        let browse_label = self
+        let selection = self.selection_prompt();
+
+        h_flex()
+            .id(("file-picker-display", self.state.entity_id()))
+            .w_full()
+            .items_center()
+            .gap_2()
+            .overflow_hidden()
+            .when(!self.disabled, |this| this.cursor_pointer())
+            .when(!self.disabled, |this| {
+                this.on_click(move |_, window, cx| selection.open(window, cx))
+            })
+            .child(
+                Icon::new(self.mode.icon_name())
+                    .xsmall()
+                    .text_color(cx.theme().muted_foreground),
+            )
+            .child(
+                div()
+                    .w_full()
+                    .overflow_hidden()
+                    .when(!has_paths, |this| {
+                        this.text_color(cx.theme().muted_foreground)
+                    })
+                    .child(display_title),
+            )
+    }
+
+    fn render_clear_button(&self, window: &Window) -> Button {
+        Button::new(("clear-file-picker", self.state.entity_id()))
+            .small()
+            .ghost()
+            .icon(IconName::Close)
+            .on_click(window.listener_for(&self.state, FilePickerState::clear_from_click))
+    }
+
+    fn render_browse_button(&self) -> Button {
+        let label = self
             .browse_label
             .clone()
             .unwrap_or_else(|| FilePickerText::Browse.default_text().into());
-        let text_state = self.state.clone();
-        let text_prompt = prompt.clone();
-        let browse_state = self.state.clone();
-        let browse_prompt = prompt;
+        let selection = self.selection_prompt();
+
+        Button::new(("browse-file-picker", self.state.entity_id()))
+            .with_size(self.size)
+            .secondary()
+            .icon(self.mode.icon_name())
+            .label(label)
+            .disabled(self.disabled)
+            .on_click(move |_, window, cx| selection.open(window, cx))
+    }
+}
+
+impl RenderOnce for FilePicker {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let is_focused = self.focus_handle(cx).contains_focused(window, cx);
+        let state = self.state.read(cx);
+        let show_clean = self.cleanable && !state.paths.is_empty();
 
         div()
             .id(self.id.clone())
@@ -369,73 +423,11 @@ impl RenderOnce for FilePicker {
                     .input_text_size(self.size)
                     .input_size(self.size)
                     .overflow_hidden()
-                    .child(
-                        h_flex()
-                            .id(("file-picker-display", entity_id))
-                            .w_full()
-                            .items_center()
-                            .gap_2()
-                            .overflow_hidden()
-                            .when(!self.disabled, |this| this.cursor_pointer())
-                            .when(!self.disabled, |this| {
-                                this.on_click(move |_, window, cx| {
-                                    prompt_for_selection(
-                                        text_state.clone(),
-                                        self.mode,
-                                        self.multiple,
-                                        text_prompt.clone(),
-                                        window,
-                                        cx,
-                                    );
-                                })
-                            })
-                            .child(
-                                Icon::new(self.mode.icon_name())
-                                    .xsmall()
-                                    .text_color(cx.theme().muted_foreground),
-                            )
-                            .child(
-                                div()
-                                    .w_full()
-                                    .overflow_hidden()
-                                    .when(!has_paths, |this| {
-                                        this.text_color(cx.theme().muted_foreground)
-                                    })
-                                    .child(display_title),
-                            ),
-                    )
+                    .child(self.render_display(state, cx))
                     .when(!self.disabled && show_clean, |this| {
-                        this.child(
-                            Button::new(("clear-file-picker", entity_id))
-                                .small()
-                                .ghost()
-                                .icon(IconName::Close)
-                                .on_click(
-                                    window.listener_for(
-                                        &self.state,
-                                        FilePickerState::clear_from_click,
-                                    ),
-                                ),
-                        )
+                        this.child(self.render_clear_button(window))
                     })
-                    .child(
-                        Button::new(("browse-file-picker", entity_id))
-                            .with_size(self.size)
-                            .secondary()
-                            .icon(self.mode.icon_name())
-                            .label(browse_label)
-                            .disabled(self.disabled)
-                            .on_click(move |_, window, cx| {
-                                prompt_for_selection(
-                                    browse_state.clone(),
-                                    self.mode,
-                                    self.multiple,
-                                    browse_prompt.clone(),
-                                    window,
-                                    cx,
-                                );
-                            }),
-                    ),
+                    .child(self.render_browse_button()),
             )
             .when_some(state.last_error.clone(), |this, message| {
                 this.child(
@@ -449,35 +441,39 @@ impl RenderOnce for FilePicker {
     }
 }
 
-fn prompt_for_selection(
+struct SelectionPrompt {
     state: Entity<FilePickerState>,
     mode: FilePickerMode,
     multiple: bool,
     prompt: Option<SharedString>,
-    window: &mut Window,
-    cx: &mut App,
-) {
-    let directories =
-        mode.allows_directories() && (!mode.allows_files() || cx.can_select_mixed_files_and_dirs());
-    let paths = cx.prompt_for_paths(PathPromptOptions {
-        files: mode.allows_files(),
-        directories,
-        multiple,
-        prompt,
-    });
+}
 
-    window
-        .spawn(cx, async move |cx| {
-            let result = paths.await;
+impl SelectionPrompt {
+    fn open(&self, window: &mut Window, cx: &mut App) {
+        let state = self.state.clone();
+        let mode = self.mode;
+        let directories = mode.allows_directories()
+            && (!mode.allows_files() || cx.can_select_mixed_files_and_dirs());
+        let paths = cx.prompt_for_paths(PathPromptOptions {
+            files: mode.allows_files(),
+            directories,
+            multiple: self.multiple,
+            prompt: self.prompt.clone(),
+        });
 
-            _ = state.update_in(cx, |this, window, cx| match result {
-                Ok(Ok(Some(paths))) => this.replace_paths(paths, true, window, cx),
-                Ok(Ok(None)) => this.emit_cancel(cx),
-                Ok(Err(error)) => this.emit_error(error.to_string(), cx),
-                Err(_) => this.emit_error(FilePickerText::DialogDropped.default_text(), cx),
-            });
-        })
-        .detach();
+        window
+            .spawn(cx, async move |cx| {
+                let result = paths.await;
+
+                _ = state.update_in(cx, |this, window, cx| match result {
+                    Ok(Ok(Some(paths))) => this.replace_paths(paths, true, window, cx),
+                    Ok(Ok(None)) => this.emit_cancel(cx),
+                    Ok(Err(error)) => this.emit_error(error.to_string(), cx),
+                    Err(_) => this.emit_error(FilePickerText::DialogDropped.default_text(), cx),
+                });
+            })
+            .detach();
+    }
 }
 
 fn display_paths(paths: &[PathBuf], placeholder: SharedString) -> SharedString {

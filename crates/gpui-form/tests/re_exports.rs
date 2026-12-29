@@ -1,3 +1,5 @@
+use gpui_form::schema::registry::FormSchemaComponent;
+use gpui_form::schema::{ComponentKind, CustomRenderHint};
 use gpui_form::{
     AsyncFieldValidation, BoxError, FieldPath, FormSchema, SubmitAction, SubmitTracker,
     ValidationCache,
@@ -150,72 +152,66 @@ fn slug_and_uuid_koruma_validators_re_export_through_the_facade() {
     assert_eq!(uuid.to_string(), "Not a valid UUID.");
 }
 
-#[test]
-fn new_schema_components_round_trip_through_the_facade() {
-    use gpui_form::schema::registry::FormSchemaComponent;
-    use gpui_form::schema::{ComponentKind, CustomRenderHint};
-
-    // Exhaustive match through the facade: adding a variant to
-    // `FormSchemaComponent` must break this helper, not silently pass.
-    fn describe(component: &FormSchemaComponent) -> String {
-        match component {
-            FormSchemaComponent::Input => "input".to_string(),
-            FormSchemaComponent::NumberInput {
-                validation_type,
-                kind,
-            } => format!("number_input(validation_type={validation_type:?}, kind={kind:?})"),
-            FormSchemaComponent::PhoneInput {
-                country_field,
-                region,
-            } => format!("phone_input(country_field={country_field:?}, region={region:?})"),
-            FormSchemaComponent::Checkbox => "checkbox".to_string(),
-            FormSchemaComponent::Switch => "switch".to_string(),
-            FormSchemaComponent::Select {
-                searchable,
-                partial,
-            } => format!("select(searchable={searchable}, partial={partial})"),
-            FormSchemaComponent::InfiniteSelect {
-                searchable,
-                max_depth,
-            } => format!("infinite_select(searchable={searchable}, max_depth={max_depth:?})"),
-            FormSchemaComponent::Custom {
-                display_name,
-                clearable,
-                suggested_imports,
-                render_hint,
-                wrapper,
-            } => format!(
-                "custom(display_name={display_name:?}, clearable={clearable}, \
-                 suggested_imports={suggested_imports:?}, render_hint={render_hint:?}, \
-                 wrapper={wrapper:?})"
-            ),
-            FormSchemaComponent::DatePicker { min, max } => {
-                format!("date_picker(min={min:?}, max={max:?})")
-            },
-            FormSchemaComponent::FilePicker => "file_picker".to_string(),
-            FormSchemaComponent::Textarea { min_rows, max_rows } => {
-                format!("textarea(min_rows={min_rows:?}, max_rows={max_rows:?})")
-            },
-            FormSchemaComponent::Radio { horizontal } => {
-                format!("radio(horizontal={horizontal})")
-            },
-            FormSchemaComponent::Slider { min, max, step } => {
-                format!("slider(min={min:?}, max={max:?}, step={step:?})")
-            },
-            FormSchemaComponent::Nested { form_struct } => {
-                format!("nested(form_struct={form_struct:?})")
-            },
-            FormSchemaComponent::List {
-                item,
-                item_struct,
-                add_label,
-            } => {
-                format!("list(item={item:?}, item_struct={item_struct:?}, add_label={add_label:?})")
-            },
-        }
+fn describe_every_variant_exhaustively(component: &FormSchemaComponent) -> String {
+    match component {
+        FormSchemaComponent::Input => "input".to_string(),
+        FormSchemaComponent::NumberInput {
+            validation_type,
+            kind,
+        } => format!("number_input(validation_type={validation_type:?}, kind={kind:?})"),
+        FormSchemaComponent::PhoneInput {
+            country_field,
+            region,
+        } => format!("phone_input(country_field={country_field:?}, region={region:?})"),
+        FormSchemaComponent::Checkbox => "checkbox".to_string(),
+        FormSchemaComponent::Switch => "switch".to_string(),
+        FormSchemaComponent::Select {
+            searchable,
+            partial,
+        } => format!("select(searchable={searchable}, partial={partial})"),
+        FormSchemaComponent::InfiniteSelect {
+            searchable,
+            max_depth,
+        } => format!("infinite_select(searchable={searchable}, max_depth={max_depth:?})"),
+        FormSchemaComponent::Custom {
+            display_name,
+            clearable,
+            suggested_imports,
+            render_hint,
+            wrapper,
+        } => format!(
+            "custom(display_name={display_name:?}, clearable={clearable}, \
+             suggested_imports={suggested_imports:?}, render_hint={render_hint:?}, \
+             wrapper={wrapper:?})"
+        ),
+        FormSchemaComponent::DatePicker { min, max } => {
+            format!("date_picker(min={min:?}, max={max:?})")
+        },
+        FormSchemaComponent::FilePicker => "file_picker".to_string(),
+        FormSchemaComponent::Textarea { min_rows, max_rows } => {
+            format!("textarea(min_rows={min_rows:?}, max_rows={max_rows:?})")
+        },
+        FormSchemaComponent::Radio { horizontal } => {
+            format!("radio(horizontal={horizontal})")
+        },
+        FormSchemaComponent::Slider { min, max, step } => {
+            format!("slider(min={min:?}, max={max:?}, step={step:?})")
+        },
+        FormSchemaComponent::Nested { form_struct } => {
+            format!("nested(form_struct={form_struct:?})")
+        },
+        FormSchemaComponent::List {
+            item,
+            item_struct,
+            add_label,
+        } => {
+            format!("list(item={item:?}, item_struct={item_struct:?}, add_label={add_label:?})")
+        },
     }
+}
 
-    let cases: Vec<(FormSchemaComponent, ComponentKind, &str)> = vec![
+fn schema_component_cases() -> Vec<(FormSchemaComponent, ComponentKind, &'static str)> {
+    vec![
         (
             FormSchemaComponent::DatePicker {
                 min: Some("1900-01-01".to_string()),
@@ -265,11 +261,14 @@ fn new_schema_components_round_trip_through_the_facade() {
             ComponentKind::PhoneInput,
             "phone_input(country_field=Some(\"country\"), region=Some(\"FR\"))",
         ),
-    ];
+    ]
+}
 
-    for (component, kind, expected) in cases {
+#[test]
+fn new_schema_components_round_trip_through_the_facade() {
+    for (component, kind, expected) in schema_component_cases() {
         assert_eq!(component.kind(), kind, "{component:?}");
-        let described = describe(&component);
+        let described = describe_every_variant_exhaustively(&component);
         assert!(
             described.contains(expected) || described == expected,
             "{described} must contain {expected}"
@@ -280,7 +279,10 @@ fn new_schema_components_round_trip_through_the_facade() {
         assert_eq!(restored, component, "round-trip via {json}");
     }
 
-    // Legacy bare tags still deserialize with defaulted payloads.
+    assert_legacy_bare_tags_default_their_payloads();
+}
+
+fn assert_legacy_bare_tags_default_their_payloads() {
     let legacy_date: FormSchemaComponent =
         serde_json::from_str(r#"{"component":"date_picker"}"#).expect("legacy date_picker");
     assert_eq!(
@@ -313,9 +315,9 @@ fn new_schema_components_round_trip_through_the_facade() {
         }
     );
     assert!(
-        describe(&phone_region).contains("region=Some(\"FR\")"),
+        describe_every_variant_exhaustively(&phone_region).contains("region=Some(\"FR\")"),
         "{}",
-        describe(&phone_region)
+        describe_every_variant_exhaustively(&phone_region)
     );
     let phone_bare: FormSchemaComponent =
         serde_json::from_str(r#"{"component":"phone_input"}"#).expect("bare phone_input");

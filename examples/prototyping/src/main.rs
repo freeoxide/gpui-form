@@ -1,244 +1,259 @@
 use gpui_form::schema::registry::GpuiFormShape;
 use gpui_form_prototyping_core::{FormLayout, FormParts, FormShapeAdapter};
 use heck::ToSnakeCase as _;
-use quote::quote;
+use quote::{ToTokens, quote};
 use std::{collections::BTreeSet, fs, path::Path};
 
 rust_i18n::i18n!("locales", fallback = "en");
 
-// Linked for inventory side effects: unlinked crates submit no shapes (docs.rs/inventory).
+// why: inventory only collects submissions from crates that are linked into the binary
 extern crate some_lib;
 
 struct ComponentLayout;
 
-impl FormLayout for ComponentLayout {
-    fn generate_file(&self, parts: &FormParts) -> syn::File {
-        let FormParts {
-            struct_name_ident,
-            form_ident,
-            form_fields_ident,
-            form_value_holder_ident,
-            context_str,
-            form_id_literal,
-            is_empty,
-            has_koruma,
-            has_skipped_fields,
-            imports,
-            i18n_key_items,
-            component_creations,
-            event_handlers,
-            subscription_calls,
-            post_subscription_init,
-            validation_binding,
-            subscriptions_field,
-            subscriptions_init,
-            current_data_field,
-            current_data_let,
-            current_data_init,
-            fields_init,
-            debug_child,
-            render_children,
-            composed_struct_fields,
-            composed_struct_inits,
-            composed_impl_members,
-            ..
-        } = parts;
+fn submit_payload_type(parts: &FormParts) -> impl ToTokens {
+    let FormParts {
+        struct_name_ident,
+        form_value_holder_ident,
+        ..
+    } = parts;
 
-        let submit_payload_type = if *is_empty {
-            quote! { () }
-        } else if *has_skipped_fields {
-            if *has_koruma {
-                quote! { Result<#form_value_holder_ident, String> }
-            } else {
-                quote! { #form_value_holder_ident }
-            }
-        } else if *has_koruma {
-            quote! { Result<Option<#struct_name_ident>, String> }
+    if parts.is_empty {
+        quote! { () }
+    } else if parts.has_skipped_fields {
+        if parts.has_koruma {
+            quote! { Result<#form_value_holder_ident, String> }
         } else {
-            quote! { #struct_name_ident }
-        };
+            quote! { #form_value_holder_ident }
+        }
+    } else if parts.has_koruma {
+        quote! { Result<Option<#struct_name_ident>, String> }
+    } else {
+        quote! { #struct_name_ident }
+    }
+}
 
-        let submit_payload_expr = if *is_empty {
-            quote! { () }
-        } else if *has_skipped_fields {
-            if *has_koruma {
-                quote! {
-                    match self.current_data.validate() {
-                        Ok(_) => Ok(self.current_data.clone()),
-                        Err(error) => Err(format!("{error:?}")),
-                    }
-                }
-            } else {
-                quote! { self.current_data.clone() }
-            }
-        } else if *has_koruma {
+fn submit_payload_expr(parts: &FormParts) -> impl ToTokens {
+    let form_value_holder_ident = &parts.form_value_holder_ident;
+
+    if parts.is_empty {
+        quote! { () }
+    } else if parts.has_skipped_fields {
+        if parts.has_koruma {
             quote! {
                 match self.current_data.validate() {
-                    Ok(_) => Ok(#form_value_holder_ident::try_from(self.current_data.clone()).ok()),
+                    Ok(_) => Ok(self.current_data.clone()),
                     Err(error) => Err(format!("{error:?}")),
                 }
             }
         } else {
-            quote! { self.current_data.clone().into() }
-        };
+            quote! { self.current_data.clone() }
+        }
+    } else if parts.has_koruma {
+        quote! {
+            match self.current_data.validate() {
+                Ok(_) => Ok(#form_value_holder_ident::try_from(self.current_data.clone()).ok()),
+                Err(error) => Err(format!("{error:?}")),
+            }
+        }
+    } else {
+        quote! { self.current_data.clone().into() }
+    }
+}
 
-        let submit_disabled = if *has_koruma {
-            quote! { self.current_data.validate().is_err() }
-        } else {
-            quote! { false }
-        };
+fn form_action_helpers(parts: &FormParts) -> impl ToTokens {
+    if parts.is_empty {
+        return quote! {};
+    }
 
-        let form_action_helpers = if *is_empty {
-            quote! {}
-        } else {
-            quote! {
-                fn reset_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-                    *self = Self::new(window, cx);
-                    cx.notify();
+    let form_id_literal = &parts.form_id_literal;
+    let submit_payload_type = submit_payload_type(parts);
+    let submit_payload_expr = submit_payload_expr(parts);
+    let submit_disabled = if parts.has_koruma {
+        quote! { self.current_data.validate().is_err() }
+    } else {
+        quote! { false }
+    };
+
+    quote! {
+        fn reset_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+            *self = Self::new(window, cx);
+            cx.notify();
+        }
+
+        fn submit_payload(&self) -> #submit_payload_type {
+            #submit_payload_expr
+        }
+
+        fn submit_button(
+            &self,
+            cx: &mut Context<Self>,
+            label: impl Into<::gpui::SharedString>,
+            on_submit: impl Fn(#submit_payload_type, &mut Window, &mut Context<Self>) + 'static,
+        ) -> ::gpui_kit::component::button::Button {
+            ::gpui_kit::component::button::Button::new(format!("{}-submit-button", #form_id_literal))
+                .label(label)
+                .disabled(#submit_disabled)
+                .on_click(cx.listener(move |this, _, window, cx| {
+                    on_submit(this.submit_payload(), window, cx);
+                }))
+        }
+
+        fn reset_button(
+            &self,
+            cx: &mut Context<Self>,
+            label: impl Into<::gpui::SharedString>,
+        ) -> ::gpui_kit::component::button::Button {
+            ::gpui_kit::component::button::Button::new(format!("{}-reset-button", #form_id_literal))
+                .label(label)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.reset_form(window, cx);
+                }))
+        }
+
+        fn action_buttons(
+            &self,
+            cx: &mut Context<Self>,
+            on_submit: impl Fn(#submit_payload_type, &mut Window, &mut Context<Self>) + 'static,
+        ) -> impl IntoElement {
+            div()
+                .flex()
+                .gap_2()
+                .child(self.submit_button(cx, localize(cx, FormAction::Submit.key()), on_submit))
+                .child(self.reset_button(cx, localize(cx, FormAction::Reset.key())))
+        }
+    }
+}
+
+fn action_buttons_child(is_empty: bool) -> impl ToTokens {
+    if is_empty {
+        return quote! {};
+    }
+
+    quote! {
+        .child(
+            field()
+                .label_indent(false)
+                .child(self.action_buttons(cx, |payload, _, _| {
+                    let _ = payload;
+                })),
+        )
+    }
+}
+
+fn scaffold_imports(parts: &FormParts) -> impl ToTokens {
+    let widget_imports = if parts.is_empty {
+        quote! {
+            use ::gpui::{App, Context, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement as _, Render, Styled, Window};
+        }
+    } else {
+        quote! {
+            use ::gpui::{App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement as _, Render, Styled, Window};
+            use ::gpui_kit::component::Disableable as _;
+        }
+    };
+    let v_flex_import = if parts.imports.to_string().contains("v_flex") {
+        quote! {}
+    } else {
+        quote! { use ::gpui_kit::component::v_flex; }
+    };
+    let form_action_import = if parts.is_empty {
+        quote! {}
+    } else {
+        quote! { use ::some_lib::structs::form_action::FormAction; }
+    };
+
+    quote! {
+        #widget_imports
+        use ::gpui_kit::base::StyledExt as _;
+        use ::gpui_kit::component::separator::Separator;
+        use ::gpui_kit::component::form::v_form;
+        #v_flex_import
+        #form_action_import
+    }
+}
+
+fn form_definition(parts: &FormParts) -> impl ToTokens {
+    let FormParts {
+        form_ident,
+        form_fields_ident,
+        component_creations,
+        event_handlers,
+        subscription_calls,
+        post_subscription_init,
+        subscriptions_field,
+        subscriptions_init,
+        current_data_field,
+        current_data_let,
+        current_data_init,
+        fields_init,
+        composed_struct_fields,
+        composed_struct_inits,
+        composed_impl_members,
+        ..
+    } = parts;
+    let form_action_helpers = form_action_helpers(parts);
+
+    quote! {
+        pub struct #form_ident {
+            #current_data_field
+            fields: #form_fields_ident,
+            #composed_struct_fields
+            focus_handle: FocusHandle,
+            #subscriptions_field
+        }
+
+        impl Focusable for #form_ident {
+            fn focus_handle(&self, _cx: &App) -> FocusHandle {
+                self.focus_handle.clone()
+            }
+        }
+
+        impl #form_ident {
+            #event_handlers
+
+            #composed_impl_members
+
+            pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+                #current_data_let
+
+                #component_creations
+
+                #subscription_calls
+
+                #post_subscription_init
+
+                Self {
+                    #current_data_init
+                    #fields_init
+                    #composed_struct_inits
+                    focus_handle: cx.focus_handle(),
+                    #subscriptions_init
                 }
-
-                fn submit_payload(&self) -> #submit_payload_type {
-                    #submit_payload_expr
-                }
-
-                fn submit_button(
-                    &self,
-                    cx: &mut Context<Self>,
-                    label: impl Into<::gpui::SharedString>,
-                    on_submit: impl Fn(#submit_payload_type, &mut Window, &mut Context<Self>) + 'static,
-                ) -> ::gpui_kit::component::button::Button {
-                    ::gpui_kit::component::button::Button::new(format!("{}-submit-button", #form_id_literal))
-                        .label(label)
-                        .disabled(#submit_disabled)
-                        .on_click(cx.listener(move |this, _, window, cx| {
-                            on_submit(this.submit_payload(), window, cx);
-                        }))
-                }
-
-                fn reset_button(
-                    &self,
-                    cx: &mut Context<Self>,
-                    label: impl Into<::gpui::SharedString>,
-                ) -> ::gpui_kit::component::button::Button {
-                    ::gpui_kit::component::button::Button::new(format!("{}-reset-button", #form_id_literal))
-                        .label(label)
-                        .on_click(cx.listener(|this, _, window, cx| {
-                            this.reset_form(window, cx);
-                        }))
-                }
-
-                fn action_buttons(
-                    &self,
-                    cx: &mut Context<Self>,
-                    on_submit: impl Fn(#submit_payload_type, &mut Window, &mut Context<Self>) + 'static,
-                ) -> impl IntoElement {
-                    div()
-                        .flex()
-                        .gap_2()
-                        .child(self.submit_button(cx, localize(cx, FormAction::Submit.key()), on_submit))
-                        .child(self.reset_button(cx, localize(cx, FormAction::Reset.key())))
-                }
-            }
-        };
-
-        let action_buttons_child = if *is_empty {
-            quote! {}
-        } else {
-            quote! {
-                .child(
-                    field()
-                        .label_indent(false)
-                        .child(self.action_buttons(cx, |payload, _, _| {
-                            let _ = payload;
-                        })),
-                )
-            }
-        };
-
-        let form_action_import = if *is_empty {
-            quote! {}
-        } else {
-            quote! { use ::some_lib::structs::form_action::FormAction; }
-        };
-
-        let title_key = format!("{}_label", struct_name_ident.to_string().to_snake_case());
-
-        let scaffold_imports = if *is_empty {
-            quote! {
-                use ::gpui::{App, Context, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement as _, Render, Styled, Window};
-            }
-        } else {
-            quote! {
-                use ::gpui::{App, AppContext, Context, Entity, FocusHandle, Focusable, InteractiveElement, IntoElement, ParentElement as _, Render, Styled, Window};
-                use ::gpui_kit::component::Disableable as _;
-            }
-        };
-
-        let v_flex_import = if imports.to_string().contains("v_flex") {
-            quote! {}
-        } else {
-            quote! { use ::gpui_kit::component::v_flex; }
-        };
-
-        syn::parse2(quote! {
-            #imports
-            #i18n_key_items
-            #scaffold_imports
-            use ::gpui_kit::base::StyledExt as _;
-            use ::gpui_kit::component::separator::Separator;
-            use ::gpui_kit::component::form::v_form;
-            #v_flex_import
-            #form_action_import
-
-            const CONTEXT: &str = #context_str;
-
-            fn localize(cx: &impl ::std::borrow::Borrow<App>, key: &str) -> String {
-                crate::i18n::localize_message(cx, key)
             }
 
-            pub struct #form_ident {
-                #current_data_field
-                fields: #form_fields_ident,
-                #composed_struct_fields
-                focus_handle: FocusHandle,
-                #subscriptions_field
-            }
+            #form_action_helpers
+        }
+    }
+}
 
-            impl Focusable for #form_ident {
-                fn focus_handle(&self, _cx: &App) -> FocusHandle {
-                    self.focus_handle.clone()
-                }
-            }
+fn render_impl(parts: &FormParts) -> impl ToTokens {
+    let FormParts {
+        struct_name_ident,
+        form_ident,
+        form_id_literal,
+        validation_binding,
+        debug_child,
+        render_children,
+        ..
+    } = parts;
+    let title_key = format!("{}_label", struct_name_ident.to_string().to_snake_case());
+    let action_buttons_child = action_buttons_child(parts.is_empty);
 
-            impl #form_ident {
-                #event_handlers
-
-                #composed_impl_members
-
-                pub fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
-                    #current_data_let
-
-                    #component_creations
-
-                    #subscription_calls
-
-                    #post_subscription_init
-
-                    Self {
-                        #current_data_init
-                        #fields_init
-                        #composed_struct_inits
-                        focus_handle: cx.focus_handle(),
-                        #subscriptions_init
-                    }
-                }
-
-                #form_action_helpers
-            }
-
+    quote! {
             impl Render for #form_ident {
                 fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-#validation_binding
+    #validation_binding
                     v_flex()
                         .key_context(CONTEXT)
                         .id(#form_id_literal)
@@ -262,6 +277,35 @@ impl FormLayout for ComponentLayout {
                         #debug_child
                 }
             }
+        }
+}
+
+impl FormLayout for ComponentLayout {
+    fn generate_file(&self, parts: &FormParts) -> syn::File {
+        let FormParts {
+            context_str,
+            imports,
+            i18n_key_items,
+            ..
+        } = parts;
+        let scaffold_imports = scaffold_imports(parts);
+        let form_definition = form_definition(parts);
+        let render_impl = render_impl(parts);
+
+        syn::parse2(quote! {
+            #imports
+            #i18n_key_items
+            #scaffold_imports
+
+            const CONTEXT: &str = #context_str;
+
+            fn localize(cx: &impl ::std::borrow::Borrow<App>, key: &str) -> String {
+                crate::i18n::localize_message(cx, key)
+            }
+
+            #form_definition
+
+            #render_impl
         })
         .expect("Failed to parse generated tokens into syn::File for form scaffold")
     }

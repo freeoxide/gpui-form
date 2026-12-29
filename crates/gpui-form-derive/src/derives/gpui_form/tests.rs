@@ -1638,20 +1638,19 @@ mod gpui_form_tests {
         );
     }
 
-    #[test]
-    fn serde_getter_and_empty_bound_and_multi_segment_keys_are_rejected() {
-        let expand = |tokens: proc_macro2::TokenStream| {
-            let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
-            expansion::expand_gpui_form(
-                derive_input,
-                structs::GpuiFormOptions {
-                    generate_shape: true,
-                },
-            )
-            .to_string()
-        };
+    fn expand_to_string(tokens: proc_macro2::TokenStream) -> String {
+        let derive_input: DeriveInput = syn::parse2(tokens).unwrap();
+        expansion::expand_gpui_form(
+            derive_input,
+            structs::GpuiFormOptions {
+                generate_shape: true,
+            },
+        )
+        .to_string()
+    }
 
-        let getter_word = expand(quote! {
+    fn assert_every_getter_form_is_rejected() {
+        let getter_word = expand_to_string(quote! {
             #[derive(GpuiForm)]
             struct P {
                 #[gpui_form(component(input), serde(getter))]
@@ -1663,7 +1662,7 @@ mod gpui_form_tests {
             "word-form getter must be rejected with the getter guidance: {getter_word}"
         );
 
-        let getter_list = expand(quote! {
+        let getter_list = expand_to_string(quote! {
             #[derive(GpuiForm)]
             struct P {
                 #[gpui_form(component(input), serde(getter("name")))]
@@ -1675,7 +1674,7 @@ mod gpui_form_tests {
             "list-form getter must be rejected with the getter guidance: {getter_list}"
         );
 
-        let getter_value = expand(quote! {
+        let getter_value = expand_to_string(quote! {
             #[derive(GpuiForm)]
             struct P {
                 #[gpui_form(component(input), serde(getter = "name"))]
@@ -1686,8 +1685,13 @@ mod gpui_form_tests {
             getter_value.contains("`getter` is not supported"),
             "value-form getter must be rejected with the getter guidance: {getter_value}"
         );
+    }
 
-        let empty_bound_field = expand(quote! {
+    #[test]
+    fn serde_getter_and_empty_bound_and_multi_segment_keys_are_rejected() {
+        assert_every_getter_form_is_rejected();
+
+        let empty_bound_field = expand_to_string(quote! {
             #[derive(GpuiForm)]
             struct P {
                 #[gpui_form(component(input), serde(bound()))]
@@ -1699,7 +1703,7 @@ mod gpui_form_tests {
             "empty field bound() must be rejected: {empty_bound_field}"
         );
 
-        let bad_bound_inner = expand(quote! {
+        let bad_bound_inner = expand_to_string(quote! {
             #[derive(GpuiForm)]
             struct P {
                 #[gpui_form(component(input), serde(bound(bogus = "String: Clone")))]
@@ -1711,7 +1715,7 @@ mod gpui_form_tests {
             "field bound() inner items are validated: {bad_bound_inner}"
         );
 
-        let empty_bound_struct = expand(quote! {
+        let empty_bound_struct = expand_to_string(quote! {
             #[derive(GpuiForm)]
             #[gpui_form(serde(bound()))]
             struct P {
@@ -1724,7 +1728,7 @@ mod gpui_form_tests {
             "empty struct bound() must be rejected: {empty_bound_struct}"
         );
 
-        let bad_bound_struct_inner = expand(quote! {
+        let bad_bound_struct_inner = expand_to_string(quote! {
             #[derive(GpuiForm)]
             #[gpui_form(serde(bound(bogus = "String: Clone")))]
             struct P {
@@ -1737,7 +1741,7 @@ mod gpui_form_tests {
             "struct bound() inner items are validated: {bad_bound_struct_inner}"
         );
 
-        let multi_segment_field = expand(quote! {
+        let multi_segment_field = expand_to_string(quote! {
             #[derive(GpuiForm)]
             struct P {
                 #[gpui_form(component(input), serde(foo::rename = "user_name"))]
@@ -1749,7 +1753,7 @@ mod gpui_form_tests {
             "multi-segment serde keys must be rejected at field level: {multi_segment_field}"
         );
 
-        let multi_segment_struct = expand(quote! {
+        let multi_segment_struct = expand_to_string(quote! {
             #[derive(GpuiForm)]
             #[gpui_form(serde(foo::rename_all = "camelCase"))]
             struct P {

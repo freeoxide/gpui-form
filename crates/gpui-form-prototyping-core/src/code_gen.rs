@@ -61,11 +61,7 @@ impl<'a> FormShapeAdapter<'a> {
             &format!("{}FormValueHolder", data.struct_name),
         )?;
 
-        source_path_to_use_path(data.source_path).ok_or_else(|| {
-            PrototypingError::InvalidSourcePath {
-                source_path: data.source_path.to_string(),
-            }
-        })?;
+        source_module_path(data.source_path)?;
 
         Ok(())
     }
@@ -147,196 +143,33 @@ impl<'a> FormShapeAdapter<'a> {
             "generated form fields ident",
             &format!("{}FormFields", data.struct_name),
         )?;
-        let form_id_literal = data.form_id_literal();
-        let context_str = format!("{}Form", data.struct_name);
-        let source_module_path = source_path_to_use_path(data.source_path).ok_or_else(|| {
-            PrototypingError::InvalidSourcePath {
-                source_path: data.source_path.to_string(),
-            }
-        })?;
+        let source_module_path = source_module_path(data.source_path)?;
         let has_skipped_fields = data.has_skipped_fields();
-
         let is_empty = data.components.is_empty();
         let has_koruma = data.has_koruma();
 
-        let component_creations: TokenStream = generated_fields
-            .iter()
-            .filter_map(|field| field.cx_new_call.clone())
-            .collect();
-        let field_initializers: TokenStream = generated_fields
-            .iter()
-            .filter_map(|field| field.field_initializer.clone())
-            .collect();
-        let mut render_children_items: Vec<TokenStream> =
-            Vec::with_capacity(generated_fields.len());
-        let mut prev_section: Option<&'static str> = None;
-        for field in &generated_fields {
-            let current_section = field._resolved.layout().section;
-            if current_section.is_some() && current_section != prev_section {
-                let heading = current_section.unwrap_or_default();
-                render_children_items.push(quote! {
-                    .child(
-                        field()
-                            .label(#heading)
-                    )
-                });
-            }
-            prev_section = current_section;
-            render_children_items.push(field.render_child.clone());
-        }
-        let render_children: TokenStream = render_children_items.into_iter().collect();
-        let subscription_call_items: Vec<TokenStream> = generated_fields
-            .iter()
-            .filter_map(|field| field.subscription.as_ref())
-            .flat_map(|subscription| subscription.calls.iter().cloned())
-            .collect();
-        let event_handler_items: Vec<TokenStream> = generated_fields
-            .iter()
-            .filter_map(|field| field.subscription.as_ref())
-            .flat_map(|subscription| subscription.handlers.iter().cloned())
-            .collect();
-        let subscription_calls = if subscription_call_items.is_empty() {
-            TokenStream::new()
+        let subscriptions = SubscriptionFragments::new(&generated_fields);
+        let current_data = if is_empty {
+            CurrentDataFragments::empty(&form_fields_ident)
         } else {
-            quote! {
-                let mut _subscriptions = vec![#(#subscription_call_items),*];
-            }
-        };
-        let event_handlers = if event_handler_items.is_empty() {
-            TokenStream::new()
-        } else {
-            quote! {
-                #(#event_handler_items)*
-            }
-        };
-        let post_subscription_init: TokenStream = generated_fields
-            .iter()
-            .filter_map(|field| field.post_subscription_initialization.clone())
-            .collect();
-        let composed_struct_fields: TokenStream = generated_fields
-            .iter()
-            .filter_map(|field| field.scaffold_struct_field.clone())
-            .collect();
-        let composed_struct_inits: TokenStream = generated_fields
-            .iter()
-            .filter_map(|field| field.scaffold_struct_init.clone())
-            .collect();
-        let composed_impl_members: TokenStream = generated_fields
-            .iter()
-            .flat_map(|field| field.impl_members.iter().cloned())
-            .collect();
-
-        let field_path_items: Vec<TokenStream> = generated_fields
-            .iter()
-            .map(|field| {
-                let ctor_ident =
-                    if field._resolved.raw().is_nested() || field._resolved.raw().is_list() {
-                        format_ident!("{}_root", field._resolved.field_name())
-                    } else {
-                        field._resolved.field_ident().clone()
-                    };
-                quote! { #form_path_ident::#ctor_ident().to_string() }
+            CurrentDataFragments::populated(&PopulatedForm {
+                fields: &generated_fields,
+                form_fields_ident: &form_fields_ident,
+                form_value_holder_ident: &form_value_holder_ident,
+                form_path_ident: &form_path_ident,
+                has_skipped_fields,
             })
-            .collect();
-
+        };
         let validation_binding = if has_koruma {
             quote! { let validation_errors = self.current_data.validate().err(); }
         } else {
             quote! {}
         };
-
-        let (subscriptions_field, subscriptions_init) = if subscription_calls.is_empty() {
-            (quote! {}, quote! {})
-        } else {
-            (
-                quote! { _subscriptions: Vec<Subscription>, },
-                quote! { _subscriptions, },
-            )
-        };
-
-        let (current_data_field, current_data_let, current_data_init, fields_init, debug_child) =
-            if is_empty {
-                (
-                    quote! {},
-                    quote! {},
-                    quote! {},
-                    quote! { fields: #form_fields_ident, },
-                    quote! {},
-                )
-            } else {
-                let into_original_debug_child = if has_skipped_fields {
-                    quote! {
-                        .child(format!(
-                            "into_original: incomplete; present_fields_json: {}",
-                            self.current_data.present_fields_json()
-                        ))
-                    }
-                } else {
-                    quote! {
-                        .child(format!(
-                            "into_original: {:?}",
-                            #form_value_holder_ident::try_from(self.current_data.clone())
-                        ))
-                    }
-                };
-
-                (
-                    quote! { current_data: #form_value_holder_ident, },
-                    quote! { let current_data = #form_value_holder_ident::default(); },
-                    quote! { current_data, },
-                    quote! {
-                        fields: #form_fields_ident {
-                            #field_initializers
-                        },
-                    },
-                    quote! {
-                        .child({
-                            let mut form_state = ::gpui_form::FormState::new(#form_value_holder_ident::default());
-                            form_state.replace_current(self.current_data.clone());
-                            format!("form_state.is_dirty: {}", form_state.is_dirty())
-                        })
-                        .child(format!(
-                            "field_paths: {}",
-                            vec![#(#field_path_items),*].join(", ")
-                        ))
-                        .child(format!("value_holder: {:?}", self.current_data))
-                        #into_original_debug_child
-                    },
-                )
-            };
-
-        let replace_current_data_fn = if is_empty {
-            quote! {}
-        } else {
-            quote! {
-                pub fn replace_current_data(
-                    &mut self,
-                    current_data: #form_value_holder_ident,
-                    window: &mut Window,
-                    cx: &mut Context<Self>,
-                ) {
-                    *self = Self::new_with_current_data(current_data, window, cx);
-                    cx.notify();
-                }
-            }
-        };
-
-        let mut collected_imports = ImportSet::default();
-        if !generated_fields.is_empty() {
-            collected_imports.extend_items(FRAGMENT_IMPORTS);
-        }
-        if !subscription_call_items.is_empty() {
-            collected_imports.extend_items(SUBSCRIPTION_IMPORTS);
-        }
-        for field in &generated_fields {
-            collected_imports.extend(field.imports.clone());
-        }
-        let collected_imports = collected_imports.to_token_stream()?;
-        let imports = quote! {
-            use ::#source_module_path::*;
-            #collected_imports
-        };
-        let i18n_key_items = i18n_key_items(data);
+        let imports = import_tokens(
+            &generated_fields,
+            &source_module_path,
+            !subscriptions.calls.is_empty(),
+        )?;
 
         Ok(FormParts {
             struct_name_ident,
@@ -344,31 +177,48 @@ impl<'a> FormShapeAdapter<'a> {
             form_fields_ident,
             form_value_holder_ident,
             source_module_path,
-            context_str,
-            form_id_literal,
+            context_str: format!("{}Form", data.struct_name),
+            form_id_literal: data.form_id_literal(),
             is_empty,
             has_koruma,
             has_skipped_fields,
             imports,
-            i18n_key_items,
-            component_creations,
-            field_initializers,
-            render_children,
-            event_handlers,
-            subscription_calls,
-            post_subscription_init,
+            i18n_key_items: i18n_key_items(data),
+            component_creations: concat_fragments(
+                generated_fields.iter().map(|field| &field.cx_new_call),
+            ),
+            field_initializers: field_initializers(&generated_fields),
+            render_children: render_children(&generated_fields),
+            event_handlers: subscriptions.handlers,
+            subscription_calls: subscriptions.calls,
+            post_subscription_init: concat_fragments(
+                generated_fields
+                    .iter()
+                    .map(|field| &field.post_subscription_initialization),
+            ),
             validation_binding,
-            subscriptions_field,
-            subscriptions_init,
-            current_data_field,
-            current_data_let,
-            current_data_init,
-            fields_init,
-            debug_child,
-            replace_current_data_fn,
-            composed_struct_fields,
-            composed_struct_inits,
-            composed_impl_members,
+            subscriptions_field: subscriptions.struct_field,
+            subscriptions_init: subscriptions.struct_init,
+            current_data_field: current_data.struct_field,
+            current_data_let: current_data.let_binding,
+            current_data_init: current_data.struct_init,
+            fields_init: current_data.fields_init,
+            debug_child: current_data.debug_child,
+            replace_current_data_fn: current_data.replace_fn,
+            composed_struct_fields: concat_fragments(
+                generated_fields
+                    .iter()
+                    .map(|field| &field.scaffold_struct_field),
+            ),
+            composed_struct_inits: concat_fragments(
+                generated_fields
+                    .iter()
+                    .map(|field| &field.scaffold_struct_init),
+            ),
+            composed_impl_members: generated_fields
+                .iter()
+                .flat_map(|field| field.impl_members.iter().cloned())
+                .collect(),
         })
     }
 
@@ -426,6 +276,223 @@ pub struct FormParts {
 /// fully control the generated file's shape while reusing [`FormParts`].
 pub trait FormLayout {
     fn generate_file(&self, parts: &FormParts) -> syn::File;
+}
+
+fn source_module_path(source_path: &str) -> PrototypingResult<syn::Path> {
+    source_path_to_use_path(source_path).ok_or_else(|| PrototypingError::InvalidSourcePath {
+        source_path: source_path.to_string(),
+    })
+}
+
+fn concat_fragments<'f>(fragments: impl Iterator<Item = &'f Option<TokenStream>>) -> TokenStream {
+    fragments.flatten().cloned().collect()
+}
+
+fn field_initializers(fields: &[GeneratedField<'_>]) -> TokenStream {
+    concat_fragments(fields.iter().map(|field| &field.field_initializer))
+}
+
+fn render_children(fields: &[GeneratedField<'_>]) -> TokenStream {
+    let mut items: Vec<TokenStream> = Vec::with_capacity(fields.len());
+    let mut prev_section: Option<&'static str> = None;
+    for field in fields {
+        let current_section = field._resolved.layout().section;
+        if current_section.is_some() && current_section != prev_section {
+            let heading = current_section.unwrap_or_default();
+            items.push(quote! {
+                .child(
+                    field()
+                        .label(#heading)
+                )
+            });
+        }
+        prev_section = current_section;
+        items.push(field.render_child.clone());
+    }
+    items.into_iter().collect()
+}
+
+struct SubscriptionFragments {
+    calls: TokenStream,
+    handlers: TokenStream,
+    struct_field: TokenStream,
+    struct_init: TokenStream,
+}
+
+impl SubscriptionFragments {
+    fn new(fields: &[GeneratedField<'_>]) -> Self {
+        let subscriptions = || {
+            fields
+                .iter()
+                .filter_map(|field| field.subscription.as_ref())
+        };
+        let call_items: Vec<TokenStream> = subscriptions()
+            .flat_map(|subscription| subscription.calls.iter().cloned())
+            .collect();
+        let handler_items: Vec<TokenStream> = subscriptions()
+            .flat_map(|subscription| subscription.handlers.iter().cloned())
+            .collect();
+        let calls = if call_items.is_empty() {
+            TokenStream::new()
+        } else {
+            quote! {
+                let mut _subscriptions = vec![#(#call_items),*];
+            }
+        };
+        let handlers = if handler_items.is_empty() {
+            TokenStream::new()
+        } else {
+            quote! {
+                #(#handler_items)*
+            }
+        };
+        let (struct_field, struct_init) = if calls.is_empty() {
+            (quote! {}, quote! {})
+        } else {
+            (
+                quote! { _subscriptions: Vec<Subscription>, },
+                quote! { _subscriptions, },
+            )
+        };
+
+        Self {
+            calls,
+            handlers,
+            struct_field,
+            struct_init,
+        }
+    }
+}
+
+struct PopulatedForm<'f, 'a> {
+    fields: &'f [GeneratedField<'a>],
+    form_fields_ident: &'f syn::Ident,
+    form_value_holder_ident: &'f syn::Ident,
+    form_path_ident: &'f syn::Ident,
+    has_skipped_fields: bool,
+}
+
+struct CurrentDataFragments {
+    struct_field: TokenStream,
+    let_binding: TokenStream,
+    struct_init: TokenStream,
+    fields_init: TokenStream,
+    debug_child: TokenStream,
+    replace_fn: TokenStream,
+}
+
+impl CurrentDataFragments {
+    fn empty(form_fields_ident: &syn::Ident) -> Self {
+        Self {
+            struct_field: quote! {},
+            let_binding: quote! {},
+            struct_init: quote! {},
+            fields_init: quote! { fields: #form_fields_ident, },
+            debug_child: quote! {},
+            replace_fn: quote! {},
+        }
+    }
+
+    fn populated(form: &PopulatedForm<'_, '_>) -> Self {
+        let PopulatedForm {
+            form_fields_ident,
+            form_value_holder_ident,
+            ..
+        } = form;
+        let field_initializers = field_initializers(form.fields);
+
+        Self {
+            struct_field: quote! { current_data: #form_value_holder_ident, },
+            let_binding: quote! { let current_data = #form_value_holder_ident::default(); },
+            struct_init: quote! { current_data, },
+            fields_init: quote! {
+                fields: #form_fields_ident {
+                    #field_initializers
+                },
+            },
+            debug_child: debug_child(form),
+            replace_fn: quote! {
+                pub fn replace_current_data(
+                    &mut self,
+                    current_data: #form_value_holder_ident,
+                    window: &mut Window,
+                    cx: &mut Context<Self>,
+                ) {
+                    *self = Self::new_with_current_data(current_data, window, cx);
+                    cx.notify();
+                }
+            },
+        }
+    }
+}
+
+fn field_path_item(field: &GeneratedField<'_>, form_path_ident: &syn::Ident) -> TokenStream {
+    let resolved = &field._resolved;
+    let ctor_ident = if resolved.raw().is_nested() || resolved.raw().is_list() {
+        format_ident!("{}_root", resolved.field_name())
+    } else {
+        resolved.field_ident().clone()
+    };
+    quote! { #form_path_ident::#ctor_ident().to_string() }
+}
+
+fn debug_child(form: &PopulatedForm<'_, '_>) -> TokenStream {
+    let form_value_holder_ident = form.form_value_holder_ident;
+    let field_path_items = form
+        .fields
+        .iter()
+        .map(|field| field_path_item(field, form.form_path_ident));
+    let into_original_debug_child = if form.has_skipped_fields {
+        quote! {
+            .child(format!(
+                "into_original: incomplete; present_fields_json: {}",
+                self.current_data.present_fields_json()
+            ))
+        }
+    } else {
+        quote! {
+            .child(format!(
+                "into_original: {:?}",
+                #form_value_holder_ident::try_from(self.current_data.clone())
+            ))
+        }
+    };
+
+    quote! {
+        .child({
+            let mut form_state = ::gpui_form::FormState::new(#form_value_holder_ident::default());
+            form_state.replace_current(self.current_data.clone());
+            format!("form_state.is_dirty: {}", form_state.is_dirty())
+        })
+        .child(format!(
+            "field_paths: {}",
+            vec![#(#field_path_items),*].join(", ")
+        ))
+        .child(format!("value_holder: {:?}", self.current_data))
+        #into_original_debug_child
+    }
+}
+
+fn import_tokens(
+    fields: &[GeneratedField<'_>],
+    source_module_path: &syn::Path,
+    has_subscription_calls: bool,
+) -> PrototypingResult<TokenStream> {
+    let mut collected_imports = ImportSet::default();
+    if !fields.is_empty() {
+        collected_imports.extend_items(FRAGMENT_IMPORTS);
+    }
+    if has_subscription_calls {
+        collected_imports.extend_items(SUBSCRIPTION_IMPORTS);
+    }
+    for field in fields {
+        collected_imports.extend(field.imports.clone());
+    }
+    let collected_imports = collected_imports.to_token_stream()?;
+    Ok(quote! {
+        use ::#source_module_path::*;
+        #collected_imports
+    })
 }
 
 fn i18n_key_items(component: &GpuiFormShape) -> TokenStream {
@@ -664,112 +731,111 @@ mod tests {
         );
     }
 
+    const ALL_FAMILY_FIELDS: [FieldVariant; 13] = [
+        FieldVariant::new("enabled", "bool", false, ComponentsBehaviour::Checkbox),
+        FieldVariant::new("dark_mode", "bool", false, ComponentsBehaviour::Switch),
+        FieldVariant::new("username", "String", false, ComponentsBehaviour::Input),
+        FieldVariant::new(
+            "age",
+            "u32",
+            false,
+            ComponentsBehaviour::NumberInput(gpui_form_schema::components::NumberInputBehaviour {
+                validation_type: None,
+                kind: gpui_form_schema::components::NumberInputKind::UnsignedInteger,
+            }),
+        ),
+        FieldVariant::new(
+            "phone",
+            "String",
+            false,
+            ComponentsBehaviour::PhoneInput(gpui_form_schema::components::PhoneInputBehaviour {
+                country_field: None,
+                region: None,
+            }),
+        ),
+        FieldVariant::new(
+            "country",
+            "String",
+            false,
+            ComponentsBehaviour::Select(gpui_form_schema::components::SelectBehaviour {
+                partial: false,
+                searchable: true,
+            }),
+        ),
+        FieldVariant::new(
+            "category",
+            "String",
+            false,
+            ComponentsBehaviour::InfiniteSelect(
+                gpui_form_schema::components::InfiniteSelectBehaviour {
+                    searchable: true,
+                    max_depth: None,
+                },
+            ),
+        ),
+        FieldVariant::new(
+            "sub_category",
+            "String",
+            false,
+            ComponentsBehaviour::InfiniteSelect(
+                gpui_form_schema::components::InfiniteSelectBehaviour {
+                    searchable: false,
+                    max_depth: None,
+                },
+            ),
+        ),
+        FieldVariant::new(
+            "avatar",
+            "Option<String>",
+            false,
+            ComponentsBehaviour::FilePicker,
+        ),
+        FieldVariant::new(
+            "born",
+            "Option<String>",
+            false,
+            ComponentsBehaviour::DatePicker(gpui_form_schema::components::DatePickerBehaviour {
+                min: None,
+                max: None,
+            }),
+        ),
+        FieldVariant::new(
+            "bio",
+            "String",
+            false,
+            ComponentsBehaviour::Textarea(gpui_form_schema::components::TextareaBehaviour {
+                min_rows: None,
+                max_rows: None,
+            }),
+        ),
+        FieldVariant::new(
+            "choice",
+            "Choice",
+            false,
+            ComponentsBehaviour::Radio(gpui_form_schema::components::RadioBehaviour {
+                horizontal: false,
+            }),
+        ),
+        FieldVariant::new(
+            "volume",
+            "f32",
+            false,
+            ComponentsBehaviour::Slider(gpui_form_schema::components::SliderBehaviour {
+                min: None,
+                max: None,
+                step: None,
+            }),
+        ),
+    ];
+
     #[test]
     fn imports_emit_hygienic_leading_colon_paths() {
-        const FIELDS: [FieldVariant; 13] = [
-            FieldVariant::new("enabled", "bool", false, ComponentsBehaviour::Checkbox),
-            FieldVariant::new("dark_mode", "bool", false, ComponentsBehaviour::Switch),
-            FieldVariant::new("username", "String", false, ComponentsBehaviour::Input),
-            FieldVariant::new(
-                "age",
-                "u32",
-                false,
-                ComponentsBehaviour::NumberInput(
-                    gpui_form_schema::components::NumberInputBehaviour {
-                        validation_type: None,
-                        kind: gpui_form_schema::components::NumberInputKind::UnsignedInteger,
-                    },
-                ),
-            ),
-            FieldVariant::new(
-                "phone",
-                "String",
-                false,
-                ComponentsBehaviour::PhoneInput(
-                    gpui_form_schema::components::PhoneInputBehaviour {
-                        country_field: None,
-                        region: None,
-                    },
-                ),
-            ),
-            FieldVariant::new(
-                "country",
-                "String",
-                false,
-                ComponentsBehaviour::Select(gpui_form_schema::components::SelectBehaviour {
-                    partial: false,
-                    searchable: true,
-                }),
-            ),
-            FieldVariant::new(
-                "category",
-                "String",
-                false,
-                ComponentsBehaviour::InfiniteSelect(
-                    gpui_form_schema::components::InfiniteSelectBehaviour {
-                        searchable: true,
-                        max_depth: None,
-                    },
-                ),
-            ),
-            FieldVariant::new(
-                "sub_category",
-                "String",
-                false,
-                ComponentsBehaviour::InfiniteSelect(
-                    gpui_form_schema::components::InfiniteSelectBehaviour {
-                        searchable: false,
-                        max_depth: None,
-                    },
-                ),
-            ),
-            FieldVariant::new(
-                "avatar",
-                "Option<String>",
-                false,
-                ComponentsBehaviour::FilePicker,
-            ),
-            FieldVariant::new(
-                "born",
-                "Option<String>",
-                false,
-                ComponentsBehaviour::DatePicker(
-                    gpui_form_schema::components::DatePickerBehaviour {
-                        min: None,
-                        max: None,
-                    },
-                ),
-            ),
-            FieldVariant::new(
-                "bio",
-                "String",
-                false,
-                ComponentsBehaviour::Textarea(gpui_form_schema::components::TextareaBehaviour {
-                    min_rows: None,
-                    max_rows: None,
-                }),
-            ),
-            FieldVariant::new(
-                "choice",
-                "Choice",
-                false,
-                ComponentsBehaviour::Radio(gpui_form_schema::components::RadioBehaviour {
-                    horizontal: false,
-                }),
-            ),
-            FieldVariant::new(
-                "volume",
-                "f32",
-                false,
-                ComponentsBehaviour::Slider(gpui_form_schema::components::SliderBehaviour {
-                    min: None,
-                    max: None,
-                    step: None,
-                }),
-            ),
-        ];
-        const SHAPE: GpuiFormShape =
-            GpuiFormShape::new("Demo", &FIELDS, "examples/some-lib/src/demo.rs", false);
+        const SHAPE: GpuiFormShape = GpuiFormShape::new(
+            "Demo",
+            &ALL_FAMILY_FIELDS,
+            "examples/some-lib/src/demo.rs",
+            false,
+        );
 
         let parts = FormShapeAdapter::new(&SHAPE)
             .parts()

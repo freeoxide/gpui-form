@@ -474,118 +474,99 @@ impl FromMeta for SerdeStructAttrs {
         let mut attrs = SerdeStructAttrs::default();
         let mut seen: Vec<String> = Vec::new();
         for item in items {
-            match item {
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("rename_all") || nv.path.is_ident("bound") =>
-                {
-                    let key = serde_unqualified_key(&nv.path)?;
-                    if key == "bound"
-                        && let syn::Expr::Lit(syn::ExprLit {
-                            lit: syn::Lit::Str(lit),
-                            ..
-                        }) = &nv.value
-                        && lit.value().is_empty()
-                    {
-                        return Err(serde_bound_empty_error(&key));
-                    }
-                    serde_check_duplicate(&key, &mut seen)?;
-                    let path = &nv.path;
-                    let value = &nv.value;
-                    attrs.segments.push((key, quote! { #path = #value }));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::Path(path))
-                    if path.is_ident("deny_unknown_fields") =>
-                {
-                    let key = serde_key_of_path(path);
-                    serde_check_duplicate(&key, &mut seen)?;
-                    attrs.segments.push((key, quote! { #path }));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::List(list))
-                    if list.path.is_ident("rename_all") =>
-                {
-                    serde_check_duplicate("rename_all", &mut seen)?;
-                    let inner = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
-                    for inner_item in &inner {
-                        match inner_item {
-                            darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                                if nv.path.is_ident("serialize")
-                                    || nv.path.is_ident("deserialize") => {},
-                            _ => {
-                                return Err(DarlingError::custom(
-                                    "`rename_all(...)` in `#[gpui_form(serde(...))]` only accepts `serialize = \"...\"` and `deserialize = \"...\"`",
-                                ));
-                            },
-                        }
-                    }
-                    if inner.is_empty() {
-                        return Err(DarlingError::custom(
-                            "`rename_all(...)` in `#[gpui_form(serde(...))]` requires a `serialize` and/or `deserialize` rename",
-                        ));
-                    }
-                    let path = &list.path;
-                    let tokens = &list.tokens;
-                    attrs
-                        .segments
-                        .push(("rename_all".to_string(), quote! { #path(#tokens) }));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::List(list))
-                    if list.path.is_ident("bound") =>
-                {
-                    serde_check_duplicate("bound", &mut seen)?;
-                    let inner = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
-                    for inner_item in &inner {
-                        match inner_item {
-                            darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                                if nv.path.is_ident("serialize")
-                                    || nv.path.is_ident("deserialize") => {},
-                            _ => {
-                                return Err(DarlingError::custom(
-                                    "`bound(...)` in `#[gpui_form(serde(...))]` only accepts `serialize = \"...\"` and `deserialize = \"...\"`",
-                                ));
-                            },
-                        }
-                    }
-                    if inner.is_empty() {
-                        return Err(DarlingError::custom(
-                            "`bound(...)` in `#[gpui_form(serde(...))]` requires a `serialize` and/or `deserialize` bound",
-                        ));
-                    }
-                    let path = &list.path;
-                    let tokens = &list.tokens;
-                    attrs
-                        .segments
-                        .push(("bound".to_string(), quote! { #path(#tokens) }));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    let key = serde_unqualified_key(&nv.path)?;
-                    if key == "getter" {
-                        return Err(serde_getter_error(&nv.path));
-                    }
-                    return Err(serde_rejected_key_error(&key));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    let key = serde_unqualified_key(path)?;
-                    if key == "getter" {
-                        return Err(serde_getter_error(path));
-                    }
-                    return Err(serde_rejected_key_error(&key));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    let key = serde_unqualified_key(&list.path)?;
-                    if key == "getter" {
-                        return Err(serde_getter_error(&list.path));
-                    }
-                    return Err(serde_rejected_key_error(&key));
-                },
-                darling::ast::NestedMeta::Lit(lit) => {
-                    return Err(DarlingError::custom(
-                        "struct-level `#[gpui_form(serde(...))]` expects `rename_all`, `deny_unknown_fields` or `bound`",
-                    )
-                    .with_span(lit));
-                },
-            }
+            attrs.segments.push(serde_struct_segment(item, &mut seen)?);
         }
         Ok(attrs)
+    }
+}
+
+fn serde_struct_segment(
+    item: &darling::ast::NestedMeta,
+    seen: &mut Vec<String>,
+) -> darling::Result<(String, TokenStream)> {
+    match item {
+        darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
+            if nv.path.is_ident("rename_all") || nv.path.is_ident("bound") =>
+        {
+            serde_struct_value_segment(nv, seen)
+        },
+        darling::ast::NestedMeta::Meta(syn::Meta::Path(path))
+            if path.is_ident("deny_unknown_fields") =>
+        {
+            let key = serde_key_of_path(path);
+            serde_check_duplicate(&key, seen)?;
+            Ok((key, quote! { #path }))
+        },
+        darling::ast::NestedMeta::Meta(syn::Meta::List(list))
+            if list.path.is_ident("rename_all") =>
+        {
+            serde_struct_directional_segment(list, "rename_all", "rename", seen)
+        },
+        darling::ast::NestedMeta::Meta(syn::Meta::List(list)) if list.path.is_ident("bound") => {
+            serde_struct_directional_segment(list, "bound", "bound", seen)
+        },
+        darling::ast::NestedMeta::Meta(meta) => Err(serde_struct_key_error(meta.path())),
+        darling::ast::NestedMeta::Lit(lit) => Err(DarlingError::custom(
+            "struct-level `#[gpui_form(serde(...))]` expects `rename_all`, `deny_unknown_fields` or `bound`",
+        )
+        .with_span(lit)),
+    }
+}
+
+fn serde_struct_value_segment(
+    nv: &syn::MetaNameValue,
+    seen: &mut Vec<String>,
+) -> darling::Result<(String, TokenStream)> {
+    let key = serde_unqualified_key(&nv.path)?;
+    if key == "bound"
+        && let syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(lit),
+            ..
+        }) = &nv.value
+        && lit.value().is_empty()
+    {
+        return Err(serde_bound_empty_error(&key));
+    }
+    serde_check_duplicate(&key, seen)?;
+    let path = &nv.path;
+    let value = &nv.value;
+    Ok((key, quote! { #path = #value }))
+}
+
+fn serde_struct_directional_segment(
+    list: &syn::MetaList,
+    key: &str,
+    noun: &str,
+    seen: &mut Vec<String>,
+) -> darling::Result<(String, TokenStream)> {
+    serde_check_duplicate(key, seen)?;
+    let inner = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
+    for inner_item in &inner {
+        match inner_item {
+            darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
+                if nv.path.is_ident("serialize") || nv.path.is_ident("deserialize") => {},
+            _ => {
+                return Err(DarlingError::custom(format!(
+                    "`{key}(...)` in `#[gpui_form(serde(...))]` only accepts `serialize = \"...\"` and `deserialize = \"...\"`"
+                )));
+            },
+        }
+    }
+    if inner.is_empty() {
+        return Err(DarlingError::custom(format!(
+            "`{key}(...)` in `#[gpui_form(serde(...))]` requires a `serialize` and/or `deserialize` {noun}"
+        )));
+    }
+    let path = &list.path;
+    let tokens = &list.tokens;
+    Ok((key.to_string(), quote! { #path(#tokens) }))
+}
+
+fn serde_struct_key_error(path: &syn::Path) -> DarlingError {
+    match serde_unqualified_key(path) {
+        Err(error) => error,
+        Ok(key) if key == "getter" => serde_getter_error(path),
+        Ok(key) => serde_rejected_key_error(&key),
     }
 }
 

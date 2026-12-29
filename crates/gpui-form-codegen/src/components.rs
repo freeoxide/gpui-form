@@ -3,7 +3,7 @@ use gpui_form_schema::components::{ComponentKind, CustomRenderHint, NumberInputK
 use proc_macro2::TokenStream;
 use quote::{ToTokens as _, quote};
 
-use crate::implementations::ComponentLayout as _;
+use crate::implementations::ComponentLayout;
 
 pub trait ComponentOption {}
 
@@ -194,6 +194,75 @@ pub struct PhoneInputOptions {
     pub region: Option<String>,
 }
 
+fn parse_phone_country(expr: &syn::Expr) -> darling::Result<syn::Ident> {
+    match expr {
+        syn::Expr::Path(expr_path) => expr_path.path.get_ident().cloned().ok_or_else(|| {
+            DarlingError::custom("phone_input(country = ...) expects a single field identifier")
+        }),
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(value),
+            ..
+        }) => syn::parse_str(&value.value()).map_err(|_| {
+            DarlingError::custom("phone_input(country = ...) expects a field identifier")
+                .with_span(value)
+        }),
+        other => Err(
+            DarlingError::custom("phone_input(country = ...) expects a field identifier")
+                .with_span(other),
+        ),
+    }
+}
+
+fn parse_phone_region(expr: &syn::Expr) -> darling::Result<String> {
+    let raw = match expr {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(value),
+            ..
+        }) => value.value(),
+        syn::Expr::Path(expr_path) => match expr_path.path.get_ident() {
+            Some(ident) => ident.to_string(),
+            None => {
+                return Err(DarlingError::custom(
+                    "phone_input(region = ...) expects a 2-letter ISO region string",
+                ));
+            },
+        },
+        other => {
+            return Err(DarlingError::custom(
+                "phone_input(region = ...) expects a 2-letter ISO region string",
+            )
+            .with_span(other));
+        },
+    };
+    if raw.len() != 2 || !raw.bytes().all(|byte| byte.is_ascii_alphabetic()) {
+        return Err(DarlingError::custom(format!(
+            "invalid phone_input region `{raw}`: expected exactly 2 ASCII alphabetic characters (e.g. \"US\")"
+        ))
+        .with_span(expr));
+    }
+    let upper = raw.to_ascii_uppercase();
+    if VALID_PHONE_REGIONS.binary_search(&upper.as_str()).is_err() {
+        return Err(DarlingError::custom(format!(
+            "unknown ISO 3166-1 alpha-2 phone region `{upper}`: phone_input(region = ...) must name a region supported by phonenumber::country::Id (e.g. \"GB\" not \"UK\")"
+        ))
+        .with_span(expr));
+    }
+    Ok(upper)
+}
+
+fn set_once<T>(
+    slot: &mut Option<T>,
+    name: &str,
+    path: &syn::Path,
+    parse: impl FnOnce() -> darling::Result<T>,
+) -> darling::Result<()> {
+    if slot.is_some() {
+        return Err(DarlingError::duplicate_field(name).with_span(path));
+    }
+    *slot = Some(parse()?);
+    Ok(())
+}
+
 impl FromMeta for PhoneInputOptions {
     fn from_word() -> darling::Result<Self> {
         Ok(Self::default())
@@ -208,79 +277,16 @@ impl FromMeta for PhoneInputOptions {
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
                     if nv.path.is_ident("country") =>
                 {
-                    if country.is_some() {
-                        return Err(DarlingError::duplicate_field("country").with_span(&nv.path));
-                    }
-                    match &nv.value {
-                        syn::Expr::Path(expr_path) => match expr_path.path.get_ident() {
-                            Some(ident) => country = Some(ident.clone()),
-                            None => {
-                                return Err(DarlingError::custom(
-                                    "phone_input(country = ...) expects a single field identifier",
-                                ));
-                            },
-                        },
-                        syn::Expr::Lit(syn::ExprLit {
-                            lit: syn::Lit::Str(value),
-                            ..
-                        }) => {
-                            let name = value.value();
-                            let ident: syn::Ident = syn::parse_str(&name).map_err(|_| {
-                                DarlingError::custom(
-                                    "phone_input(country = ...) expects a field identifier",
-                                )
-                                .with_span(value)
-                            })?;
-                            country = Some(ident);
-                        },
-                        other => {
-                            return Err(DarlingError::custom(
-                                "phone_input(country = ...) expects a field identifier",
-                            )
-                            .with_span(other));
-                        },
-                    }
+                    set_once(&mut country, "country", &nv.path, || {
+                        parse_phone_country(&nv.value)
+                    })?;
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
                     if nv.path.is_ident("region") =>
                 {
-                    if region.is_some() {
-                        return Err(DarlingError::duplicate_field("region").with_span(&nv.path));
-                    }
-                    let raw = match &nv.value {
-                        syn::Expr::Lit(syn::ExprLit {
-                            lit: syn::Lit::Str(value),
-                            ..
-                        }) => value.value(),
-                        syn::Expr::Path(expr_path) => match expr_path.path.get_ident() {
-                            Some(ident) => ident.to_string(),
-                            None => {
-                                return Err(DarlingError::custom(
-                                    "phone_input(region = ...) expects a 2-letter ISO region string",
-                                ));
-                            },
-                        },
-                        other => {
-                            return Err(DarlingError::custom(
-                                "phone_input(region = ...) expects a 2-letter ISO region string",
-                            )
-                            .with_span(other));
-                        },
-                    };
-                    if raw.len() != 2 || !raw.bytes().all(|byte| byte.is_ascii_alphabetic()) {
-                        return Err(DarlingError::custom(format!(
-                            "invalid phone_input region `{raw}`: expected exactly 2 ASCII alphabetic characters (e.g. \"US\")"
-                        ))
-                        .with_span(&nv.value));
-                    }
-                    let upper = raw.to_ascii_uppercase();
-                    if VALID_PHONE_REGIONS.binary_search(&upper.as_str()).is_err() {
-                        return Err(DarlingError::custom(format!(
-                            "unknown ISO 3166-1 alpha-2 phone region `{upper}`: phone_input(region = ...) must name a region supported by phonenumber::country::Id (e.g. \"GB\" not \"UK\")"
-                        ))
-                        .with_span(&nv.value));
-                    }
-                    region = Some(upper);
+                    set_once(&mut region, "region", &nv.path, || {
+                        parse_phone_region(&nv.value)
+                    })?;
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
                     return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
@@ -653,10 +659,6 @@ fn parse_slider_number(expr: &syn::Expr) -> darling::Result<(f32, String)> {
             ..
         }) => {
             let (value, digits) = parse_slider_number(inner)?;
-            // Canonicalize the sign: negating an already-negative
-            // literal (--5) must yield "5", not "--5", so the stored
-            // string parses cleanly with .parse::<f32>() downstream
-            // (SliderBehaviour::min_f32 / max_f32 / step_f32).
             let canonical = match digits.strip_prefix('-') {
                 Some(rest) => rest.to_string(),
                 None => format!("-{digits}"),
@@ -885,195 +887,143 @@ fn parse_render_hint(expr: &syn::Expr) -> darling::Result<CustomRenderHint> {
     }
 }
 
-impl CustomOptions {
-    fn parse_list(items: &[darling::ast::NestedMeta]) -> darling::Result<Self> {
-        let mut shape: Option<syn::Path> = None;
-        let mut state: Option<syn::Path> = None;
-        let mut component: Option<syn::Path> = None;
-        let mut wraps_in_option = default_custom_wraps_in_option();
-        let mut wraps_seen = false;
-        let mut value_binding = false;
-        let mut value_binding_seen = false;
-        let mut display_name: Option<String> = None;
-        let mut clearable: Option<bool> = None;
-        let mut clearable_seen = false;
-        let mut suggested_imports: Vec<String> = Vec::new();
-        let mut render_hint = CustomRenderHint::Default;
-        let mut render_hint_explicit = false;
-        let mut wrapper: Option<syn::Path> = None;
+fn parse_display_name(expr: &syn::Expr) -> darling::Result<String> {
+    match expr {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(value),
+            ..
+        }) => Ok(value.value()),
+        other => Err(
+            DarlingError::custom("custom(display_name = ...) expects a string literal")
+                .with_span(other),
+        ),
+    }
+}
 
-        for item in items {
-            match item {
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("shape") =>
-                {
-                    if shape.is_some() {
-                        return Err(DarlingError::duplicate_field("shape").with_span(&nv.path));
-                    }
-                    shape = Some(parse_custom_path(&nv.value, "shape")?);
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("state") =>
-                {
-                    if state.is_some() {
-                        return Err(DarlingError::duplicate_field("state").with_span(&nv.path));
-                    }
-                    state = Some(parse_custom_path(&nv.value, "state")?);
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("component") =>
-                {
-                    if component.is_some() {
-                        return Err(DarlingError::duplicate_field("component").with_span(&nv.path));
-                    }
-                    component = Some(parse_custom_path(&nv.value, "component")?);
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("wraps_in_option") =>
-                {
-                    if wraps_seen {
-                        return Err(
-                            DarlingError::duplicate_field("wraps_in_option").with_span(&nv.path)
-                        );
-                    }
-                    wraps_seen = true;
-                    wraps_in_option = parse_custom_bool(&nv.value, "wraps_in_option")?;
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::Path(path))
-                    if path.is_ident("wraps_in_option") =>
-                {
-                    if wraps_seen {
-                        return Err(
-                            DarlingError::duplicate_field("wraps_in_option").with_span(path)
-                        );
-                    }
-                    wraps_seen = true;
-                    wraps_in_option = true;
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("value_binding") =>
-                {
-                    if value_binding_seen {
-                        return Err(
-                            DarlingError::duplicate_field("value_binding").with_span(&nv.path)
-                        );
-                    }
-                    value_binding_seen = true;
-                    value_binding = parse_custom_bool(&nv.value, "value_binding")?;
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::Path(path))
-                    if path.is_ident("value_binding") =>
-                {
-                    if value_binding_seen {
-                        return Err(DarlingError::duplicate_field("value_binding").with_span(path));
-                    }
-                    value_binding_seen = true;
-                    value_binding = true;
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("display_name") =>
-                {
-                    if display_name.is_some() {
-                        return Err(
-                            DarlingError::duplicate_field("display_name").with_span(&nv.path)
-                        );
-                    }
-                    match &nv.value {
-                        syn::Expr::Lit(syn::ExprLit {
-                            lit: syn::Lit::Str(value),
-                            ..
-                        }) => display_name = Some(value.value()),
-                        other => {
-                            return Err(DarlingError::custom(
-                                "custom(display_name = ...) expects a string literal",
-                            )
-                            .with_span(other));
-                        },
-                    }
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("clearable") =>
-                {
-                    if clearable_seen {
-                        return Err(DarlingError::duplicate_field("clearable").with_span(&nv.path));
-                    }
-                    clearable_seen = true;
-                    clearable = Some(parse_custom_bool(&nv.value, "clearable")?);
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::Path(path))
-                    if path.is_ident("clearable") =>
-                {
-                    if clearable_seen {
-                        return Err(DarlingError::duplicate_field("clearable").with_span(path));
-                    }
-                    clearable_seen = true;
-                    clearable = Some(true);
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("import") || nv.path.is_ident("imports") =>
-                {
-                    match &nv.value {
-                        syn::Expr::Lit(syn::ExprLit {
-                            lit: syn::Lit::Str(value),
-                            ..
-                        }) => {
-                            let raw = value.value();
-                            syn::parse_str::<syn::Path>(&raw).map_err(|_| {
-                                DarlingError::custom(
-                                    "custom(import = ...) expects a string literal type path",
-                                )
-                                .with_span(value)
-                            })?;
-                            suggested_imports.push(raw);
-                        },
-                        syn::Expr::Path(expr_path) => {
-                            suggested_imports.push(canonical_path_str(&expr_path.path));
-                        },
-                        other => {
-                            return Err(DarlingError::custom(
-                                "custom(import = ...) expects a string literal type path",
-                            )
-                            .with_span(other));
-                        },
-                    }
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("render_hint") =>
-                {
-                    if render_hint_explicit {
-                        return Err(
-                            DarlingError::duplicate_field("render_hint").with_span(&nv.path)
-                        );
-                    }
-                    render_hint_explicit = true;
-                    render_hint = parse_render_hint(&nv.value)?;
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("wrapper") =>
-                {
-                    if wrapper.is_some() {
-                        return Err(DarlingError::duplicate_field("wrapper").with_span(&nv.path));
-                    }
-                    wrapper = Some(parse_custom_path(&nv.value, "wrapper")?);
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(DarlingError::unknown_field_path(path).with_span(path));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
-                },
-                darling::ast::NestedMeta::Lit(lit) => {
-                    return Err(
-                        DarlingError::custom("custom(...) expects named options").with_span(lit)
-                    );
-                },
-            }
+fn parse_suggested_import(expr: &syn::Expr) -> darling::Result<String> {
+    match expr {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(value),
+            ..
+        }) => {
+            let raw = value.value();
+            syn::parse_str::<syn::Path>(&raw).map_err(|_| {
+                DarlingError::custom("custom(import = ...) expects a string literal type path")
+                    .with_span(value)
+            })?;
+            Ok(raw)
+        },
+        syn::Expr::Path(expr_path) => Ok(canonical_path_str(&expr_path.path)),
+        other => Err(DarlingError::custom(
+            "custom(import = ...) expects a string literal type path",
+        )
+        .with_span(other)),
+    }
+}
+
+fn resolve_render_hint(
+    explicit: Option<CustomRenderHint>,
+    has_wrapper: bool,
+) -> darling::Result<CustomRenderHint> {
+    match (explicit, has_wrapper) {
+        (None | Some(CustomRenderHint::Wrapper), true) => Ok(CustomRenderHint::Wrapper),
+        (Some(_), true) => Err(DarlingError::custom(
+            "custom(wrapper = ...) is incompatible with an explicit render_hint other than `wrapper`: omit `render_hint` or set `render_hint = wrapper`",
+        )),
+        (Some(CustomRenderHint::Wrapper), false) => Err(DarlingError::custom(
+            "custom(render_hint = wrapper) requires `wrapper = ...`",
+        )),
+        (hint, false) => Ok(hint.unwrap_or(CustomRenderHint::Default)),
+    }
+}
+
+#[derive(Default)]
+struct CustomOptionsDraft {
+    shape: Option<syn::Path>,
+    state: Option<syn::Path>,
+    component: Option<syn::Path>,
+    wraps_in_option: Option<bool>,
+    value_binding: Option<bool>,
+    display_name: Option<String>,
+    clearable: Option<bool>,
+    suggested_imports: Vec<String>,
+    render_hint: Option<CustomRenderHint>,
+    wrapper: Option<syn::Path>,
+}
+
+impl CustomOptionsDraft {
+    fn apply(&mut self, item: &darling::ast::NestedMeta) -> darling::Result<()> {
+        match item {
+            darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => self.apply_name_value(nv),
+            darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => self.apply_flag(path),
+            darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
+                Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path))
+            },
+            darling::ast::NestedMeta::Lit(lit) => {
+                Err(DarlingError::custom("custom(...) expects named options").with_span(lit))
+            },
         }
+    }
 
-        let shape = match (shape, state) {
+    fn apply_name_value(&mut self, nv: &syn::MetaNameValue) -> darling::Result<()> {
+        let syn::MetaNameValue { path, value, .. } = nv;
+        match path.get_ident().map(ToString::to_string).as_deref() {
+            Some("shape") => set_once(&mut self.shape, "shape", path, || {
+                parse_custom_path(value, "shape")
+            }),
+            Some("state") => set_once(&mut self.state, "state", path, || {
+                parse_custom_path(value, "state")
+            }),
+            Some("component") => set_once(&mut self.component, "component", path, || {
+                parse_custom_path(value, "component")
+            }),
+            Some("wraps_in_option") => {
+                set_once(&mut self.wraps_in_option, "wraps_in_option", path, || {
+                    parse_custom_bool(value, "wraps_in_option")
+                })
+            },
+            Some("value_binding") => {
+                set_once(&mut self.value_binding, "value_binding", path, || {
+                    parse_custom_bool(value, "value_binding")
+                })
+            },
+            Some("display_name") => set_once(&mut self.display_name, "display_name", path, || {
+                parse_display_name(value)
+            }),
+            Some("clearable") => set_once(&mut self.clearable, "clearable", path, || {
+                parse_custom_bool(value, "clearable")
+            }),
+            Some("import" | "imports") => {
+                self.suggested_imports.push(parse_suggested_import(value)?);
+                Ok(())
+            },
+            Some("render_hint") => set_once(&mut self.render_hint, "render_hint", path, || {
+                parse_render_hint(value)
+            }),
+            Some("wrapper") => set_once(&mut self.wrapper, "wrapper", path, || {
+                parse_custom_path(value, "wrapper")
+            }),
+            _ => Err(DarlingError::unknown_field_path(path).with_span(path)),
+        }
+    }
+
+    fn apply_flag(&mut self, path: &syn::Path) -> darling::Result<()> {
+        match path.get_ident().map(ToString::to_string).as_deref() {
+            Some("wraps_in_option") => {
+                set_once(&mut self.wraps_in_option, "wraps_in_option", path, || {
+                    Ok(true)
+                })
+            },
+            Some("value_binding") => {
+                set_once(&mut self.value_binding, "value_binding", path, || Ok(true))
+            },
+            Some("clearable") => set_once(&mut self.clearable, "clearable", path, || Ok(true)),
+            _ => Err(DarlingError::unknown_field_path(path).with_span(path)),
+        }
+    }
+
+    fn finish(self) -> darling::Result<CustomOptions> {
+        let shape = match (self.shape, self.state) {
             (Some(shape), None) | (None, Some(shape)) => shape,
             (Some(_), Some(_)) => {
                 return Err(DarlingError::custom(
@@ -1086,33 +1036,31 @@ impl CustomOptions {
                 ));
             },
         };
+        let render_hint = resolve_render_hint(self.render_hint, self.wrapper.is_some())?;
 
-        if wrapper.is_some() {
-            if render_hint_explicit && !matches!(render_hint, CustomRenderHint::Wrapper) {
-                return Err(DarlingError::custom(
-                    "custom(wrapper = ...) is incompatible with an explicit render_hint other than `wrapper`: omit `render_hint` or set `render_hint = wrapper`",
-                ));
-            }
-            if !render_hint_explicit {
-                render_hint = CustomRenderHint::Wrapper;
-            }
-        } else if matches!(render_hint, CustomRenderHint::Wrapper) {
-            return Err(DarlingError::custom(
-                "custom(render_hint = wrapper) requires `wrapper = ...`",
-            ));
-        }
-
-        Ok(Self {
+        Ok(CustomOptions {
             shape,
-            component,
-            wraps_in_option,
-            value_binding,
-            display_name,
-            clearable,
-            suggested_imports,
+            component: self.component,
+            wraps_in_option: self
+                .wraps_in_option
+                .unwrap_or_else(default_custom_wraps_in_option),
+            value_binding: self.value_binding.unwrap_or(false),
+            display_name: self.display_name,
+            clearable: self.clearable,
+            suggested_imports: self.suggested_imports,
             render_hint,
-            wrapper,
+            wrapper: self.wrapper,
         })
+    }
+}
+
+impl CustomOptions {
+    fn parse_list(items: &[darling::ast::NestedMeta]) -> darling::Result<Self> {
+        let mut draft = CustomOptionsDraft::default();
+        for item in items {
+            draft.apply(item)?;
+        }
+        draft.finish()
     }
 }
 
@@ -1341,6 +1289,150 @@ pub struct ListOptions {
     pub custom: Option<CustomOptions>,
 }
 
+fn custom_call(expr: &syn::Expr) -> Option<&syn::ExprCall> {
+    match expr {
+        syn::Expr::Call(call) if matches!(&*call.func, syn::Expr::Path(path) if path.path.is_ident("custom")) => {
+            Some(call)
+        },
+        _ => None,
+    }
+}
+
+fn custom_list_item_requires_arguments() -> DarlingError {
+    DarlingError::custom(
+        "list(item = custom) requires arguments: specify list(item = custom(shape = ...))",
+    )
+}
+
+fn parse_list_item_value(
+    value: &syn::Expr,
+) -> darling::Result<(ListItemSpec, Option<CustomOptions>)> {
+    let (call, rejects_empty_call) = match value {
+        syn::Expr::Group(group) => (custom_call(&group.expr), false),
+        syn::Expr::Paren(paren) => (custom_call(&paren.expr), true),
+        other => (custom_call(other), true),
+    };
+    let Some(call) = call else {
+        return Ok((ListItemSpec::from_expr(value)?, None));
+    };
+    if rejects_empty_call && call.args.is_empty() {
+        return Err(custom_list_item_requires_arguments());
+    }
+    Ok((ListItemSpec::Custom, Some(custom_options_from_call(call)?)))
+}
+
+fn parse_list_item_meta_list(
+    list: &syn::MetaList,
+) -> darling::Result<(ListItemSpec, Option<CustomOptions>)> {
+    let inner = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
+    let [entry] = inner.as_slice() else {
+        return Err(DarlingError::custom(
+            "list(item(...)) expects exactly one inner item entry (a component kind or custom(...)); duplicate or mixed entries such as item(custom(...), input) are not allowed",
+        ));
+    };
+    match entry {
+        darling::ast::NestedMeta::Meta(syn::Meta::List(custom_list))
+            if custom_list.path.is_ident("custom") =>
+        {
+            let custom = custom_options_from_meta_list(custom_list)?;
+            Ok((ListItemSpec::Custom, Some(custom)))
+        },
+        darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) if path.is_ident("custom") => {
+            Err(custom_list_item_requires_arguments())
+        },
+        darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
+            let item = ListItemSpec::from_ident_str(&path.to_token_stream().to_string())?;
+            Ok((item, None))
+        },
+        _ => Err(DarlingError::custom(
+            "list(item(...)) expects a component kind or custom(...)",
+        )),
+    }
+}
+
+fn parse_add_label(expr: &syn::Expr) -> darling::Result<String> {
+    match expr {
+        syn::Expr::Lit(syn::ExprLit {
+            lit: syn::Lit::Str(value),
+            ..
+        }) => Ok(value.value()),
+        _ => Err(DarlingError::custom(
+            "list(add_label = ...) expects a string literal",
+        )),
+    }
+}
+
+#[derive(Default)]
+struct ListOptionsDraft {
+    item: Option<ListItemSpec>,
+    add_label: Option<String>,
+    custom: Option<CustomOptions>,
+}
+
+impl ListOptionsDraft {
+    fn apply(&mut self, entry: &darling::ast::NestedMeta) -> darling::Result<()> {
+        match entry {
+            darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
+                if nv.path.is_ident("item") =>
+            {
+                self.set_item(&nv.path, || parse_list_item_value(&nv.value))
+            },
+            darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
+                if nv.path.is_ident("add_label") =>
+            {
+                set_once(&mut self.add_label, "add_label", &nv.path, || {
+                    parse_add_label(&nv.value)
+                })
+            },
+            darling::ast::NestedMeta::Meta(syn::Meta::List(list)) if list.path.is_ident("item") => {
+                self.set_item(&list.path, || parse_list_item_meta_list(list))
+            },
+            darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
+                Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path))
+            },
+            darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
+                Err(DarlingError::unknown_field_path(path).with_span(path))
+            },
+            darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
+                Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path))
+            },
+            darling::ast::NestedMeta::Lit(lit) => Err(DarlingError::custom(
+                "list(...) expects `item = ...` or `add_label = ...`",
+            )
+            .with_span(lit)),
+        }
+    }
+
+    fn set_item(
+        &mut self,
+        path: &syn::Path,
+        parse: impl FnOnce() -> darling::Result<(ListItemSpec, Option<CustomOptions>)>,
+    ) -> darling::Result<()> {
+        if self.item.is_some() {
+            return Err(DarlingError::duplicate_field("item").with_span(path));
+        }
+        let (item, custom) = parse()?;
+        self.item = Some(item);
+        self.custom = custom;
+        Ok(())
+    }
+
+    fn finish(self) -> darling::Result<ListOptions> {
+        let item = self.item.ok_or_else(|| {
+            DarlingError::custom("list requires an item component: component(list(item = input))")
+        })?;
+        if matches!(item, ListItemSpec::Custom) && self.custom.is_none() {
+            return Err(custom_list_item_requires_arguments());
+        }
+
+        Ok(ListOptions {
+            item,
+            add_label: self.add_label,
+            custom: self.custom,
+        })
+    }
+}
+
 impl FromMeta for ListOptions {
     fn from_word() -> darling::Result<Self> {
         Err(DarlingError::custom(
@@ -1349,154 +1441,11 @@ impl FromMeta for ListOptions {
     }
 
     fn from_list(items: &[darling::ast::NestedMeta]) -> darling::Result<Self> {
-        let mut item: Option<ListItemSpec> = None;
-        let mut add_label: Option<String> = None;
-        let mut custom: Option<CustomOptions> = None;
-
+        let mut draft = ListOptionsDraft::default();
         for entry in items {
-            match entry {
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("item") =>
-                {
-                    if item.is_some() {
-                        return Err(DarlingError::duplicate_field("item").with_span(&nv.path));
-                    }
-                    match &nv.value {
-                        syn::Expr::Call(call) if matches!(&*call.func, syn::Expr::Path(path) if path.path.is_ident("custom")) =>
-                        {
-                            if call.args.is_empty() {
-                                return Err(DarlingError::custom(
-                                    "list(item = custom) requires arguments: specify list(item = custom(shape = ...))",
-                                ));
-                            }
-                            custom = Some(custom_options_from_call(call)?);
-                            item = Some(ListItemSpec::Custom);
-                        },
-                        syn::Expr::Group(group) if matches!(&*group.expr, syn::Expr::Call(call) if matches!(&*call.func, syn::Expr::Path(path) if path.path.is_ident("custom"))) =>
-                        {
-                            let syn::Expr::Call(call) = &*group.expr else {
-                                unreachable!("checked above");
-                            };
-                            custom = Some(custom_options_from_call(call)?);
-                            item = Some(ListItemSpec::Custom);
-                        },
-                        syn::Expr::Paren(paren) if matches!(&*paren.expr, syn::Expr::Call(call) if matches!(&*call.func, syn::Expr::Path(path) if path.path.is_ident("custom"))) =>
-                        {
-                            let syn::Expr::Call(call) = &*paren.expr else {
-                                unreachable!("checked above");
-                            };
-                            if call.args.is_empty() {
-                                return Err(DarlingError::custom(
-                                    "list(item = custom) requires arguments: specify list(item = custom(shape = ...))",
-                                ));
-                            }
-                            custom = Some(custom_options_from_call(call)?);
-                            item = Some(ListItemSpec::Custom);
-                        },
-                        other => {
-                            item = Some(ListItemSpec::from_expr(other)?);
-                        },
-                    }
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv))
-                    if nv.path.is_ident("add_label") =>
-                {
-                    if add_label.is_some() {
-                        return Err(DarlingError::duplicate_field("add_label").with_span(&nv.path));
-                    }
-                    if let syn::Expr::Lit(syn::ExprLit {
-                        lit: syn::Lit::Str(value),
-                        ..
-                    }) = &nv.value
-                    {
-                        add_label = Some(value.value());
-                    } else {
-                        return Err(DarlingError::custom(
-                            "list(add_label = ...) expects a string literal",
-                        ));
-                    }
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::List(list))
-                    if list.path.is_ident("item") =>
-                {
-                    if item.is_some() {
-                        return Err(DarlingError::duplicate_field("item").with_span(&list.path));
-                    }
-                    // Handles `item(custom(...))` (Meta::List delivery form).
-                    let inner = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
-                    if inner.len() != 1 {
-                        return Err(DarlingError::custom(
-                            "list(item(...)) expects exactly one inner item entry (a component kind or custom(...)); duplicate or mixed entries such as item(custom(...), input) are not allowed",
-                        ));
-                    }
-                    let mut parsed = false;
-                    for inner_entry in &inner {
-                        match inner_entry {
-                            darling::ast::NestedMeta::Meta(syn::Meta::List(custom_list))
-                                if custom_list.path.is_ident("custom") =>
-                            {
-                                custom = Some(custom_options_from_meta_list(custom_list)?);
-                                item = Some(ListItemSpec::Custom);
-                                parsed = true;
-                            },
-                            darling::ast::NestedMeta::Meta(syn::Meta::Path(path))
-                                if path.is_ident("custom") =>
-                            {
-                                return Err(DarlingError::custom(
-                                    "list(item = custom) requires arguments: specify list(item = custom(shape = ...))",
-                                ));
-                            },
-                            darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                                item = Some(ListItemSpec::from_ident_str(
-                                    &path.to_token_stream().to_string(),
-                                )?);
-                                parsed = true;
-                            },
-                            _ => {
-                                return Err(DarlingError::custom(
-                                    "list(item(...)) expects a component kind or custom(...)",
-                                ));
-                            },
-                        }
-                    }
-                    if !parsed {
-                        return Err(DarlingError::custom(
-                            "list(item = ...) expects a component kind or `custom(...)`",
-                        ));
-                    }
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::NameValue(nv)) => {
-                    return Err(DarlingError::unknown_field_path(&nv.path).with_span(&nv.path));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => {
-                    return Err(DarlingError::unknown_field_path(path).with_span(path));
-                },
-                darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
-                    return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
-                },
-                darling::ast::NestedMeta::Lit(lit) => {
-                    return Err(DarlingError::custom(
-                        "list(...) expects `item = ...` or `add_label = ...`",
-                    )
-                    .with_span(lit));
-                },
-            }
+            draft.apply(entry)?;
         }
-
-        let item = item.ok_or_else(|| {
-            DarlingError::custom("list requires an item component: component(list(item = input))")
-        })?;
-        if matches!(item, ListItemSpec::Custom) && custom.is_none() {
-            return Err(DarlingError::custom(
-                "list(item = custom) requires arguments: specify list(item = custom(shape = ...))",
-            ));
-        }
-
-        Ok(Self {
-            item,
-            add_label,
-            custom,
-        })
+        draft.finish()
     }
 }
 
@@ -1832,9 +1781,7 @@ fn canonical_tokens(tokens: &TokenStream) -> Vec<CanonicalToken> {
                 text: literal.to_string(),
             }),
             TokenTree::Punct(first) => {
-                // `::`, `->`, `<=`, ... arrive as consecutive jointly-spaced
-                // single-char puncts; merge them so the spacing rules see
-                // whole operators.
+                // why: proc_macro2 yields operators such as `::` and `->` as separate joint-spaced single-char puncts
                 let mut text = String::new();
                 let mut punct = first;
                 loop {
@@ -1872,40 +1819,26 @@ fn canonical_space_between(
         token.kind == CanonicalTokenKind::Operator && operators.contains(&token.text.as_str())
     }
 
-    // Closers and separators attach to the previous token: `Foo<Data>`,
-    // `Data, Other` (no space before the comma), `[T; 3]`.
     if is_operator(curr, &[">", ">>", ",", ";"]) {
         return false;
     }
-    // Conventional single space after these operators: `Data, Other`,
-    // `Item = Data`, `Fn(A) -> B`, `Trait: Clone`, `Trait + Clone`.
     if is_operator(prev, &[",", ";", "=", "->", "=>", ":", "+"]) {
         return true;
     }
-    // Punctuation that attaches to the previous token: `crate::Widget`,
-    // `Foo<Data>`, `::crate::Wrap`, `?Sized`, `vec![...]`.
     if is_operator(curr, &[":", "::", "::<", "<", "?", "!", ".", "..", "..="]) {
         return false;
     }
-    // Binary `-`/`&`/`*` (and comparisons/logical ops in const-generic
-    // expressions) take a following space only in binary position, i.e.
-    // after a word/group; unary/reference uses (`-5`, `&mut T`, `*const T`)
-    // do not.
     if is_operator(prev, &["-", "&", "*", "&&", "||", "==", "!=", "<=", ">="])
         && prev_prev.is_some_and(is_wordlike)
     {
         return true;
     }
-    // A word after a closing angle bracket (`<Foo as Trait>::Assoc` uses
-    // `as` here; generic types are otherwise followed by punctuation).
     if is_operator(prev, &[">", ">>"]) && curr.kind == CanonicalTokenKind::Word {
         return true;
     }
-    // Adjacent words need separating: `dyn Trait`, `Bar as Trait`, `mut T`.
     if is_wordlike(prev) && curr.kind == CanonicalTokenKind::Word {
         return true;
     }
-    // Space before binary operators: `Item = Data`, `Fn(A) -> B`, `a & b`.
     is_wordlike(prev)
         && is_operator(
             curr,
@@ -1967,6 +1900,178 @@ fn date_bound_token(bound: Option<&DateBound>) -> TokenStream {
     }
 }
 
+struct PendingField {
+    name: String,
+    r#type: syn::Type,
+    wrap_in_option: bool,
+}
+
+impl PendingField {
+    fn layout<O, C>(
+        self,
+        component: fn(FieldInformation<O>) -> C,
+        options: O,
+    ) -> GeneratedFieldLayout
+    where
+        O: ComponentOption,
+        C: ComponentLayout,
+    {
+        let mut field_structure_tokens = TokenStream::new();
+        let mut field_base_declarations_tokens = TokenStream::new();
+        component(FieldInformation::new(options, self.name, self.r#type)).field_tokens(
+            &mut field_structure_tokens,
+            &mut field_base_declarations_tokens,
+        );
+
+        GeneratedFieldLayout {
+            field_structure_tokens,
+            field_base_declarations_tokens,
+            wrap_in_option: self.wrap_in_option,
+        }
+    }
+}
+
+fn option_tokens<T: quote::ToTokens>(value: Option<T>) -> TokenStream {
+    match value {
+        Some(value) => quote! { Some(#value) },
+        None => quote! { None },
+    }
+}
+
+fn phone_input_behaviour_tokens(options: &PhoneInputOptions) -> TokenStream {
+    let country_field = option_tokens(options.country.as_ref().map(ToString::to_string));
+    let region = option_tokens(options.region.as_deref());
+    quote! {
+        ::gpui_form::schema::components::ComponentsBehaviour::PhoneInput(
+            ::gpui_form::schema::components::PhoneInputBehaviour {
+                country_field: #country_field,
+                region: #region,
+            }
+        )
+    }
+}
+
+fn select_behaviour_tokens(options: &SelectOptions) -> TokenStream {
+    let searchable = options.behaviour.searchable;
+    let partial = options.behaviour.partial;
+    quote! {
+        ::gpui_form::schema::components::ComponentsBehaviour::Select(
+            ::gpui_form::schema::components::SelectBehaviour {
+                searchable: #searchable,
+                partial: #partial,
+            }
+        )
+    }
+}
+
+fn infinite_select_behaviour_tokens(options: &InfiniteSelectOptions) -> TokenStream {
+    let searchable = options.behaviour.searchable;
+    let max_depth = option_tokens(options.behaviour.max_depth);
+    quote! {
+        ::gpui_form::schema::components::ComponentsBehaviour::InfiniteSelect(
+            ::gpui_form::schema::components::InfiniteSelectBehaviour {
+                searchable: #searchable,
+                max_depth: #max_depth,
+            }
+        )
+    }
+}
+
+fn date_picker_behaviour_tokens(options: &DatePickerOptions) -> TokenStream {
+    let min = date_bound_token(options.min.as_ref());
+    let max = date_bound_token(options.max.as_ref());
+    quote! {
+        ::gpui_form::schema::components::ComponentsBehaviour::DatePicker(
+            ::gpui_form::schema::components::DatePickerBehaviour {
+                min: #min,
+                max: #max,
+            }
+        )
+    }
+}
+
+fn textarea_behaviour_tokens(options: &TextareaOptions) -> TokenStream {
+    let min_rows = option_tokens(options.min_rows);
+    let max_rows = option_tokens(options.max_rows);
+    quote! {
+        ::gpui_form::schema::components::ComponentsBehaviour::Textarea(
+            ::gpui_form::schema::components::TextareaBehaviour {
+                min_rows: #min_rows,
+                max_rows: #max_rows,
+            }
+        )
+    }
+}
+
+fn radio_behaviour_tokens(options: &RadioOptions) -> TokenStream {
+    let horizontal = options.horizontal;
+    quote! {
+        ::gpui_form::schema::components::ComponentsBehaviour::Radio(
+            ::gpui_form::schema::components::RadioBehaviour {
+                horizontal: #horizontal,
+            }
+        )
+    }
+}
+
+fn slider_behaviour_tokens(options: &SliderOptions) -> TokenStream {
+    let min = slider_bound_token(options.min, options.min_str.as_deref());
+    let max = slider_bound_token(options.max, options.max_str.as_deref());
+    let step = slider_bound_token(options.step, options.step_str.as_deref());
+    quote! {
+        ::gpui_form::schema::components::ComponentsBehaviour::Slider(
+            ::gpui_form::schema::components::SliderBehaviour {
+                min: #min,
+                max: #max,
+                step: #step,
+            }
+        )
+    }
+}
+
+fn nested_behaviour_tokens(field_type: &syn::Type) -> TokenStream {
+    let form_struct = type_last_segment_str(field_type);
+    quote! {
+        ::gpui_form::schema::components::ComponentsBehaviour::Nested(
+            ::gpui_form::schema::components::NestedBehaviour {
+                form_struct: #form_struct,
+            }
+        )
+    }
+}
+
+fn list_item_struct_name(options: &ListOptions, field_type: &syn::Type) -> Option<String> {
+    match options.item {
+        ListItemSpec::Nested => extract_vec_inner_type(field_type).map(type_last_segment_str),
+        ListItemSpec::Custom => options.custom.as_ref().and_then(|custom| {
+            custom
+                .shape
+                .segments
+                .last()
+                .map(|segment| segment.ident.to_string())
+        }),
+        _ => None,
+    }
+}
+
+fn list_behaviour_tokens(options: &ListOptions, field_type: &syn::Type) -> TokenStream {
+    let item_kind = component_kind_token(options.item.kind());
+    let item_struct = option_tokens(list_item_struct_name(options, field_type));
+    let add_label = match options.add_label.as_deref() {
+        Some(label) => quote! { ::core::option::Option::Some(#label) },
+        None => quote! { ::core::option::Option::None },
+    };
+    quote! {
+        ::gpui_form::schema::components::ComponentsBehaviour::List(
+            ::gpui_form::schema::components::ListBehaviour {
+                item: #item_kind,
+                item_struct: #item_struct,
+                add_label: #add_label,
+            }
+        )
+    }
+}
+
 impl Components {
     pub const fn kind(&self) -> ComponentKind {
         match self {
@@ -2002,175 +2107,37 @@ impl Components {
         field_type: syn::Type,
         field_default: Option<syn::Expr>,
     ) -> GeneratedFieldLayout {
-        let mut field_structure_tokens = TokenStream::new();
-        let mut field_base_declarations_tokens = TokenStream::new();
+        let field = PendingField {
+            name: field_name,
+            r#type: field_type,
+            wrap_in_option: self.wraps_in_option(),
+        };
 
         match self {
-            Self::Input => {
-                let component =
-                    InputComponent(FieldInformation::new(InputOptions, field_name, field_type));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::NumberInput(options) => {
-                let component = NumberInputComponent(FieldInformation::new(
-                    options.clone(),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::PhoneInput(options) => {
-                let component = PhoneInputComponent(FieldInformation::new(
-                    options.clone(),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::Checkbox => {
-                let component = CheckboxComponent(FieldInformation::new(
-                    CheckboxOptions,
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::Switch => {
-                let component =
-                    SwitchComponent(FieldInformation::new(SwitchOptions, field_name, field_type));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::Select(options) => {
-                let component = SelectComponent(FieldInformation::new(
-                    options.clone().with_field_default(field_default),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::InfiniteSelect(options) => {
-                let component = InfiniteSelectComponent(FieldInformation::new(
-                    options.clone().with_field_default(field_default),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::Custom(options) => {
-                let component = CustomComponent(FieldInformation::new(
-                    options.clone(),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::DatePicker(options) => {
-                let component = DatePickerComponent(FieldInformation::new(
-                    options.clone(),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::Textarea(options) => {
-                let component = TextareaComponent(FieldInformation::new(
-                    options.clone(),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::Radio(options) => {
-                let component = RadioComponent(FieldInformation::new(
-                    options.clone(),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::Slider(options) => {
-                let component = SliderComponent(FieldInformation::new(
-                    options.clone().with_field_default(field_default),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::FilePicker => {
-                let component = FilePickerComponent(FieldInformation::new(
-                    FilePickerOptions,
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::Nested(options) => {
-                let component = NestedComponent(FieldInformation::new(
-                    options.clone(),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-            Self::List(options) => {
-                let component = ListComponent(FieldInformation::new(
-                    options.clone(),
-                    field_name,
-                    field_type,
-                ));
-                component.field_tokens(
-                    &mut field_structure_tokens,
-                    &mut field_base_declarations_tokens,
-                );
-            },
-        }
-
-        GeneratedFieldLayout {
-            field_structure_tokens,
-            field_base_declarations_tokens,
-            wrap_in_option: self.wraps_in_option(),
+            Self::Input => field.layout(InputComponent, InputOptions),
+            Self::NumberInput(options) => field.layout(NumberInputComponent, options.clone()),
+            Self::PhoneInput(options) => field.layout(PhoneInputComponent, options.clone()),
+            Self::Checkbox => field.layout(CheckboxComponent, CheckboxOptions),
+            Self::Switch => field.layout(SwitchComponent, SwitchOptions),
+            Self::Select(options) => field.layout(
+                SelectComponent,
+                options.clone().with_field_default(field_default),
+            ),
+            Self::InfiniteSelect(options) => field.layout(
+                InfiniteSelectComponent,
+                options.clone().with_field_default(field_default),
+            ),
+            Self::Custom(options) => field.layout(CustomComponent, options.clone()),
+            Self::DatePicker(options) => field.layout(DatePickerComponent, options.clone()),
+            Self::Textarea(options) => field.layout(TextareaComponent, options.clone()),
+            Self::Radio(options) => field.layout(RadioComponent, options.clone()),
+            Self::Slider(options) => field.layout(
+                SliderComponent,
+                options.clone().with_field_default(field_default),
+            ),
+            Self::FilePicker => field.layout(FilePickerComponent, FilePickerOptions),
+            Self::Nested(options) => field.layout(NestedComponent, options.clone()),
+            Self::List(options) => field.layout(ListComponent, options.clone()),
         }
     }
 
@@ -2188,161 +2155,25 @@ impl Components {
                     )
                 }
             },
-            Self::PhoneInput(options) => {
-                let country_field = match options.country.as_ref() {
-                    Some(ident) => {
-                        let name = ident.to_string();
-                        quote! { Some(#name) }
-                    },
-                    None => quote! { None },
-                };
-                let region = match options.region.as_deref() {
-                    Some(region) => quote! { Some(#region) },
-                    None => quote! { None },
-                };
-                quote! {
-                    ::gpui_form::schema::components::ComponentsBehaviour::PhoneInput(
-                        ::gpui_form::schema::components::PhoneInputBehaviour {
-                            country_field: #country_field,
-                            region: #region,
-                        }
-                    )
-                }
-            },
+            Self::PhoneInput(options) => phone_input_behaviour_tokens(options),
             Self::Checkbox => {
                 quote! { ::gpui_form::schema::components::ComponentsBehaviour::Checkbox }
             },
             Self::Switch => {
                 quote! { ::gpui_form::schema::components::ComponentsBehaviour::Switch }
             },
-            Self::Select(options) => {
-                let searchable = options.behaviour.searchable;
-                let partial = options.behaviour.partial;
-                quote! {
-                    ::gpui_form::schema::components::ComponentsBehaviour::Select(
-                        ::gpui_form::schema::components::SelectBehaviour {
-                            searchable: #searchable,
-                            partial: #partial,
-                        }
-                    )
-                }
-            },
-            Self::InfiniteSelect(options) => {
-                let searchable = options.behaviour.searchable;
-                let max_depth = match options.behaviour.max_depth {
-                    Some(depth) => quote! { Some(#depth) },
-                    None => quote! { None },
-                };
-                quote! {
-                    ::gpui_form::schema::components::ComponentsBehaviour::InfiniteSelect(
-                        ::gpui_form::schema::components::InfiniteSelectBehaviour {
-                            searchable: #searchable,
-                            max_depth: #max_depth,
-                        }
-                    )
-                }
-            },
+            Self::Select(options) => select_behaviour_tokens(options),
+            Self::InfiniteSelect(options) => infinite_select_behaviour_tokens(options),
             Self::Custom(options) => custom_behaviour_tokens(options),
-            Self::DatePicker(options) => {
-                let min = date_bound_token(options.min.as_ref());
-                let max = date_bound_token(options.max.as_ref());
-                quote! {
-                    ::gpui_form::schema::components::ComponentsBehaviour::DatePicker(
-                        ::gpui_form::schema::components::DatePickerBehaviour {
-                            min: #min,
-                            max: #max,
-                        }
-                    )
-                }
-            },
+            Self::DatePicker(options) => date_picker_behaviour_tokens(options),
             Self::FilePicker => {
                 quote! { ::gpui_form::schema::components::ComponentsBehaviour::FilePicker }
             },
-            Self::Textarea(options) => {
-                let min_rows = match options.min_rows {
-                    Some(rows) => quote! { Some(#rows) },
-                    None => quote! { None },
-                };
-                let max_rows = match options.max_rows {
-                    Some(rows) => quote! { Some(#rows) },
-                    None => quote! { None },
-                };
-                quote! {
-                    ::gpui_form::schema::components::ComponentsBehaviour::Textarea(
-                        ::gpui_form::schema::components::TextareaBehaviour {
-                            min_rows: #min_rows,
-                            max_rows: #max_rows,
-                        }
-                    )
-                }
-            },
-            Self::Radio(options) => {
-                let horizontal = options.horizontal;
-                quote! {
-                    ::gpui_form::schema::components::ComponentsBehaviour::Radio(
-                        ::gpui_form::schema::components::RadioBehaviour {
-                            horizontal: #horizontal,
-                        }
-                    )
-                }
-            },
-            Self::Slider(options) => {
-                let min = slider_bound_token(options.min, options.min_str.as_deref());
-                let max = slider_bound_token(options.max, options.max_str.as_deref());
-                let step = slider_bound_token(options.step, options.step_str.as_deref());
-                quote! {
-                    ::gpui_form::schema::components::ComponentsBehaviour::Slider(
-                        ::gpui_form::schema::components::SliderBehaviour {
-                            min: #min,
-                            max: #max,
-                            step: #step,
-                        }
-                    )
-                }
-            },
-            Self::Nested(_) => {
-                let form_struct = type_last_segment_str(field_type);
-                quote! {
-                    ::gpui_form::schema::components::ComponentsBehaviour::Nested(
-                        ::gpui_form::schema::components::NestedBehaviour {
-                            form_struct: #form_struct,
-                        }
-                    )
-                }
-            },
-            Self::List(options) => {
-                let item_kind = component_kind_token(options.item.kind());
-                let item_struct_name: Option<String> = match options.item {
-                    ListItemSpec::Nested => {
-                        extract_vec_inner_type(field_type).map(type_last_segment_str)
-                    },
-                    ListItemSpec::Custom => options.custom.as_ref().and_then(|custom| {
-                        custom
-                            .shape
-                            .segments
-                            .last()
-                            .map(|segment| segment.ident.to_string())
-                    }),
-                    _ => None,
-                };
-                let item_struct = match item_struct_name {
-                    Some(name) => quote! { Some(#name) },
-                    None => quote! { None },
-                };
-                let add_label = match options.add_label.as_deref() {
-                    Some(label) => quote! { ::core::option::Option::Some(#label) },
-                    None => quote! { ::core::option::Option::None },
-                };
-                quote! {
-                    ::gpui_form::schema::components::ComponentsBehaviour::List(
-                        ::gpui_form::schema::components::ListBehaviour {
-                            item: #item_kind,
-                            item_struct: #item_struct,
-                            add_label: #add_label,
-                        }
-                    )
-                }
-            },
+            Self::Textarea(options) => textarea_behaviour_tokens(options),
+            Self::Radio(options) => radio_behaviour_tokens(options),
+            Self::Slider(options) => slider_behaviour_tokens(options),
+            Self::Nested(_) => nested_behaviour_tokens(field_type),
+            Self::List(options) => list_behaviour_tokens(options, field_type),
         }
     }
 
@@ -2723,7 +2554,6 @@ mod tests {
             .expect_err("unknown date_picker keys are rejected");
         assert!(error.to_string().contains("bogus"), "unexpected: {error}");
 
-        // Mixed ISO/expr bounds do not trigger the ISO ordering check.
         let tokens: proc_macro2::TokenStream =
             "min = \"2024-06-01\", max = latest()".parse().unwrap();
         assert!(options_from_tokens::<DatePickerOptions>(tokens).is_ok());
@@ -2929,7 +2759,6 @@ mod tests {
 
     #[test]
     fn custom_wrapper_and_render_hint_validation() {
-        // wrapper without explicit render_hint implies Wrapper.
         let options: CustomOptions = options_from_tokens(quote! {
             shape = crate::TagsShape, wrapper = crate::Wrap
         })
@@ -2948,7 +2777,6 @@ mod tests {
             "crate :: Wrap"
         );
 
-        // Explicit wrapper hint with a wrapper is fine.
         let options: CustomOptions = options_from_tokens(quote! {
             shape = crate::TagsShape, wrapper = crate::Wrap, render_hint = wrapper
         })
@@ -2958,7 +2786,6 @@ mod tests {
             gpui_form_schema::components::CustomRenderHint::Wrapper
         );
 
-        // render_hint = wrapper without wrapper is rejected.
         let error = options_from_tokens::<CustomOptions>(
             quote! { shape = crate::TagsShape, render_hint = wrapper },
         )
@@ -2968,7 +2795,6 @@ mod tests {
             "unexpected: {error}"
         );
 
-        // wrapper with an incompatible explicit hint is rejected.
         let error = options_from_tokens::<CustomOptions>(quote! {
             shape = crate::TagsShape, wrapper = crate::Wrap, render_hint = placeholder
         })
@@ -2978,7 +2804,6 @@ mod tests {
             "unexpected: {error}"
         );
 
-        // Unknown render_hint value and unknown keys are rejected.
         let error = options_from_tokens::<CustomOptions>(
             quote! { shape = crate::TagsShape, render_hint = banana },
         )
@@ -2990,7 +2815,6 @@ mod tests {
             .expect_err("unknown custom keys are rejected");
         assert!(error.to_string().contains("bogus"), "unexpected: {error}");
 
-        // render_hint = default is the schema default.
         let options: CustomOptions = options_from_tokens(quote! {
             shape = crate::TagsShape, render_hint = default
         })
@@ -3066,7 +2890,6 @@ mod tests {
 
     #[test]
     fn textarea_layout_auto_grow_mapping_and_no_validate() {
-        // Both bounds.
         let component = components_from_tokens(quote! { textarea(min_rows = 2, max_rows = 6) })
             .expect("textarea parses");
         assert_eq!(
@@ -3097,7 +2920,6 @@ mod tests {
         assert!(behaviour.contains("min_rows : Some (2"), "{behaviour}");
         assert!(behaviour.contains("max_rows : Some (6"), "{behaviour}");
 
-        // Only min -> auto_grow(min, usize::MAX) (unbounded clamp; see textarea.rs).
         let component =
             components_from_tokens(quote! { textarea(min_rows = 3) }).expect("min only");
         let tokens = component
@@ -3109,7 +2931,6 @@ mod tests {
             "only-min mapping: {tokens}"
         );
 
-        // Only max -> auto_grow(1, max).
         let component =
             components_from_tokens(quote! { textarea(max_rows = 4) }).expect("max only");
         let tokens = component
@@ -3121,7 +2942,6 @@ mod tests {
             "only-max mapping: {tokens}"
         );
 
-        // Bare -> no auto_grow, and non-String still gets no validate chain.
         let component = components_from_tokens(quote! { textarea }).expect("bare textarea");
         let tokens = component
             .generate_field_layout("bio".to_string(), field_type("MyText"), None)
@@ -3267,7 +3087,6 @@ mod tests {
         assert!(behaviour.contains("max : Some (\"10.5\")"), "{behaviour}");
         assert!(behaviour.contains("step : Some (\"0.5\")"), "{behaviour}");
 
-        // Manually built options without *_str still derive behaviour strings.
         let manual = Components::Slider(SliderOptions {
             min: Some(1.5),
             ..SliderOptions::default()
@@ -3275,7 +3094,6 @@ mod tests {
         let behaviour = manual.behaviour_tokens(&field_type("f32")).to_string();
         assert!(behaviour.contains("min : Some (\"1.5\")"), "{behaviour}");
 
-        // Bare slider emits a plain constructor with no chains.
         let component = components_from_tokens(quote! { slider }).expect("bare slider");
         let tokens = component
             .generate_field_layout("volume".to_string(), field_type("f32"), None)
@@ -3302,7 +3120,6 @@ mod tests {
                 "{ty}: {tokens}"
             );
         }
-        // Scalar kinds still record no item struct.
         let scalar = Components::List(
             list_options_from_tokens(quote! { item = textarea }).expect("textarea list parses"),
         );
@@ -3364,7 +3181,6 @@ mod tests {
             "shape last segment is the item struct: {behaviour}"
         );
 
-        // The custom token helpers also fire for list customs.
         let shape_tokens = component.custom_shape_tokens().expect("shape tokens");
         assert!(
             shape_tokens.to_string().contains("with_custom_shape"),
@@ -3496,8 +3312,6 @@ mod tests {
             .expect("double negation slider parses");
         assert_eq!(options.min, Some(5.0));
         assert_eq!(options.min_str.as_deref(), Some("5"));
-        // SliderBehaviour stores &'static str bounds, so leak the parsed
-        // canonical strings to static lifetime for this assertion.
         let min_static: &'static str = Box::leak(options.min_str.clone().unwrap().into_boxed_str());
         let max_static: &'static str = Box::leak(options.max_str.unwrap().into_boxed_str());
         let behaviour = gpui_form_schema::components::SliderBehaviour {
@@ -3535,8 +3349,6 @@ mod tests {
         assert_eq!(options.min_str.as_deref(), Some("-0"));
         assert_eq!(options.min, Some(-0.0));
         assert!(options.min.expect("min present").is_sign_negative());
-        // SliderBehaviour stores &'static str bounds, so leak the parsed
-        // canonical string to static lifetime for this assertion.
         let min_static: &'static str = Box::leak(options.min_str.unwrap().into_boxed_str());
         let behaviour = gpui_form_schema::components::SliderBehaviour {
             min: Some(min_static),
@@ -3618,8 +3430,6 @@ mod tests {
             "crate::shapes::Foo<Bar<Baz>, Data>"
         );
 
-        // String-form paths recorded through `custom(shape = "...")` keep
-        // their segment arguments too.
         let options: CustomOptions =
             options_from_tokens(quote! { shape = "crate::shapes::Foo<Data>" })
                 .expect("string-form generic shape parses");
@@ -3642,7 +3452,6 @@ mod tests {
                 "{bad}: {error}"
             );
         }
-        // valid still parses
         assert!(components_from_tokens("phone_input(region = \"GB\")".parse().unwrap()).is_ok());
     }
 
@@ -3663,7 +3472,6 @@ mod tests {
             .to_string();
         assert!(behaviour.contains("DISPLAY_NAME"), "{behaviour}");
         assert!(behaviour.contains("CLEARABLE"), "{behaviour}");
-        // Explicit values win
         let component2 = components_from_tokens(
             "custom(shape = crate::TagsShape, display_name = \"Tags\", clearable = false)"
                 .parse()
@@ -3716,7 +3524,6 @@ mod tests {
 
     #[test]
     fn list_item_custom_rejections() {
-        // Bare custom without (...) is rejected with guidance.
         let error =
             list_options_from_tokens(quote! { item = custom }).expect_err("bare custom rejected");
         assert!(
@@ -3724,7 +3531,6 @@ mod tests {
             "unexpected: {error}"
         );
 
-        // Empty custom() is rejected the same way.
         let tokens: proc_macro2::TokenStream = "item = custom()".parse().unwrap();
         let error = list_options_from_tokens(tokens).expect_err("empty custom() rejected");
         assert!(
@@ -3732,7 +3538,6 @@ mod tests {
             "unexpected: {error}"
         );
 
-        // Explicit wraps_in_option inside a list custom is rejected (Vec<T>).
         for source in [
             "item = custom(shape = TagsShape, wraps_in_option = true)",
             "item = custom(shape = TagsShape, wraps_in_option)",
@@ -3751,7 +3556,6 @@ mod tests {
             );
         }
 
-        // Unknown list(...) keys are rejected.
         let tokens: proc_macro2::TokenStream = "item = input, bogus = 1".parse().unwrap();
         let error = list_options_from_tokens(tokens).expect_err("unknown list key");
         assert!(error.to_string().contains("bogus"), "unexpected: {error}");

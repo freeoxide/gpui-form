@@ -2,10 +2,11 @@ use std::{ops::Deref as _, str::FromStr as _};
 
 use chrono::{Datelike as _, NaiveDate};
 use gpui::{
-    App, AppContext as _, ClickEvent, Context, ElementId, Empty, Entity, EventEmitter, FocusHandle,
-    Focusable, InteractiveElement as _, IntoElement, MouseButton, ParentElement as _, Render,
-    RenderOnce, SharedString, StatefulInteractiveElement as _, StyleRefinement, Styled,
-    Subscription, Window, anchored, deferred, div, prelude::FluentBuilder as _, px,
+    App, AppContext as _, ClickEvent, Context, Deferred, Div, ElementId, Empty, Entity,
+    EventEmitter, FocusHandle, Focusable, InteractiveElement as _, IntoElement, MouseButton,
+    MouseUpEvent, ParentElement as _, Render, RenderOnce, SharedString, Stateful,
+    StatefulInteractiveElement as _, StyleRefinement, Styled, Subscription, Window, anchored,
+    deferred, div, prelude::FluentBuilder as _, px,
 };
 use gpui_kit::component::{
     ActiveTheme as _, Disableable, Icon, IconName, Sizable, Size, StyleSized as _, StyledExt as _,
@@ -137,11 +138,6 @@ impl DatePickerState {
     /// range to cover the bound years.
     pub fn min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.min_date = date.into();
-        // Builders run at construction time, so both bounds being set with
-        // min > max is a plain programming error. (Runtime setters below
-        // deliberately assert nothing: moving a bound window calls
-        // set_min_date/set_max_date sequentially and can pass through a
-        // transient min > max.)
         debug_assert!(
             self.min_date
                 .zip(self.max_date)
@@ -158,8 +154,6 @@ impl DatePickerState {
     /// range to cover the bound years.
     pub fn max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.max_date = date.into();
-        // See min_date: construction-time builders may assert on the final
-        // ordering; runtime setters may not (sequential window moves).
         debug_assert!(
             self.min_date
                 .zip(self.max_date)
@@ -298,8 +292,10 @@ impl DateRangePickerState {
             |this, _, ev: &CalendarEvent, window, cx| match ev {
                 CalendarEvent::Selected(CalendarDate::Range(start_date, end_date)) => {
                     this.update_range(
-                        start_date.and_then(jiff_date_from_chrono),
-                        end_date.and_then(jiff_date_from_chrono),
+                        (
+                            start_date.and_then(jiff_date_from_chrono),
+                            end_date.and_then(jiff_date_from_chrono),
+                        ),
                         true,
                         window,
                         cx,
@@ -335,7 +331,7 @@ impl DateRangePickerState {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        self.update_range(start_date.into(), end_date.into(), false, window, cx);
+        self.update_range((start_date.into(), end_date.into()), false, window, cx);
     }
 
     /// Builder form of [`Self::set_min_date`]: set the earliest selectable
@@ -345,11 +341,6 @@ impl DateRangePickerState {
     /// range to cover the bound years.
     pub fn min_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.min_date = date.into();
-        // Builders run at construction time, so both bounds being set with
-        // min > max is a plain programming error. (Runtime setters below
-        // deliberately assert nothing: moving a bound window calls
-        // set_min_date/set_max_date sequentially and can pass through a
-        // transient min > max.)
         debug_assert!(
             self.min_date
                 .zip(self.max_date)
@@ -366,8 +357,6 @@ impl DateRangePickerState {
     /// range to cover the bound years.
     pub fn max_date(mut self, date: impl Into<Option<JiffDate>>) -> Self {
         self.max_date = date.into();
-        // See min_date: construction-time builders may assert on the final
-        // ordering; runtime setters may not (sequential window moves).
         debug_assert!(
             self.min_date
                 .zip(self.max_date)
@@ -440,8 +429,7 @@ impl DateRangePickerState {
 
     fn update_range(
         &mut self,
-        start_date: Option<JiffDate>,
-        end_date: Option<JiffDate>,
+        (start_date, end_date): (Option<JiffDate>, Option<JiffDate>),
         emit: bool,
         window: &mut Window,
         cx: &mut Context<Self>,
@@ -486,7 +474,7 @@ impl DateRangePickerState {
 
     fn clean(&mut self, _: &ClickEvent, window: &mut Window, cx: &mut Context<Self>) {
         cx.stop_propagation();
-        self.update_range(None, None, true, window, cx);
+        self.update_range((None, None), true, window, cx);
     }
 
     fn toggle_calendar(&mut self, _: &ClickEvent, _: &mut Window, cx: &mut Context<Self>) {
@@ -684,6 +672,12 @@ impl RenderOnce for DatePicker {
             .date
             .and_then(|date| format_display_date(date, &locale, state.display_style))
             .unwrap_or_else(|| placeholder.clone());
+        let look = InputLook {
+            appearance: self.appearance,
+            disabled: self.disabled,
+            focused: is_focused,
+            size: self.size,
+        };
 
         div()
             .id(self.id.clone())
@@ -694,106 +688,46 @@ impl RenderOnce for DatePicker {
             .input_text_size(self.size)
             .refine_style(&self.style)
             .child(
-                div()
-                    .id("date-picker-input")
-                    .debug_selector(|| "gpfd-date-picker-input".to_string())
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .when(self.appearance, |this| {
-                        this.bg(cx.theme().background)
-                            .text_color(cx.theme().foreground)
-                            .when(self.disabled, |this| this.opacity(0.5))
-                            .border_1()
-                            .border_color(cx.theme().input)
-                            .rounded(cx.theme().radius)
-                            .when(cx.theme().shadow, |this| this.shadow_xs())
-                            .when(is_focused, |this| this.focus_ring_style(window, cx))
-                    })
-                    .overflow_hidden()
-                    .input_text_size(self.size)
-                    .input_size(self.size)
-                    .when(!self.disabled, |this| {
-                        this.on_click(
-                            window.listener_for(&self.state, DatePickerState::toggle_calendar),
-                        )
-                    })
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .items_center()
-                            .justify_between()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .w_full()
-                                    .overflow_hidden()
-                                    .when(state.date.is_none(), |this| {
-                                        this.text_color(cx.theme().muted_foreground)
-                                    })
-                                    .child(display_title),
-                            )
-                            .when(!self.disabled, |this| {
-                                this.when(show_clean, |this| {
-                                    this.child(
-                                        Button::new(("clear-date", self.state.entity_id()))
-                                            .small()
-                                            .ghost()
-                                            .icon(IconName::Close)
-                                            .on_click(
-                                                window.listener_for(
-                                                    &self.state,
-                                                    DatePickerState::clean,
-                                                ),
-                                            ),
-                                    )
-                                })
-                                .when(!show_clean, |this| {
-                                    this.child(
-                                        Icon::new(IconName::Calendar)
-                                            .xsmall()
-                                            .text_color(cx.theme().muted_foreground),
-                                    )
-                                })
-                            }),
-                    ),
+                date_input(
+                    "date-picker-input",
+                    "gpfd-date-picker-input",
+                    look,
+                    window,
+                    cx,
+                )
+                .when(!self.disabled, |this| {
+                    this.on_click(
+                        window.listener_for(&self.state, DatePickerState::toggle_calendar),
+                    )
+                })
+                .child(
+                    input_content_row()
+                        .child(input_title(display_title, state.date.is_none(), cx))
+                        .when(!self.disabled, |this| {
+                            if show_clean {
+                                this.child(
+                                    clear_button(("clear-date", self.state.entity_id())).on_click(
+                                        window.listener_for(&self.state, DatePickerState::clean),
+                                    ),
+                                )
+                            } else {
+                                this.child(calendar_icon(cx))
+                            }
+                        }),
+                ),
             )
             .when(state.open && !self.disabled, |this| {
-                this.child(
-                    deferred(
-                        anchored().snap_to_window_with_margin(px(8.)).child(
-                            div()
-                                .occlude()
-                                .mt_1p5()
-                                .p_3()
-                                .border_1()
-                                .border_color(cx.theme().border)
-                                .shadow_lg()
-                                .rounded((cx.theme().radius * 2.).min(px(8.)))
-                                .bg(cx.theme().popover)
-                                .text_color(cx.theme().popover_foreground)
-                                .on_mouse_up_out(
-                                    MouseButton::Left,
-                                    window.listener_for(&self.state, |state, _, window, cx| {
-                                        state.close_calendar(window, cx);
-                                    }),
-                                )
-                                .child(
-                                    Calendar::new(&state.calendar)
-                                        .display_locale(locale.clone())
-                                        .number_of_months(self.number_of_months)
-                                        .min_date(state.min_date.and_then(chrono_date_from_jiff))
-                                        .max_date(state.max_date.and_then(chrono_date_from_jiff))
-                                        .border_0()
-                                        .rounded_none()
-                                        .p_0()
-                                        .with_size(self.size),
-                                ),
-                        ),
-                    )
-                    .with_priority(2),
-                )
+                let calendar = popup_calendar(
+                    &state.calendar,
+                    locale.clone(),
+                    (state.min_date, state.max_date),
+                    self.number_of_months,
+                    self.size,
+                );
+                let close = window.listener_for(&self.state, |state, _, window, cx| {
+                    state.close_calendar(window, cx);
+                });
+                this.child(calendar_popup(calendar, close, cx))
             })
     }
 }
@@ -815,6 +749,13 @@ impl RenderOnce for DateRangePicker {
             state.display_style,
         )
         .unwrap_or_else(|| placeholder.clone());
+        let look = InputLook {
+            appearance: self.appearance,
+            disabled: self.disabled,
+            focused: is_focused,
+            size: self.size,
+        };
+        let is_empty = state.start_date.is_none() && state.end_date.is_none();
 
         div()
             .id(self.id.clone())
@@ -825,107 +766,153 @@ impl RenderOnce for DateRangePicker {
             .input_text_size(self.size)
             .refine_style(&self.style)
             .child(
-                div()
-                    .id("date-range-picker-input")
-                    .debug_selector(|| "gpfd-date-range-picker-input".to_string())
-                    .relative()
-                    .flex()
-                    .items_center()
-                    .justify_between()
-                    .when(self.appearance, |this| {
-                        this.bg(cx.theme().background)
-                            .text_color(cx.theme().foreground)
-                            .when(self.disabled, |this| this.opacity(0.5))
-                            .border_1()
-                            .border_color(cx.theme().input)
-                            .rounded(cx.theme().radius)
-                            .when(cx.theme().shadow, |this| this.shadow_xs())
-                            .when(is_focused, |this| this.focus_ring_style(window, cx))
-                    })
-                    .overflow_hidden()
-                    .input_text_size(self.size)
-                    .input_size(self.size)
-                    .when(!self.disabled, |this| {
-                        this.on_click(
-                            window.listener_for(&self.state, DateRangePickerState::toggle_calendar),
-                        )
-                    })
-                    .child(
-                        h_flex()
-                            .w_full()
-                            .items_center()
-                            .justify_between()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .w_full()
-                                    .overflow_hidden()
-                                    .when(
-                                        state.start_date.is_none() && state.end_date.is_none(),
-                                        |this| this.text_color(cx.theme().muted_foreground),
-                                    )
-                                    .child(display_title),
-                            )
-                            .when(!self.disabled, |this| {
-                                this.when(show_clean, |this| {
-                                    this.child(
-                                        Button::new(("clear-date-range", self.state.entity_id()))
-                                            .small()
-                                            .ghost()
-                                            .icon(IconName::Close)
-                                            .on_click(window.listener_for(
-                                                &self.state,
-                                                DateRangePickerState::clean,
-                                            )),
-                                    )
-                                })
-                                .when(!show_clean, |this| {
-                                    this.child(
-                                        Icon::new(IconName::Calendar)
-                                            .xsmall()
-                                            .text_color(cx.theme().muted_foreground),
-                                    )
-                                })
-                            }),
-                    ),
+                date_input(
+                    "date-range-picker-input",
+                    "gpfd-date-range-picker-input",
+                    look,
+                    window,
+                    cx,
+                )
+                .when(!self.disabled, |this| {
+                    this.on_click(
+                        window.listener_for(&self.state, DateRangePickerState::toggle_calendar),
+                    )
+                })
+                .child(
+                    input_content_row()
+                        .child(input_title(display_title, is_empty, cx))
+                        .when(!self.disabled, |this| {
+                            if show_clean {
+                                this.child(
+                                    clear_button(("clear-date-range", self.state.entity_id()))
+                                        .on_click(window.listener_for(
+                                            &self.state,
+                                            DateRangePickerState::clean,
+                                        )),
+                                )
+                            } else {
+                                this.child(calendar_icon(cx))
+                            }
+                        }),
+                ),
             )
             .when(state.open && !self.disabled, |this| {
-                this.child(
-                    deferred(
-                        anchored().snap_to_window_with_margin(px(8.)).child(
-                            div()
-                                .occlude()
-                                .mt_1p5()
-                                .p_3()
-                                .border_1()
-                                .border_color(cx.theme().border)
-                                .shadow_lg()
-                                .rounded((cx.theme().radius * 2.).min(px(8.)))
-                                .bg(cx.theme().popover)
-                                .text_color(cx.theme().popover_foreground)
-                                .on_mouse_up_out(
-                                    MouseButton::Left,
-                                    window.listener_for(&self.state, |state, _, window, cx| {
-                                        state.close_calendar(window, cx);
-                                    }),
-                                )
-                                .child(
-                                    Calendar::new(&state.calendar)
-                                        .display_locale(locale.clone())
-                                        .number_of_months(self.number_of_months)
-                                        .min_date(state.min_date.and_then(chrono_date_from_jiff))
-                                        .max_date(state.max_date.and_then(chrono_date_from_jiff))
-                                        .border_0()
-                                        .rounded_none()
-                                        .p_0()
-                                        .with_size(self.size),
-                                ),
-                        ),
-                    )
-                    .with_priority(2),
-                )
+                let calendar = popup_calendar(
+                    &state.calendar,
+                    locale.clone(),
+                    (state.min_date, state.max_date),
+                    self.number_of_months,
+                    self.size,
+                );
+                let close = window.listener_for(&self.state, |state, _, window, cx| {
+                    state.close_calendar(window, cx);
+                });
+                this.child(calendar_popup(calendar, close, cx))
             })
     }
+}
+
+#[derive(Clone, Copy)]
+struct InputLook {
+    appearance: bool,
+    disabled: bool,
+    focused: bool,
+    size: Size,
+}
+
+fn date_input(
+    id: &'static str,
+    selector: &'static str,
+    look: InputLook,
+    window: &mut Window,
+    cx: &App,
+) -> Stateful<Div> {
+    div()
+        .id(id)
+        .debug_selector(move || selector.to_string())
+        .relative()
+        .flex()
+        .items_center()
+        .justify_between()
+        .when(look.appearance, |this| {
+            this.bg(cx.theme().background)
+                .text_color(cx.theme().foreground)
+                .when(look.disabled, |this| this.opacity(0.5))
+                .border_1()
+                .border_color(cx.theme().input)
+                .rounded(cx.theme().radius)
+                .when(cx.theme().shadow, |this| this.shadow_xs())
+                .when(look.focused, |this| this.focus_ring_style(window, cx))
+        })
+        .overflow_hidden()
+        .input_text_size(look.size)
+        .input_size(look.size)
+}
+
+fn input_content_row() -> Div {
+    h_flex().w_full().items_center().justify_between().gap_1()
+}
+
+fn input_title(title: SharedString, is_placeholder: bool, cx: &App) -> Div {
+    div()
+        .w_full()
+        .overflow_hidden()
+        .when(is_placeholder, |this| {
+            this.text_color(cx.theme().muted_foreground)
+        })
+        .child(title)
+}
+
+fn clear_button(id: impl Into<ElementId>) -> Button {
+    Button::new(id).small().ghost().icon(IconName::Close)
+}
+
+fn calendar_icon(cx: &App) -> Icon {
+    Icon::new(IconName::Calendar)
+        .xsmall()
+        .text_color(cx.theme().muted_foreground)
+}
+
+fn popup_calendar(
+    calendar: &Entity<CalendarState>,
+    locale: Locale,
+    (min_date, max_date): (Option<JiffDate>, Option<JiffDate>),
+    number_of_months: usize,
+    size: Size,
+) -> Calendar {
+    Calendar::new(calendar)
+        .display_locale(locale)
+        .number_of_months(number_of_months)
+        .min_date(min_date.and_then(chrono_date_from_jiff))
+        .max_date(max_date.and_then(chrono_date_from_jiff))
+        .border_0()
+        .rounded_none()
+        .p_0()
+        .with_size(size)
+}
+
+fn calendar_popup(
+    calendar: Calendar,
+    on_dismiss: impl Fn(&MouseUpEvent, &mut Window, &mut App) + 'static,
+    cx: &App,
+) -> Deferred {
+    deferred(
+        anchored().snap_to_window_with_margin(px(8.)).child(
+            div()
+                .occlude()
+                .mt_1p5()
+                .p_3()
+                .border_1()
+                .border_color(cx.theme().border)
+                .shadow_lg()
+                .rounded((cx.theme().radius * 2.).min(px(8.)))
+                .bg(cx.theme().popover)
+                .text_color(cx.theme().popover_foreground)
+                .on_mouse_up_out(MouseButton::Left, on_dismiss)
+                .child(calendar),
+        ),
+    )
+    .with_priority(2)
 }
 
 /// Construct a civil date without depending on `jiff` directly, for

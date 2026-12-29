@@ -75,6 +75,7 @@ unic-langid = "0.9"
 unexpected_cfgs = { level = "deny" }
 
 [workspace.lints.clippy]
+cognitive_complexity = "warn"
 dbg_macro = "deny"
 derive_partial_eq_without_eq = "warn"
 err_expect = "warn"
@@ -83,6 +84,7 @@ iter_on_single_items = "warn"
 needless_bool = "warn"
 redundant_clone = "warn"
 todo = "deny"
+too_many_lines = "warn"
 type_complexity = "allow"
 uninlined_format_args = "allow"
 unused_trait_names = "warn"

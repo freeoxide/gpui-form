@@ -119,6 +119,23 @@ impl ViewMode {
     }
 }
 
+#[derive(Clone, Copy, Default)]
+struct ItemState {
+    active: bool,
+    secondary_active: bool,
+    muted: bool,
+    disabled: bool,
+}
+
+impl ItemState {
+    fn from_active(active: bool) -> Self {
+        Self {
+            active,
+            ..Self::default()
+        }
+    }
+}
+
 #[derive(IntoElement)]
 pub struct Calendar {
     id: ElementId,
@@ -180,9 +197,6 @@ impl CalendarState {
             _ => {},
         }
 
-        // Keep the year picker in sync with the displayed year: expand the
-        // configured year range to cover it if needed, and point the
-        // current page at the page containing it.
         self.ensure_year_in_range(self.current_year);
         self.year_page = year_page_for(&self.years, self.current_year);
 
@@ -396,63 +410,55 @@ impl Calendar {
 
         let date_id: SharedString = format!("{}_{}", date.format("%Y-%m-%d"), offset_month).into();
 
-        self.item_button(
-            date_id,
-            day,
-            is_active,
-            is_in_range,
-            !is_current_month || disabled,
+        let item = ItemState {
+            active: is_active,
+            secondary_active: is_in_range,
+            muted: !is_current_month || disabled,
             disabled,
-            window,
-            cx,
-        )
-        .debug_selector(move || format!("gpfd-day-{}", date.format("%Y-%m-%d")))
-        .when(is_today && !is_active, |this| {
-            this.border_1().border_color(cx.theme().border)
-        })
-        .when(!disabled, |this| {
-            this.on_click(window.listener_for(
-                &self.state,
-                move |view, _: &ClickEvent, window, cx| {
-                    if view.date.is_single() {
-                        view.set_date(date, window, cx);
-                        cx.emit(CalendarEvent::Selected(view.date()));
-                    } else {
-                        let start = view.date.start();
-                        let end = view.date.end();
+        };
 
-                        if start.is_none() && end.is_none() {
-                            view.set_date(Date::Range(Some(date), None), window, cx);
-                        } else if start.is_some() && end.is_none() {
-                            let start = start.unwrap();
-                            if date < start || date_outside_bounds(&start, min_date, max_date) {
-                                // Either the clicked day precedes the pending
-                                // start, or the pending start fell outside
-                                // bounds tightened at runtime since it was
-                                // clicked. Never commit such a range: start a
-                                // fresh pending range at the clicked day.
-                                view.set_date(Date::Range(Some(date), None), window, cx);
-                            } else {
-                                view.set_date(Date::Range(Some(start), Some(date)), window, cx);
-                            }
-                        } else {
-                            view.set_date(Date::Range(Some(date), None), window, cx);
-                        }
-
-                        if view.date.is_complete() {
+        self.item_button(date_id, day, item, cx)
+            .debug_selector(move || format!("gpfd-day-{}", date.format("%Y-%m-%d")))
+            .when(is_today && !is_active, |this| {
+                this.border_1().border_color(cx.theme().border)
+            })
+            .when(!disabled, |this| {
+                this.on_click(window.listener_for(
+                    &self.state,
+                    move |view, _: &ClickEvent, window, cx| {
+                        if view.date.is_single() {
+                            view.set_date(date, window, cx);
                             cx.emit(CalendarEvent::Selected(view.date()));
+                        } else {
+                            let start = view.date.start();
+                            let end = view.date.end();
+
+                            if start.is_none() && end.is_none() {
+                                view.set_date(Date::Range(Some(date), None), window, cx);
+                            } else if start.is_some() && end.is_none() {
+                                let start = start.unwrap();
+                                let start_outlived_bounds =
+                                    date_outside_bounds(&start, min_date, max_date);
+                                if date < start || start_outlived_bounds {
+                                    view.set_date(Date::Range(Some(date), None), window, cx);
+                                } else {
+                                    view.set_date(Date::Range(Some(start), Some(date)), window, cx);
+                                }
+                            } else {
+                                view.set_date(Date::Range(Some(date), None), window, cx);
+                            }
+
+                            if view.date.is_complete() {
+                                cx.emit(CalendarEvent::Selected(view.date()));
+                            }
                         }
-                    }
-                },
-            ))
-        })
+                    },
+                ))
+            })
     }
 
     fn render_header(&self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let state = self.state.read(cx);
-        let current_year = state.current_year;
-        let view_mode = state.view_mode;
-        let disabled = view_mode.is_month();
         let multiple_months = self.number_of_months > 1;
         let icon_size = match self.size {
             Size::Small => Size::Small,
@@ -464,119 +470,140 @@ impl Calendar {
             .gap_0p5()
             .justify_between()
             .items_center()
-            .child(
-                Button::new("prev")
-                    .debug_selector(|| "gpfd-calendar-prev".to_string())
-                    .icon(IconName::ArrowLeft)
-                    .tab_stop(false)
-                    .ghost()
-                    .disabled(disabled)
-                    .with_size(icon_size)
-                    .when(view_mode.is_day(), |this| {
-                        this.on_click(window.listener_for(&self.state, CalendarState::prev_month))
-                    })
-                    .when(view_mode.is_year(), |this| {
-                        this.when(!state.has_prev_year_page(), |this| this.disabled(true))
-                            .on_click(
-                                window.listener_for(&self.state, CalendarState::prev_year_page),
-                            )
-                    }),
-            )
+            .child(self.render_prev_button(state, icon_size, window))
             .when(!multiple_months, |this| {
-                this.child(
-                    h_flex()
-                        .justify_center()
-                        .gap_3()
-                        .child(
-                            Button::new("month")
-                                .ghost()
-                                .label(state.month_name(0, &self.display_locale))
-                                .compact()
-                                .tab_stop(false)
-                                .with_size(self.size)
-                                .selected(view_mode.is_month())
-                                .on_click(window.listener_for(
-                                    &self.state,
-                                    move |view, _, window, cx| {
-                                        if view_mode.is_month() {
-                                            view.set_view_mode(ViewMode::Day, window, cx);
-                                        } else {
-                                            view.set_view_mode(ViewMode::Month, window, cx);
-                                        }
-                                        cx.notify();
-                                    },
-                                )),
-                        )
-                        .child(
-                            Button::new("year")
-                                .debug_selector(|| "gpfd-calendar-year-button".to_string())
-                                .ghost()
-                                .label(format_year_name(current_year, &self.display_locale))
-                                .compact()
-                                .tab_stop(false)
-                                .with_size(self.size)
-                                .selected(view_mode.is_year())
-                                .on_click(window.listener_for(
-                                    &self.state,
-                                    |view, _, window, cx| {
-                                        if view.view_mode.is_year() {
-                                            view.set_view_mode(ViewMode::Day, window, cx);
-                                        } else {
-                                            view.set_view_mode(ViewMode::Year, window, cx);
-                                        }
-                                        cx.notify();
-                                    },
-                                )),
-                        ),
-                )
+                this.child(self.render_month_year_toggle(state, window))
             })
             .when(multiple_months, |this| {
-                this.child(h_flex().flex_1().justify_around().children(
-                    (0..self.number_of_months).map(|n| {
-                        h_flex()
-                            .justify_center()
-                            .map(|this| match self.size {
-                                Size::Small => this.gap_2(),
-                                Size::Large => this.gap_4(),
-                                _ => this.gap_3(),
-                            })
-                            .child(state.month_name(n, &self.display_locale))
-                            .child(state.year_name(n, &self.display_locale))
-                    }),
-                ))
+                this.child(self.render_month_titles(state))
             })
+            .child(self.render_next_button(state, icon_size, window))
+    }
+
+    fn render_prev_button(
+        &self,
+        state: &CalendarState,
+        icon_size: Size,
+        window: &Window,
+    ) -> Button {
+        let view_mode = state.view_mode;
+
+        Button::new("prev")
+            .debug_selector(|| "gpfd-calendar-prev".to_string())
+            .icon(IconName::ArrowLeft)
+            .tab_stop(false)
+            .ghost()
+            .disabled(view_mode.is_month())
+            .with_size(icon_size)
+            .when(view_mode.is_day(), |this| {
+                this.on_click(window.listener_for(&self.state, CalendarState::prev_month))
+            })
+            .when(view_mode.is_year(), |this| {
+                this.when(!state.has_prev_year_page(), |this| this.disabled(true))
+                    .on_click(window.listener_for(&self.state, CalendarState::prev_year_page))
+            })
+    }
+
+    fn render_next_button(
+        &self,
+        state: &CalendarState,
+        icon_size: Size,
+        window: &Window,
+    ) -> Button {
+        let view_mode = state.view_mode;
+
+        Button::new("next")
+            .debug_selector(|| "gpfd-calendar-next".to_string())
+            .icon(IconName::ArrowRight)
+            .ghost()
+            .tab_stop(false)
+            .disabled(view_mode.is_month())
+            .with_size(icon_size)
+            .when(view_mode.is_day(), |this| {
+                this.on_click(window.listener_for(&self.state, CalendarState::next_month))
+            })
+            .when(view_mode.is_year(), |this| {
+                this.when(!state.has_next_year_page(), |this| this.disabled(true))
+                    .on_click(window.listener_for(&self.state, CalendarState::next_year_page))
+            })
+    }
+
+    fn render_month_year_toggle(&self, state: &CalendarState, window: &Window) -> Div {
+        let view_mode = state.view_mode;
+
+        h_flex()
+            .justify_center()
+            .gap_3()
             .child(
-                Button::new("next")
-                    .debug_selector(|| "gpfd-calendar-next".to_string())
-                    .icon(IconName::ArrowRight)
+                Button::new("month")
                     .ghost()
+                    .label(state.month_name(0, &self.display_locale))
+                    .compact()
                     .tab_stop(false)
-                    .disabled(disabled)
-                    .with_size(icon_size)
-                    .when(view_mode.is_day(), |this| {
-                        this.on_click(window.listener_for(&self.state, CalendarState::next_month))
-                    })
-                    .when(view_mode.is_year(), |this| {
-                        this.when(!state.has_next_year_page(), |this| this.disabled(true))
-                            .on_click(
-                                window.listener_for(&self.state, CalendarState::next_year_page),
-                            )
-                    }),
+                    .with_size(self.size)
+                    .selected(view_mode.is_month())
+                    .on_click(
+                        window.listener_for(&self.state, move |view, _, window, cx| {
+                            if view_mode.is_month() {
+                                view.set_view_mode(ViewMode::Day, window, cx);
+                            } else {
+                                view.set_view_mode(ViewMode::Month, window, cx);
+                            }
+                            cx.notify();
+                        }),
+                    ),
+            )
+            .child(
+                Button::new("year")
+                    .debug_selector(|| "gpfd-calendar-year-button".to_string())
+                    .ghost()
+                    .label(format_year_name(state.current_year, &self.display_locale))
+                    .compact()
+                    .tab_stop(false)
+                    .with_size(self.size)
+                    .selected(view_mode.is_year())
+                    .on_click(window.listener_for(&self.state, |view, _, window, cx| {
+                        if view.view_mode.is_year() {
+                            view.set_view_mode(ViewMode::Day, window, cx);
+                        } else {
+                            view.set_view_mode(ViewMode::Year, window, cx);
+                        }
+                        cx.notify();
+                    })),
             )
     }
 
-    #[allow(clippy::too_many_arguments)]
+    fn render_month_titles(&self, state: &CalendarState) -> Div {
+        h_flex()
+            .flex_1()
+            .justify_around()
+            .children((0..self.number_of_months).map(|n| {
+                h_flex()
+                    .justify_center()
+                    .map(|this| match self.size {
+                        Size::Small => this.gap_2(),
+                        Size::Large => this.gap_4(),
+                        _ => this.gap_3(),
+                    })
+                    .child(state.month_name(n, &self.display_locale))
+                    .child(state.year_name(n, &self.display_locale))
+            }))
+    }
+
     fn item_button(
         &self,
         id: impl Into<ElementId>,
         label: impl Into<SharedString>,
-        active: bool,
-        secondary_active: bool,
-        muted: bool,
-        disabled: bool,
-        _: &mut Window,
+        item: ItemState,
         cx: &mut App,
     ) -> Stateful<Div> {
+        let ItemState {
+            active,
+            secondary_active,
+            muted,
+            disabled,
+        } = item;
+
         h_flex()
             .id(id.into())
             .map(|this| match self.size {
@@ -688,7 +715,7 @@ impl Calendar {
                     .map(|(ix, month)| {
                         let active = (ix + 1) as u8 == current_month;
 
-                        self.item_button(ix, month.clone(), active, false, false, false, window, cx)
+                        self.item_button(ix, month.clone(), ItemState::from_active(active), cx)
                             .w(relative(0.3))
                             .text_sm()
                             .on_click(window.listener_for(
@@ -730,11 +757,7 @@ impl Calendar {
                         self.item_button(
                             ix,
                             format_year_name(year, &self.display_locale),
-                            active,
-                            false,
-                            false,
-                            false,
-                            window,
+                            ItemState::from_active(active),
                             cx,
                         )
                         .debug_selector(move || format!("gpfd-year-{year}"))
@@ -1110,20 +1133,14 @@ mod tests {
 
     #[test]
     fn expand_year_range_covers_bound_and_current_years() {
-        // Already containing the year: unchanged.
         assert_eq!(expand_year_range((1976, 2076), 2025), (1976, 2076));
         assert_eq!(expand_year_range((1976, 2076), 1976), (1976, 2076));
         assert_eq!(expand_year_range((1976, 2076), 2075), (1976, 2076));
-        // Bound years outside the default range expand it, keeping the end
-        // exclusive so the bound year itself is included in the pages.
         assert_eq!(expand_year_range((1976, 2076), 1900), (1900, 2076));
         assert_eq!(expand_year_range((1976, 2076), 2076), (1976, 2077));
         assert_eq!(expand_year_range((1976, 2076), 2100), (1976, 2101));
-        // Empty or reversed ranges contain no years; expansion starts from
-        // the requested year alone.
         assert_eq!(expand_year_range((2026, 2026), 2026), (2026, 2027));
         assert_eq!(expand_year_range((2100, 1900), 2025), (2025, 2026));
-        // The expanded range really yields a page containing the year.
         let pages = year_pages(expand_year_range((1976, 2076), 1900));
         assert_eq!(pages.first().and_then(|page| page.first()), Some(&1900));
     }
@@ -1135,8 +1152,6 @@ mod tests {
         let (state, cx) = cx
             .add_window_view(|window, cx| CalendarState::new(window, cx).year_range((2000, 2060)));
 
-        // A year below the configured range expands the range and lands on
-        // the first page, which now contains 1900.
         state.update_in(cx, |state, window, cx| {
             state.set_date(NaiveDate::from_ymd_opt(1900, 1, 15).unwrap(), window, cx);
         });
@@ -1152,8 +1167,6 @@ mod tests {
             );
         });
 
-        // A year at/above the exclusive end also expands the range and
-        // moves the page to the (new) last page containing 2060.
         state.update_in(cx, |state, window, cx| {
             state.set_date(NaiveDate::from_ymd_opt(2060, 6, 15).unwrap(), window, cx);
         });

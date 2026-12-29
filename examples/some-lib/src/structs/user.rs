@@ -9,7 +9,7 @@ use koruma_collection::{
 };
 use strum::EnumIter;
 
-#[derive(Clone, Debug, Default, EnumIter, PartialEq, SelectItem)]
+#[derive(Clone, Debug, Default, EnumIter, Eq, PartialEq, SelectItem)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[select_item(fluent)]
 pub enum PreferredLanguage {
@@ -19,7 +19,7 @@ pub enum PreferredLanguage {
     Chinese,
 }
 
-#[derive(Clone, Debug, EnumIter, PartialEq, SelectItem)]
+#[derive(Clone, Debug, EnumIter, Eq, PartialEq, SelectItem)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[select_item(fluent)]
 pub enum EnumCountry {
@@ -28,7 +28,7 @@ pub enum EnumCountry {
     China,
 }
 
-#[derive(Clone, Debug, Default, EnumIter, PartialEq, SelectItem)]
+#[derive(Clone, Debug, Default, EnumIter, Eq, PartialEq, SelectItem)]
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[select_item(fluent)]
 pub enum EnumUsState {

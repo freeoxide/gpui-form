@@ -2,15 +2,32 @@
 //! renders the [`FormSchema`] document `<Name>FormSchema::schema()` returns
 //! into a Markdown reference table.
 
-use gpui_form_schema::components::CustomRenderHint;
-use gpui_form_schema::registry::{FormSchema, FormSchemaComponent};
+use gpui_form_schema::components::{ComponentKind, CustomRenderHint};
+use gpui_form_schema::registry::{
+    FormSchema, FormSchemaComponent, FormSchemaField, FormSchemaLayout,
+};
 
 /// Render an exported form schema as a Markdown reference document:
 /// deterministic — field rows follow declaration order, absent hints are
 /// omitted rather than rendered as empty placeholders.
 pub fn schema_markdown(schema: &FormSchema) -> String {
     let mut out = String::new();
+    push_header(&mut out, schema);
 
+    if schema.fields.is_empty() {
+        out.push_str("This form has no fields.\n");
+        return out;
+    }
+
+    push_field_table(&mut out, &schema.fields);
+    for field in &schema.fields {
+        push_field_notes(&mut out, field);
+    }
+
+    out
+}
+
+fn push_header(out: &mut String, schema: &FormSchema) {
     out.push_str(&format!("# `{}` form\n\n", schema.form));
 
     out.push_str(&format!(
@@ -38,17 +55,14 @@ pub fn schema_markdown(schema: &FormSchema) -> String {
         }
     ));
     out.push('\n');
+}
 
-    if schema.fields.is_empty() {
-        out.push_str("This form has no fields.\n");
-        return out;
-    }
-
+fn push_field_table(out: &mut String, fields: &[FormSchemaField]) {
     out.push_str(
         "| Field | Component | Type | Optional | Validations | Depends on | Required if |\n",
     );
     out.push_str("|---|---|---|---|---|---|---|\n");
-    for field in &schema.fields {
+    for field in fields {
         out.push_str(&format!(
             "| `{}` | {} | `{}` | {} | {} | {} | {} |\n",
             field.name,
@@ -65,51 +79,54 @@ pub fn schema_markdown(schema: &FormSchema) -> String {
         ));
     }
     out.push('\n');
+}
 
-    for field in &schema.fields {
-        let mut notes: Vec<String> = Vec::new();
-        if let Some(section) = field.layout.section.as_deref() {
-            notes.push(format!("section: `{section}`"));
-        }
-        if let Some(label) = field.layout.label.as_deref() {
-            notes.push(format!("label: `{label}`"));
-        }
-        if let Some(description) = field.layout.description.as_deref() {
-            notes.push(format!("description: `{description}`"));
-        }
-        if let Some(placeholder) = field.layout.placeholder.as_deref() {
-            notes.push(format!("placeholder: `{placeholder}`"));
-        }
-        if field.layout.width != gpui_form_schema::layout::LayoutWidth::Full {
-            notes.push(format!("width: `{}`", field.layout.width));
-        }
-        if let Some(step) = field.layout.step.as_deref() {
-            notes.push(format!("step: `{step}`"));
-        }
-        if field.layout.disabled {
-            notes.push("disabled".to_string());
-        }
-        if field.layout.collapsible {
-            notes.push("collapsible".to_string());
-        }
-        if let Some(columns) = field.layout.columns {
-            notes.push(format!("columns: {columns}"));
-        }
-        if let Some(validator) = field.async_validator.as_deref() {
-            notes.push(format!("async validator: `{validator}`"));
-        }
-        if let Some(default) = field.default_expr.as_deref() {
-            notes.push(format!("default: `{default}`"));
-        }
-        if let Some(custom) = field.custom_component.as_deref() {
-            notes.push(format!("custom component: `{custom}`"));
-        }
-        if !notes.is_empty() {
-            out.push_str(&format!("- `{}` — {}\n", field.name, notes.join("; ")));
-        }
+fn push_field_notes(out: &mut String, field: &FormSchemaField) {
+    let mut notes = layout_notes(&field.layout);
+    if let Some(validator) = field.async_validator.as_deref() {
+        notes.push(format!("async validator: `{validator}`"));
     }
+    if let Some(default) = field.default_expr.as_deref() {
+        notes.push(format!("default: `{default}`"));
+    }
+    if let Some(custom) = field.custom_component.as_deref() {
+        notes.push(format!("custom component: `{custom}`"));
+    }
+    if !notes.is_empty() {
+        out.push_str(&format!("- `{}` — {}\n", field.name, notes.join("; ")));
+    }
+}
 
-    out
+fn layout_notes(layout: &FormSchemaLayout) -> Vec<String> {
+    let mut notes = quoted_hints([
+        ("section", layout.section.as_deref()),
+        ("label", layout.label.as_deref()),
+        ("description", layout.description.as_deref()),
+        ("placeholder", layout.placeholder.as_deref()),
+    ]);
+    if layout.width != gpui_form_schema::layout::LayoutWidth::Full {
+        notes.push(format!("width: `{}`", layout.width));
+    }
+    if let Some(step) = layout.step.as_deref() {
+        notes.push(format!("step: `{step}`"));
+    }
+    if layout.disabled {
+        notes.push("disabled".to_string());
+    }
+    if layout.collapsible {
+        notes.push("collapsible".to_string());
+    }
+    if let Some(columns) = layout.columns {
+        notes.push(format!("columns: {columns}"));
+    }
+    notes
+}
+
+fn quoted_hints<const N: usize>(hints: [(&str, Option<&str>); N]) -> Vec<String> {
+    hints
+        .into_iter()
+        .filter_map(|(key, value)| value.map(|value| format!("{key}: `{value}`")))
+        .collect()
 }
 
 fn labelled(name: &str, parts: &[String]) -> String {
@@ -129,6 +146,53 @@ fn render_hint_name(hint: &CustomRenderHint) -> &'static str {
     }
 }
 
+fn list_label(item: &ComponentKind, item_struct: Option<&str>, add_label: Option<&str>) -> String {
+    let mut label = format!("list of `{item}`");
+    if let Some(item_struct) = item_struct {
+        label.push_str(&format!(" (`{item_struct}`)"));
+    }
+    if let Some(add_label) = add_label {
+        label.push_str(&format!(", add label: `{add_label}`"));
+    }
+    label
+}
+
+fn textarea_label(min_rows: Option<usize>, max_rows: Option<usize>) -> String {
+    let parts: Vec<String> = [("min_rows", min_rows), ("max_rows", max_rows)]
+        .into_iter()
+        .filter_map(|(key, rows)| rows.map(|rows| format!("{key}: {rows}")))
+        .collect();
+    labelled("textarea", &parts)
+}
+
+fn custom_label(
+    display_name: Option<&str>,
+    clearable: bool,
+    suggested_imports: &[String],
+    render_hint: &CustomRenderHint,
+    wrapper: Option<&str>,
+) -> String {
+    let mut parts = quoted_hints([("display_name", display_name)]);
+    if clearable {
+        parts.push("clearable".to_string());
+    }
+    if !render_hint.is_default() {
+        parts.push(format!("render_hint: `{}`", render_hint_name(render_hint)));
+    }
+    if let Some(wrapper) = wrapper {
+        parts.push(format!("wrapper: `{wrapper}`"));
+    }
+    if !suggested_imports.is_empty() {
+        let imports = suggested_imports
+            .iter()
+            .map(|import| format!("`{import}`"))
+            .collect::<Vec<_>>()
+            .join(", ");
+        parts.push(format!("suggested_imports: {imports}"));
+    }
+    labelled("custom", &parts)
+}
+
 fn component_label(component: &FormSchemaComponent) -> String {
     match component {
         FormSchemaComponent::Nested { form_struct } => format!("nested (`{form_struct}`)"),
@@ -136,48 +200,23 @@ fn component_label(component: &FormSchemaComponent) -> String {
             item,
             item_struct,
             add_label,
-        } => {
-            let mut label = format!("list of `{item}`");
-            if let Some(item_struct) = item_struct.as_deref() {
-                label.push_str(&format!(" (`{item_struct}`)"));
-            }
-            if let Some(add_label) = add_label.as_deref() {
-                label.push_str(&format!(", add label: `{add_label}`"));
-            }
-            label
-        },
-        FormSchemaComponent::DatePicker { min, max } => {
-            let mut parts = Vec::new();
-            if let Some(min) = min.as_deref() {
-                parts.push(format!("min: `{min}`"));
-            }
-            if let Some(max) = max.as_deref() {
-                parts.push(format!("max: `{max}`"));
-            }
-            labelled("date_picker", &parts)
-        },
+        } => list_label(item, item_struct.as_deref(), add_label.as_deref()),
+        FormSchemaComponent::DatePicker { min, max } => labelled(
+            "date_picker",
+            &quoted_hints([("min", min.as_deref()), ("max", max.as_deref())]),
+        ),
         FormSchemaComponent::PhoneInput {
             country_field,
             region,
-        } => {
-            let mut parts = Vec::new();
-            if let Some(country_field) = country_field.as_deref() {
-                parts.push(format!("country_field: `{country_field}`"));
-            }
-            if let Some(region) = region.as_deref() {
-                parts.push(format!("region: `{region}`"));
-            }
-            labelled("phone_input", &parts)
-        },
+        } => labelled(
+            "phone_input",
+            &quoted_hints([
+                ("country_field", country_field.as_deref()),
+                ("region", region.as_deref()),
+            ]),
+        ),
         FormSchemaComponent::Textarea { min_rows, max_rows } => {
-            let mut parts = Vec::new();
-            if let Some(min_rows) = min_rows {
-                parts.push(format!("min_rows: {min_rows}"));
-            }
-            if let Some(max_rows) = max_rows {
-                parts.push(format!("max_rows: {max_rows}"));
-            }
-            labelled("textarea", &parts)
+            textarea_label(*min_rows, *max_rows)
         },
         FormSchemaComponent::Radio { horizontal } => {
             format!(
@@ -189,49 +228,27 @@ fn component_label(component: &FormSchemaComponent) -> String {
                 }
             )
         },
-        FormSchemaComponent::Slider { min, max, step } => {
-            let mut parts = Vec::new();
-            if let Some(min) = min.as_deref() {
-                parts.push(format!("min: `{min}`"));
-            }
-            if let Some(max) = max.as_deref() {
-                parts.push(format!("max: `{max}`"));
-            }
-            if let Some(step) = step.as_deref() {
-                parts.push(format!("step: `{step}`"));
-            }
-            labelled("slider", &parts)
-        },
+        FormSchemaComponent::Slider { min, max, step } => labelled(
+            "slider",
+            &quoted_hints([
+                ("min", min.as_deref()),
+                ("max", max.as_deref()),
+                ("step", step.as_deref()),
+            ]),
+        ),
         FormSchemaComponent::Custom {
             display_name,
             clearable,
             suggested_imports,
             render_hint,
             wrapper,
-        } => {
-            let mut parts = Vec::new();
-            if let Some(display_name) = display_name.as_deref() {
-                parts.push(format!("display_name: `{display_name}`"));
-            }
-            if *clearable {
-                parts.push("clearable".to_string());
-            }
-            if !render_hint.is_default() {
-                parts.push(format!("render_hint: `{}`", render_hint_name(render_hint)));
-            }
-            if let Some(wrapper) = wrapper.as_deref() {
-                parts.push(format!("wrapper: `{wrapper}`"));
-            }
-            if !suggested_imports.is_empty() {
-                let imports = suggested_imports
-                    .iter()
-                    .map(|import| format!("`{import}`"))
-                    .collect::<Vec<_>>()
-                    .join(", ");
-                parts.push(format!("suggested_imports: {imports}"));
-            }
-            labelled("custom", &parts)
-        },
+        } => custom_label(
+            display_name.as_deref(),
+            *clearable,
+            suggested_imports,
+            render_hint,
+            wrapper.as_deref(),
+        ),
         other => other.kind().component_name().to_string(),
     }
 }

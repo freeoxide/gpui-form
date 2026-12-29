@@ -988,7 +988,7 @@ where
 
     /// Programmatically sets the current selection.
     pub fn set_value(&mut self, value: T, window: &mut Window, cx: &mut Context<Self>) {
-        self.apply_selection(value, None, false, window, cx);
+        self.apply_selection(value, None, window, cx);
     }
 
     /// Programmatically sets the current selection from an index path.
@@ -999,7 +999,7 @@ where
         cx: &mut Context<Self>,
     ) -> Result<(), InfiniteSelectPathError> {
         let value = build_from_path::<T>(path)?;
-        self.apply_selection(value, None, false, window, cx);
+        self.apply_selection(value, None, window, cx);
         Ok(())
     }
 
@@ -1011,7 +1011,7 @@ where
         cx: &mut Context<Self>,
     ) -> Result<(), InfiniteSelectPathError> {
         let value = build_from_key_path::<T>(key_path)?;
-        self.apply_selection(value, None, false, window, cx);
+        self.apply_selection(value, None, window, cx);
         Ok(())
     }
 
@@ -1074,11 +1074,11 @@ where
             return;
         };
 
-        let changed_depth = self
+        let confirmed_depth = self
             .select_depth(this)
             .or_else(|| Some(first_changed_depth(&self.path, &selected.selection_path())));
 
-        self.apply_selection(selected.clone(), changed_depth, true, window, cx);
+        self.apply_selection(selected.clone(), confirmed_depth, window, cx);
     }
 
     fn select_depth(&self, this: &Entity<SelectState<D>>) -> Option<usize> {
@@ -1095,8 +1095,7 @@ where
     fn apply_selection(
         &mut self,
         value: T,
-        changed_depth: Option<usize>,
-        emit: bool,
+        confirmed_depth: Option<usize>,
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
@@ -1106,14 +1105,14 @@ where
         let new_path = path_from_value(&value);
         let new_key_path = key_path_from_value(&value);
         let changed_depth =
-            changed_depth.unwrap_or_else(|| first_changed_depth(&previous_path, &new_path));
+            confirmed_depth.unwrap_or_else(|| first_changed_depth(&previous_path, &new_path));
 
         self.value = value.clone();
         self.path = new_path.clone();
         self.key_path = new_key_path.clone();
         self.sync_master_select(window, cx);
         self.sync_child_selects(changed_depth, window, cx);
-        if emit {
+        if confirmed_depth.is_some() {
             cx.emit(InfiniteSelectEvent {
                 previous_value,
                 previous_path,
@@ -1150,21 +1149,57 @@ where
         self.child_selects.truncate(keep);
         self._child_subscriptions.truncate(keep);
 
-        let fresh = build_child_selects::<T, D>(
-            &self.value,
-            &self.path,
-            keep,
-            self.max_depth(),
-            self.options.searchable,
-            window,
-            cx,
-        );
+        let fresh = self.build_child_selects(keep, window, cx);
         self._child_subscriptions.extend(
             fresh
                 .iter()
                 .map(|child| cx.subscribe_in(child, window, Self::on_select_event)),
         );
         self.child_selects.extend(fresh);
+    }
+
+    fn build_child_selects(
+        &self,
+        start_level: usize,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) -> Vec<Entity<SelectState<D>>> {
+        let path = &self.path;
+        let searchable = self.options.searchable;
+        let mut current_value = self.value.clone();
+        for level in 0..start_level {
+            let items = child_items_for_level(&current_value, level);
+            if items.is_empty() {
+                return Vec::new();
+            }
+
+            let selected_row = path.get(level + 1).unwrap_or(0).min(items.len() - 1);
+            current_value = items[selected_row].get_value().clone();
+        }
+
+        let mut selects = Vec::new();
+
+        for level in start_level..self.max_depth().saturating_sub(1) {
+            let items = child_items_for_level(&current_value, level);
+            if items.is_empty() {
+                break;
+            }
+
+            let selected_row = path.get(level + 1).unwrap_or(0).min(items.len() - 1);
+            let child_select = cx.new(|cx| {
+                build_select_state::<T, D>(
+                    items.clone(),
+                    Some(selected_row),
+                    searchable,
+                    window,
+                    cx,
+                )
+            });
+            current_value = items[selected_row].get_value().clone();
+            selects.push(child_select);
+        }
+
+        selects
     }
 }
 
@@ -1176,49 +1211,6 @@ where
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
         Empty
     }
-}
-
-fn build_child_selects<T, D>(
-    parent: &T,
-    path: &InfiniteSelectPath,
-    start_level: usize,
-    max_depth: usize,
-    searchable: bool,
-    window: &mut Window,
-    cx: &mut Context<InfiniteSelectState<T, D>>,
-) -> Vec<Entity<SelectState<D>>>
-where
-    T: InfiniteSelect,
-    D: SelectDelegate<Item = InfiniteSelectItem<T>> + From<Vec<InfiniteSelectItem<T>>> + 'static,
-{
-    let mut current_value = parent.clone();
-    for level in 0..start_level {
-        let items = child_items_for_level(&current_value, level);
-        if items.is_empty() {
-            return Vec::new();
-        }
-
-        let selected_row = path.get(level + 1).unwrap_or(0).min(items.len() - 1);
-        current_value = items[selected_row].get_value().clone();
-    }
-
-    let mut selects = Vec::new();
-
-    for level in start_level..max_depth.saturating_sub(1) {
-        let items = child_items_for_level(&current_value, level);
-        if items.is_empty() {
-            break;
-        }
-
-        let selected_row = path.get(level + 1).unwrap_or(0).min(items.len() - 1);
-        let child_select = cx.new(|cx| {
-            build_select_state::<T, D>(items.clone(), Some(selected_row), searchable, window, cx)
-        });
-        current_value = items[selected_row].get_value().clone();
-        selects.push(child_select);
-    }
-
-    selects
 }
 
 fn build_levels<T, D>(
