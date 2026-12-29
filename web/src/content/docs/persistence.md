@@ -57,7 +57,7 @@ assert!(!state.is_dirty());
 
 ## Dirty tracking
 
-`FormState` is available as `gpui_form::FormState` with or without the `serde` feature. It has no GPUI dependency. It keeps a baseline and a current holder. `FormState::new` copies the holder you pass in to both.
+`FormState` is available as `gpui_form::FormState`, or from `gpui-form-core` directly, with or without the `serde` feature. It has no GPUI dependency. It keeps a baseline and a current holder. `FormState::new` copies the holder you pass in to both.
 
 - `is_dirty()` is true when the current holder differs from the baseline.
 - `reset_to_baseline()` replaces the current holder with a copy of the baseline.
@@ -80,10 +80,15 @@ Every form also generates a `<Name>FormState` type. It wraps the holder state an
 
 ## Limits
 
-- Only the holder's data is saved. Runtime component state such as open menus and scroll positions is not saved.
+- Only the holder's data is saved. Runtime component state such as open menus, scroll positions, and `InfiniteSelectState` snapshots is not saved.
 - `is_dirty()` and `diff_against()` tell you whether anything changed. Use `<Name>FormState` to find which fields changed.
 - A holder with `#[gpui_form(skip)]` fields round-trips through serde on its own. It cannot rebuild the source struct with `into_original`, because skipped values are not stored on the holder.
 - There is no undo or redo.
+
+> [!NOTE] On master, not in 0.11
+> The lint allowance on `into_original` ships in the next release. Track master to use it today.
+
+The generated `into_original` takes one argument for each skipped field, and carries an allowance for `clippy::too_many_arguments`. A form with seven or more skipped fields does not warn in your crate.
 
 ## Serde attributes
 
@@ -138,10 +143,14 @@ Keys land on the holder field or struct. The paths are checked against the holde
 
 ### Patch mirroring
 
-`<Name>FormPatch` mirrors the wire names: field `rename` and `alias`, field `skip`, `skip_serializing`, and `skip_deserializing`, struct `rename_all` and `deny_unknown_fields`, and `bound`. It keeps its own `skip_serializing_if = "Option::is_none"` and `default`, so a cleared value (`null`) stays distinct from an absent key after a JSON round-trip.
+`<Name>FormPatch` mirrors the wire names: field `rename` and `alias`, field `skip`, `skip_serializing`, and `skip_deserializing`, struct `rename_all` (including the split form) and `deny_unknown_fields`, and `bound`. A field `bound` is mirrored when the field uses a custom `with` adapter, or when the bound mentions a generic parameter of the form. The derive also generates the deserialize bound that a generic wrapped field needs.
+
+The patch keeps its own `skip_serializing_if = "Option::is_none"` and `default`, and a generated deserialize helper for the double `Option`. A cleared value (`null`) therefore stays distinct from an absent key after a JSON round-trip.
+
+`default` and your own `skip_serializing_if` apply to the holder only. On the patch they would test the outer `Option` slot, not your value, and the patch's `default` means "absent is unchanged".
 
 Your `with` and `*_with` functions are adapted for the patch. The generated adapters unwrap the outer `Option` before they call your function, and wrap the result on deserialize. The holder and the patch use the same wire format.
 
 ### Rejected keys
 
-These keys are compile errors: `flatten`, `transparent`, and `crate`. Other keys outside the allowed list are rejected too, because they would change the holder shape that the derive owns.
+These keys are compile errors: `flatten`, `transparent`, `crate`, and field-level struct controls such as `rename_all`. Other keys outside the allowed list are rejected too, because they would change the holder shape that the derive owns.

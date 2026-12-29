@@ -9,10 +9,7 @@ Source structs and enums that demonstrate the supported derive surface:
 
 - basic input, number input, checkbox, switch, and select fields
 - searchable select, date-picker conversion, and skipped-field workflows
-- nested `InfiniteSelect` enums, including index-path and key-path round trips
-  plus typed path-error reporting, custom persisted keys, and key-path string
-  serialization
-- custom component state, local shapes, and cross-crate shapes
+- a three-level nested `InfiniteSelect` enum hierarchy
 - a nested form (`component(nested)` `Address` composed into `PostEditor`)
   and a scalar-item repeated field (`component(list(item = input))` tags with
   `each(...)` element validators) — milestone M3 shapes, exercised by the
@@ -26,12 +23,6 @@ Source structs and enums that demonstrate the supported derive surface:
 - newtype-backed numeric validation
 - `cfg_attr`-gated derive usage
 - empty forms and date conversion
-
-## some-lib-custom-components
-
-External custom component state and UI types used by the example forms.
-
-This crate demonstrates the cross-crate custom-component shape workflow.
 
 ## Removed story apps
 

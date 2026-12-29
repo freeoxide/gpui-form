@@ -30,6 +30,45 @@ Each field takes one `#[gpui_form(component(...))]` attribute, unless it is mark
 | `nested`          | Struct that derives `GpuiForm`. No options. See [Nested forms and lists](/docs/nested-and-lists/).                                                                                                            |
 | `list`            | `Vec<T>` or `Option<Vec<T>>`. `item = <kind>` is required. See [the item kinds](#options-for-custom-and-list).                                                                                                |
 
+## All forms
+
+Each line is one form of the attribute. Angle brackets mark a value you supply.
+
+```rust title="Attribute forms"
+#[gpui_form(component(input))]
+#[gpui_form(component(number_input))]
+#[gpui_form(component(number_input(as = f64)))]
+#[gpui_form(component(phone_input))]
+#[gpui_form(component(phone_input(country = <field>)))]
+#[gpui_form(component(phone_input(region = "US")))]
+#[gpui_form(component(checkbox))]
+#[gpui_form(component(switch))]
+#[gpui_form(component(select))]
+#[gpui_form(component(select(searchable)))]
+#[gpui_form(component(select(partial)))]
+#[gpui_form(component(infinite_select))]
+#[gpui_form(component(infinite_select(searchable, max_depth = 3)))]
+#[gpui_form(component(date_picker))]
+#[gpui_form(component(date_picker(min = "2026-01-01", max = "2026-12-31")))]
+#[gpui_form(component(date_picker(min = <expr>, max = <expr>)))]
+#[gpui_form(component(file_picker))]
+#[gpui_form(component(textarea))]
+#[gpui_form(component(textarea(min_rows = 2, max_rows = 6)))]
+#[gpui_form(component(radio))]
+#[gpui_form(component(radio(horizontal)))]
+#[gpui_form(component(slider))]
+#[gpui_form(component(slider(min = 0, max = 100, step = 5)))]
+#[gpui_form(component(custom(shape = my::Shape)))]
+#[gpui_form(component(custom(state = my::State)))]
+#[gpui_form(component(custom(shape = my::Shape, component = my::ui::Widget)))]
+#[gpui_form(component(custom(shape = my::Shape, wraps_in_option = false)))]
+#[gpui_form(component(custom(shape = my::Shape, value_binding)))]
+#[gpui_form(component(nested))]
+#[gpui_form(component(list(item = input)))]
+#[gpui_form(component(list(item = nested)))]
+#[gpui_form(component(list(item = custom(shape = my::Shape))))]
+```
+
 ## Options for custom and list
 
 `custom` takes these options after `shape` or `state`:

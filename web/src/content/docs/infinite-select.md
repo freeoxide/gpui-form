@@ -15,6 +15,8 @@ The field type implements `gpui_form::InfiniteSelect`, usually through a derive 
 #[gpui_form(component(infinite_select(searchable, max_depth = 3)))]
 ```
 
+Lower-level users can derive the same runtime contract from `gpui-form-component` or `gpui-form-component-derive`. The macro resolves whichever runtime crate your project depends on, including a renamed dependency.
+
 - `searchable` lets the user filter the options at each level.
 - `max_depth = N` sets the maximum depth of the tree.
 - `default = <expr>` seeds the initial value and the initial choices.

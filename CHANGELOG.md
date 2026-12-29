@@ -69,15 +69,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A project website in `web/`: landing page, docs, and this changelog, with
   `web` (checks) and `deploy-web` (Cloudflare) workflows.
-- A scheduled `cache-cleanup` workflow prunes Actions caches not accessed
-  for 72 hours (daily cron, plus manual dispatch that accepts a custom
-  window or 0 for a full purge), keeping the shared cache store from
-  growing toward the 10 GB repository cap. It reads the documented
-  `actions_caches` REST field, treats never-restored caches as stale,
-  and runs under a concurrency group with a 30-minute timeout.
+- A scheduled `cache-sweep` workflow deletes Actions caches unused for 3 days.
 
 ### Changed
 
+- The README is a short entry point. The user documentation lives at
+  [gpui-form.freeoxide.com/docs](https://gpui-form.freeoxide.com/docs/).
+- The publish workflow checks the registry first and builds only when a crate
+  version or its tag is missing.
+- macOS CI runs on Apple silicon, so the `forms-demo-macos` artifact is an
+  arm64 binary. A `ci-retry` workflow reruns jobs that never got a runner.
 - CI and publish now share one sccache build cache (GitHub Actions
   cache backend) across every compiling Linux and macOS job.
   `Swatinem/rust-cache` was removed from the publish workflow because its

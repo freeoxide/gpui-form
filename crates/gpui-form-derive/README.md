@@ -2,7 +2,7 @@
 
 Procedural macros behind the `gpui-form` ecosystem.
 
-Most users should depend on [`gpui-form`](../gpui-form/README.md) and derive
+Most users should depend on [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) and derive
 from the facade crate. Use this crate directly when you want the proc-macro
 layer without the facade's runtime and metadata re-exports.
 
@@ -13,7 +13,7 @@ layer without the facade's runtime and metadata re-exports.
 - `#[derive(CustomComponentState)]`
 
 `#[derive(InfiniteSelect)]` does not live in this crate. It is provided by
-[`gpui-form-component-derive`](../gpui-form-component-derive/README.md) and
+[`gpui-form-component-derive`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-component-derive/README.md) and
 re-exported by the facade as `gpui_form::InfiniteSelect`.
 
 ## `#[derive(GpuiForm)]`
@@ -171,15 +171,15 @@ Behavior notes:
   the patch holds one `Option<holder-field-type>` slot per non-skipped field
   (`between`/`is_empty`/`changed_fields`/`apply_to`; with the derive crate's
   `serde` feature it also serializes as the PATCH tri-state). Holders stay
-  plain data — all state lives on the facade. See the root README
-  §Saving, Restoring, and Dirty Tracking
+  plain data — all state lives on the facade. See
+  [Form state](https://gpui-form.freeoxide.com/docs/form-state/) and [Save and restore](https://gpui-form.freeoxide.com/docs/persistence/)
 - koruma-enabled forms (any route: struct-level `#[gpui_form(koruma)]` or
   field-level `#[koruma(...)]` attrs) additionally gain typed error access:
   `holder.validate_fields()` returns a `<Name>FormFieldErrors` map re-keying
   koruma's typed per-field error structs by `<Name>FormPath`, with
   `error_for(&path)`, per-field `issue_keys()` (`validation.*` keys), typed
   accessors, and the `gpui_form::core::FormFieldErrors` trait for generic
-  code. See the root README §Validation With Koruma
+  code. See [Validation](https://gpui-form.freeoxide.com/docs/validation/)
 - `section`, `label`, `description`, `placeholder`, and `width` are
   **metadata-only** layout hints. They do not change generated form rendering;
   they attach a `FieldLayout` to each emitted `FieldVariant` so downstream
@@ -221,8 +221,8 @@ Behavior notes for the newer surfaces:
 - `custom(...)` introspection: `display_name`, `clearable`, repeatable
   `import = "..."`, `render_hint = default|component_new|placeholder|wrapper`,
   and `wrapper = <path>` (implies `wrapper` hint when unset) record a
-  `CustomComponentBehaviour` on the schema variant. See the root README
-  §Custom Components.
+  `CustomComponentBehaviour` on the schema variant. See
+  [Custom components](https://gpui-form.freeoxide.com/docs/custom-components/).
 - Generated `into_original` carries
   `#[allow(clippy::too_many_arguments, reason = "form reconstruction takes each skipped source field from its application owner")]`.
 
@@ -323,15 +323,15 @@ Scope notes: the holder with `#[gpui_form(skip)]` fields round-trips through
 serde on its own, but cannot fully reconstruct the source struct via
 `into_original` (skipped values are absent from the holder). Per-field/struct
 serde passthrough is `#[gpui_form(serde(...))]` (see Supporting field
-attributes above and the root README §Serde passthrough): keys land on the
+attributes above and [Save and restore](https://gpui-form.freeoxide.com/docs/persistence/)): keys land on the
 holder, and `<Name>FormPatch` mirrors wire keys/`skip*`/`bound`, adapts
 `with`/`*_with`, and round-trips the `Some(None)` tri-state ("holder-only" in
 the error messages names the holder-type trap for paths like `default`/`with`).
 
 ## Most Users Should Use Instead
 
-- [`gpui-form`](../gpui-form/README.md) for the main facade
-- [`gpui-form-component-derive`](../gpui-form-component-derive/README.md) for
+- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for the main facade
+- [`gpui-form-component-derive`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-component-derive/README.md) for
   `#[derive(InfiniteSelect)]`
-- [`gpui-form-schema`](../gpui-form-schema/README.md) when you need metadata
+- [`gpui-form-schema`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-schema/README.md) when you need metadata
   rather than derives

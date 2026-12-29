@@ -1,6 +1,6 @@
 # Feature backlog
 
-Status: **living** — candidate and shipped features for `gpui-form` work. Shipped items are marked inline. The state/validation/submission subset has an executable delivery plan in [`form-feature-parity-plan.md`](form-feature-parity-plan.md). Everything that still needs a breaking-API decision or human design sign-off is collected in [`remaining-work-plan.md`](remaining-work-plan.md) — items below marked "shipped" link there for their remainders.
+Status: **living** — candidate and shipped features for `gpui-form` work. Shipped items are marked inline. The decisions behind the state, validation, and submission subset are in [`form-feature-parity-plan.md`](form-feature-parity-plan.md). Everything that still needs a breaking-API decision or human design sign-off is collected in [`remaining-work-plan.md`](remaining-work-plan.md) — items below marked "shipped" link there for their remainders.
 
 ## Scope boundary
 
@@ -57,8 +57,7 @@ state.diff_against(&initial_holder);
 > any `address...` path to the nested slot, and `<field>_errors()` re-keys
 > into the nested form's own error map for the inner validator kinds.
 > Value-only: the group renders no leaf control; rendering is app- or
-> prototyping-authored. Worked example: root `README.md` §Nested Forms and
-> Repeated Fields.
+> prototyping-authored. Worked example: `web/src/content/docs/nested-and-lists.md`.
 
 Support composing generated forms from other generated forms.
 
@@ -104,7 +103,7 @@ Key design questions:
 > Remaining (per-item `Entity` management and fallible element conversion /
 > `ConversionError.index` population) lives in
 > [`remaining-work-plan.md`](remaining-work-plan.md) §7–8. Worked example:
-> root `README.md` §Nested Forms and Repeated Fields.
+> `web/src/content/docs/nested-and-lists.md`.
 
 Support editable collections such as `Vec<T>`.
 
@@ -202,8 +201,7 @@ Key design questions:
 > `<field>_item_errors(index)` / `<field>_failing_items()`. The facade adds
 > `validate_field(&path)` (whole-form run, per-field result). Precise inner
 > issue-key granularity for nested/newtype slots remains a minor item in
-> [`remaining-work-plan.md`](remaining-work-plan.md). Worked example: root
-> `README.md` §Validation With Koruma.
+> [`remaining-work-plan.md`](remaining-work-plan.md). Worked example: `web/src/content/docs/validation.md`.
 
 Koruma integration already mirrors validator attributes onto generated value
 holders. The next step is better generated error access for UI code.
@@ -235,8 +233,7 @@ so callers do not have to match validation output with ad hoc strings.
 > `is_valid` (see the M1 field-level state notes), and
 > `AsyncFieldValidation<H>` is the executor-free async per-field validation
 > contract (`validate(async_fn = ...)` parses and records metadata only in
-> this milestone). Worked example: root `README.md` §Submit Lifecycle and
-> Live Validation.
+> this milestone). Worked example: `web/src/content/docs/submit.md`.
 
 Add optional headless workflow state for common submit flows.
 
@@ -286,7 +283,7 @@ hand-built multi-segment paths via `<Name>FormPath::new(&["a", "b"])` still work
 > facade accessors `patch()` / `changed_fields()` / `is_field_dirty(path)`.
 > Under the derive crate's `serde` feature the patch serializes as the PATCH
 > tri-state (absent = unchanged, `null` = cleared, value = set). Worked
-> example: root `README.md` §Saving, Restoring, and Dirty Tracking.
+> example: `web/src/content/docs/persistence.md`.
 
 Generate changed-field output from a holder and a baseline.
 
@@ -311,8 +308,7 @@ events.
 > patch by `touched_fields()` covers "edit screens that only send touched
 > fields". A separate `#[gpui_form(partial_holder)]` type is therefore NOT
 > generated (feature-parity plan decision D10 and rejection 10); the
-> `t!`-friendly worked example lives in the root `README.md` §Saving,
-> Restoring, and Dirty Tracking.
+> `t!`-friendly worked example lives in `web/src/content/docs/persistence.md`.
 
 Generate an optional-field holder for partial updates.
 
@@ -344,7 +340,7 @@ Useful workflows:
 > `GpuiFormShape::step_names()` / `fields_for_step(step)` on the inventory
 > shape. Sibling layout hints shipped alongside: `disabled`, `collapsible`,
 > `columns = N` (`N >= 1`). Wizard navigation/rendering stays app-owned.
-> Worked example: root `README.md` §Layout and Section Hints.
+> Worked example: `web/src/content/docs/layout-hints.md`.
 
 Add headless grouping for multi-step forms.
 
@@ -371,8 +367,7 @@ and per-step validation.
 > through const builders), existence-checked at derive time. Prototyping
 > scaffolds consume it for reset-on-parent-change placeholders (holder-value
 > resets wired into the parent's generated change handling); widget re-sync
-> and conditional loading stay app-authored. Worked example: root
-> `README.md` §Field Dependencies and Conditional Requiredness.
+> and conditional loading stay app-authored. Worked example: `web/src/content/docs/dependencies.md`.
 
 Represent relationships between fields without owning the UI behavior.
 
@@ -422,7 +417,7 @@ field paths are the likely foundation.
 > registers (single metadata source; no `inventory` feature needed for the
 > export), round-trips through serde with no feature flag, and
 > `gpui-form-prototyping-core`'s `schema_markdown` renders it for docs.
-> Worked example: root `README.md` §Schema Export.
+> Worked example: `web/src/content/docs/schema-export.md`.
 
 Export a structured description of a form's fields, component kinds, defaults,
 validation metadata, sections, steps, and custom component hints.
@@ -445,7 +440,7 @@ runtime.
 > holder only; `<Name>FormPatch` mirrors wire keys only
 > (`rename`/`alias`/`rename_all`/`deny_unknown_fields`). `flatten`,
 > `transparent`, `crate`, serde-on-`skip`, and serde-without-`component(...)`
-> are compile errors. Worked example: root `README.md` §Serde passthrough.
+> are compile errors. Worked example: `web/src/content/docs/persistence.md`.
 
 If holder persistence is added, allow generated holder fields to preserve
 serialization customizations.
@@ -468,8 +463,7 @@ messages.
 > on the schema and consumed by prototyping placeholders/imports/wrapping.
 > `ComponentsBehaviour::Custom(CustomComponentBehaviour)` replaced the old
 > unit variant (0.x minor). Shapes may also set the defaulted trait consts
-> `CustomComponentShape::{DISPLAY_NAME, CLEARABLE}`. Worked example: root
-> `README.md` §Custom component introspection.
+> `CustomComponentShape::{DISPLAY_NAME, CLEARABLE}`. Worked example: `web/src/content/docs/custom-components.md`.
 
 Expose richer metadata for `component(custom(...))` so prototyping can emit
 better placeholders.
@@ -537,7 +531,7 @@ pub price: rust_decimal::Decimal,
 > `gpui_form::text` pure slug/UUID helpers plus `SlugValidation` /
 > `UuidValidation` koruma validators behind the `koruma` feature; email/URL
 > are canonical koruma-collection validators (`EmailValidation` /
-> `UrlValidation`) with guidance in the root README — no hand-rolled parsers
+> `UrlValidation`) with guidance in the docs — no hand-rolled parsers
 > in core. Further cross-field rule shapes remain in
 > [`remaining-work-plan.md`](remaining-work-plan.md) §10.
 

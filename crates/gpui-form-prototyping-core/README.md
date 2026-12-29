@@ -6,7 +6,7 @@ Use this crate when you want to generate GPUI form code from the metadata
 emitted by `#[derive(GpuiForm)]` instead of wiring forms by hand.
 
 Most application code should still start with
-[`gpui-form`](../gpui-form/README.md).
+[`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md).
 
 ## Quick Example
 
@@ -51,7 +51,7 @@ for shape in inventory::iter::<GpuiFormShape>() {
 
 ## Example Workflow
 
-The workspace example in [`examples/prototyping`](../../examples/prototyping)
+The workspace example in [`examples/prototyping`](https://github.com/freeoxide/gpui-form/tree/master/examples/prototyping)
 shows the normal flow:
 
 1. enable `gpui-form`'s `inventory` feature
@@ -146,6 +146,6 @@ generated (or hand-written) consumer.
 
 ## Most Users Should Use Instead
 
-- [`gpui-form`](../gpui-form/README.md) for hand-written forms plus derives
-- [`gpui-form-schema`](../gpui-form-schema/README.md) if you only need the
+- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for hand-written forms plus derives
+- [`gpui-form-schema`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-schema/README.md) if you only need the
   metadata layer

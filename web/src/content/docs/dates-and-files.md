@@ -5,7 +5,7 @@ group: Fields
 order: 8
 ---
 
-Derived forms use attributes for the `file_picker` and `date_picker` fields. Manual code uses the `gpui_form::file_picker` and `gpui_form::date_picker` modules.
+Derived forms use attributes for the `file_picker` and `date_picker` fields. Manual code uses the `gpui_form::file_picker` and `gpui_form::date_picker` modules, also reachable as `gpui_form::runtime::file_picker` and `gpui_form::runtime::date_picker`.
 
 ## Field attributes
 
@@ -51,7 +51,7 @@ The picker uses GPUI's `PathPromptOptions` and renders with `gpui-kit` buttons, 
 
 ### Localization
 
-The placeholder, prompt, browse label, drop dialog, and selected-count text resolve through `rust-i18n`. The built-in text ships for `en`, `fr-FR`, and `zh-CN` and follows the locale managed through `gpui_form::i18n`. Text passed to the builder methods is used as given. See [Localization](/docs/localization/).
+The placeholder, prompt, browse label, dropped-dialog error, and selected-count text resolve through `rust-i18n`. The built-in text ships for `en`, `fr-FR`, and `zh-CN` and follows the locale managed through `gpui_form::i18n`. Text passed to the builder methods is used as given. See [Localization](/docs/localization/).
 
 ## Date picker
 
@@ -95,7 +95,7 @@ pub end: Option<chrono::NaiveDate>,
 
 The literal and expression forms follow these rules:
 
-- ISO literals use the form `"YYYY-MM-DD"`. The derive validates them strictly, including leap years.
+- ISO literals use the form `"YYYY-MM-DD"`. The derive validates them strictly, including leap years. It passes them to `.min_date(...)` and `.max_date(...)` through `gpui_form::runtime::date_picker::civil_date(y, m, d)`.
 - When both bounds are literals, a `min` later than `max` is a compile error.
 - Any other expression is passed through unchanged. It must evaluate to a `jiff::civil::Date`, and the builders also accept `Option<Date>`. An expression such as `jiff::civil::date(2026, 12, 31)` needs `jiff` as a direct dependency of your crate.
 

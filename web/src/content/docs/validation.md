@@ -87,10 +87,11 @@ The derive generates these items:
 > [!NOTE] On master, not in 0.11
 > The `gpui_form::text` validators and the `koruma` facade feature ship in the next release. Track master to use them today.
 
-`gpui_form::text` has pure slug and UUID helpers with no extra dependencies. `gpui-form-core` exposes the same `text` module.
+`gpui_form::text` has pure slug and UUID helpers with no extra dependencies. `gpui-form-core` exposes the same `text` module, with its own `koruma` feature for the validators.
 
 - `is_valid_slug(value)` checks `[a-z0-9]+(-[a-z0-9]+)*`. It rejects empty strings, leading or trailing `-`, `--`, uppercase, spaces, underscores, and non-ASCII characters.
 - `is_valid_uuid(value)` checks a canonical hyphenated UUID in the 8-4-4-4-12 form.
+- The four `validate_*` helpers take `Option<&str>`.
 - `validate_optional_slug` and `validate_optional_uuid` accept `None` and an empty string. `validate_required_slug` and `validate_required_uuid` reject both.
 
 Without Koruma, call these helpers directly. With the `koruma` feature on the facade, the same rules are Koruma validators, `SlugValidation` and `UuidValidation`. Enable the feature in `Cargo.toml`:

@@ -19,11 +19,17 @@ documentation directly.
 
 ## Documentation Sources
 
-The repository root `README.md` (single source) carries install snippets,
-component syntax details, and the full feature sections: phone validation,
-Koruma validation, localization, form-state persistence, typed field paths,
-custom components, file/date picker runtime, and prototyping. Reference those
-sections by name instead of transcribing them.
+The docs pages are the canonical user documentation. Read them at
+`https://gpui-form.freeoxide.com/docs/<page>/`, or in a checkout of the
+repository under `web/src/content/docs/<page>.md`. They carry the install
+snippets, component syntax and every feature, and they mark what is on
+`master` only. Link to a page instead of transcribing it.
+
+Pages: `introduction`, `installation`, `quick-start`, `components`,
+`layout-hints`, `phone-input`, `infinite-select`, `dates-and-files`,
+`custom-components`, `nested-and-lists`, `validation`, `form-state`,
+`field-paths`, `submit`, `persistence`, `dependencies`, `localization`,
+`schema-export`, `prototyping`, `examples`, `crates`.
 
 - `references/api-map.md`: facade import map, component/attribute inventory,
   generated names, and pattern skeletons.
@@ -87,7 +93,7 @@ sections by name instead of transcribing them.
   pairs in item order — collect it if you need a `Vec`) / typed-index `error_for`.
 - `list(item = custom(shape = ..., component = ...))` for custom items.
 
-Full syntax inventory: root `README.md` §Component Syntax, or
+Full syntax inventory: <https://gpui-form.freeoxide.com/docs/components/>, or
 `references/api-map.md`.
 
 ## Common Patterns
@@ -194,16 +200,17 @@ the value layer (`validation.phone_number`; bare form validates globally;
 required `String` fields reject blank present values). Without koruma there is
 no value-layer phone validator — metadata plus the draft gate only. A flat
 `#[koruma(nested)]` cannot share a field with `phone_input` or `required_if`.
-Details: root `README.md` §Phone Number Validation.
+Details: <https://gpui-form.freeoxide.com/docs/phone-input/>.
 
-### Text validation (`koruma` feature)
+### Text validation (`koruma` feature, `master` only)
 
 `gpui_form::text` pure helpers (`is_valid_slug`, `validate_optional_slug`,
 `validate_required_slug`, `is_valid_uuid`, `validate_optional_uuid`,
 `validate_required_uuid`) plus `SlugValidation`/`UuidValidation` koruma
 validators behind the facade `koruma` feature. Email/URL are canonical
 koruma-collection attrs (`EmailValidation`/`UrlValidation`; consumer enables
-koruma-collection `email`/`url`). Details: root `README.md` §Text validation.
+koruma-collection `email`/`url`). Details:
+<https://gpui-form.freeoxide.com/docs/validation/>.
 
 ### Serde and dirty tracking (`serde` feature)
 
@@ -230,8 +237,9 @@ composes `FormState` + `gpui_form::TouchedFields` and exposes `touch`,
 non-skipped field; `Some(None)` = changed-to-cleared). Reset semantics:
 `reset_to_baseline()` clears touched, `reset_to_baseline_keeping_touched()`
 and `sync_baseline()` keep it. Call `touch(&path)` from app-authored blur or
-change handlers — the derive does not wire events. Details: root `README.md`
-§Saving, Restoring, and Dirty Tracking.
+change handlers — the derive does not wire events. Details:
+<https://gpui-form.freeoxide.com/docs/persistence/> and
+<https://gpui-form.freeoxide.com/docs/form-state/>.
 
 ### Nested forms and repeated fields
 
@@ -264,8 +272,8 @@ the same field. `required_if` constraints: the target's holder field stores
 `Option<bool>` (required when `Some(true)` — an explicit off does not
 require), or another `Option<T>` (required when set). A `required_if` field
 never also gets the synthetic unconditional required rule, and its failures
-reuse the `validation.required` locale key. Details: root `README.md`
-§Field Dependencies and Conditional Requiredness.
+reuse the `validation.required` locale key. Details:
+<https://gpui-form.freeoxide.com/docs/dependencies/>.
 
 ### Typed field paths
 
@@ -285,8 +293,8 @@ Koruma forms also gain path-keyed error access:
 `holder.validate_fields()` →
 `errors.error_for(&<Name>FormPath::field())` with per-field `issue_keys()`
 (`validation.*` keys; inner newtype/nested failures report
-`validation.invalid`). Details: root `README.md` §Typed Field Paths and
-§Validation With Koruma.
+`validation.invalid`). Details: <https://gpui-form.freeoxide.com/docs/field-paths/>
+and <https://gpui-form.freeoxide.com/docs/validation/>.
 
 ### Submit lifecycle and live validation
 
@@ -305,8 +313,7 @@ validation should refresh, read `state.is_valid()` anywhere (never lies),
 manual escape; resets invalidate, `sync_baseline()` does not. Async
 validation is contract-only (`gpui_form::AsyncFieldValidation`) — the
 `validate(async_fn = ...)` attribute parses/records metadata but nothing
-executes it yet. Details: root `README.md` §Submit Lifecycle and Live
-Validation.
+executes it yet. Details: <https://gpui-form.freeoxide.com/docs/submit/>.
 
 ### Localization (rust-i18n 4)
 
@@ -319,8 +326,8 @@ runtime copy ships en/fr-FR/zh-CN. `#[gpui_form(koruma(fluent))]` and
 `#[select_item(fluent)]` resolve `<form>.<field>_label`, `validation.<kind>`,
 and `<enum>.<variant>` keys through the app's own locales, falling back to
 humanized keys or variant names. `t!` returns `Cow<str>` — deref rather than
-calling unstable `str` methods. Details: root `README.md` §Localization
-(rust-i18n).
+calling unstable `str` methods. Details:
+<https://gpui-form.freeoxide.com/docs/localization/>.
 
 ### Layout and section hints
 
@@ -332,5 +339,5 @@ order-preserving; wizard steps project via `FormSchema::steps()` /
 `#[gpui_form(skip)]` fields are ignored. Prototyping groups by `section`,
 prefers `label`, emits `description` where it already produces help text,
 honours nested `disabled`/`collapsible`, and the width enum is re-exported
-as `gpui_form::LayoutWidth`. Details: root `README.md` §Layout and Section
-Hints.
+as `gpui_form::LayoutWidth`. Details:
+<https://gpui-form.freeoxide.com/docs/layout-hints/>.

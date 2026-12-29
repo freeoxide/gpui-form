@@ -42,7 +42,7 @@ Most users depend only on the facade crate, `freeoxide-gpui-form`. Its library n
 
 ## Repository
 
-[freeoxide/gpui-form](https://github.com/freeoxide/gpui-form) is the canonical repository for this project. It is separate from the original [stayhydated/gpui-form](https://github.com/stayhydated/gpui-form), whose history diverged in August 2026. Report issues and send contributions to this repository, on `master`.
+[freeoxide/gpui-form](https://github.com/freeoxide/gpui-form) is the canonical repository for this project. It is separate from the original [stayhydated/gpui-form](https://github.com/stayhydated/gpui-form). The histories diverged in August 2026 and are not synced. Take releases from this repository, and send issues and contributions here, on `master`.
 
 ## Where to go next
 

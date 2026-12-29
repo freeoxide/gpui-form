@@ -3,7 +3,8 @@
 Use this reference for application code that consumes `gpui-form`. It maps the
 public API surface: facade imports, component/attribute inventory, generated
 names, and pattern skeletons. Install snippets and full worked examples live in
-the repository root `README.md` (single source) — do not transcribe them here.
+the docs pages at `https://gpui-form.freeoxide.com/docs/<page>/` (source:
+`web/src/content/docs/<page>.md`). Do not transcribe them here.
 
 ## Compatibility
 
@@ -15,11 +16,12 @@ the repository root `README.md` (single source) — do not transcribe them here.
 `master` additionally tracks workspace `jiff` 1.0 and MSRV Rust 1.95.
 
 Install from crates.io: `freeoxide-gpui-form = "0.11"` (the package publishes under the `freeoxide-` names; the lib stays `gpui_form`, so imports are `use gpui_form::...`).
-The crates.io `gpui-form` package is the upstream `freeoxide/gpui-form`
-lineage, not this fork. Optional additive features: `inventory`, `serde`,
-`phone`, `koruma` (enables `gpui_form::text::{SlugValidation, UuidValidation}`;
-see the facade README feature list or root `README.md` §Installation /
-§Feature flags).
+The crates.io `gpui-form` package belongs to the original `stayhydated/gpui-form`
+project, not this one. Optional additive features: `inventory`, `serde`,
+`phone`, and `koruma` (`master` only; enables
+`gpui_form::text::{SlugValidation, UuidValidation}`). See
+<https://gpui-form.freeoxide.com/docs/installation/>, which also covers the yanked
+`koruma-derive-core` 0.9.0 that stops new lockfiles from resolving.
 
 ## Facade Imports
 
@@ -124,8 +126,9 @@ generated form rendering. `label` defaults to the field name at consumption
 time; `width` is a hint, not a layout engine (enum re-exported as
 `gpui_form::LayoutWidth`). Wizard steps project without reordering via
 `FormSchema::steps()` / `fields_for_step(step)` (and
-`GpuiFormShape::step_names()` / `fields_for_step(step)`). Details: root
-`README.md` §Component Syntax and §Layout and Section Hints.
+`GpuiFormShape::step_names()` / `fields_for_step(step)`). Details:
+<https://gpui-form.freeoxide.com/docs/components/> and
+<https://gpui-form.freeoxide.com/docs/layout-hints/>.
 
 ## Component Selection
 
@@ -159,7 +162,8 @@ all three forms (bare / `country = <field>` / `region = "US"`) enforce at the
 value layer too (`validation.phone_number`; bare = global; required `String`
 fields reject blank present values); without koruma there is no value-layer
 phone validator. A flat `#[koruma(nested)]` cannot share a field with
-`phone_input` or `required_if`. Details: root `README.md` §Phone Number Validation.
+`phone_input` or `required_if`. Details:
+<https://gpui-form.freeoxide.com/docs/phone-input/>.
 
 Text domains: pure slug/UUID helpers at `gpui_form::text`
 (`is_valid_slug`, `validate_optional_slug`, `validate_required_slug`,
@@ -167,7 +171,8 @@ Text domains: pure slug/UUID helpers at `gpui_form::text`
 `SlugValidation`/`UuidValidation` koruma validators behind the `koruma`
 feature. Email/URL stay canonical koruma-collection attrs
 (`EmailValidation`/`UrlValidation`, consumer features `email`/`url`).
-Details: root `README.md` §Text validation.
+These are on `master` only. Details:
+<https://gpui-form.freeoxide.com/docs/validation/>.
 
 ## Generated Names
 
@@ -225,9 +230,9 @@ feature needed, and serde round-trips with no flag.
 
 ```rust
 use gpui_form::SelectItem;
-use strum::EnumIter;
+use strum::{Display, EnumIter};
 
-#[derive(Clone, Debug, Default, EnumIter, PartialEq, SelectItem)]
+#[derive(Clone, Debug, Default, Display, EnumIter, PartialEq, SelectItem)]
 pub enum Country {
     #[default]
     UnitedStates,
@@ -266,7 +271,7 @@ pub struct LocationForm {
 
 The enum tree must implement `PartialEq`. Helper state is available from
 `gpui_form::infinite_select`. Runtime details (events, key paths, path
-errors): root `README.md` §Infinite Select Runtime.
+errors): <https://gpui-form.freeoxide.com/docs/infinite-select/>.
 
 ## Type Conversion Pattern
 
@@ -284,7 +289,8 @@ wrappers. Skeleton:
 pub birth_date: Option<Timestamp>,
 ```
 
-Full examples: root `README.md` §Date Conversion and §Component Syntax.
+Full examples: <https://gpui-form.freeoxide.com/docs/dates-and-files/> and
+<https://gpui-form.freeoxide.com/docs/components/>.
 
 ## Custom Component Patterns
 
@@ -308,16 +314,16 @@ Value-bound custom widgets implement
 `display_name`, `clearable`, repeatable `import = "..."`,
 `render_hint = default|component_new|placeholder|wrapper`, `wrapper = <path>`;
 shapes may also set the defaulted trait consts
-`CustomComponentShape::{DISPLAY_NAME, CLEARABLE}`. Full examples: root
-`README.md` §Custom Components.
+`CustomComponentShape::{DISPLAY_NAME, CLEARABLE}`. Full examples:
+<https://gpui-form.freeoxide.com/docs/custom-components/>.
 
 ## Form-State Persistence and Dirty Tracking Pattern
 
 Enable the `serde` feature to make generated holders saveable/restorable and
 to use `gpui_form::FormState` for dirty tracking. The feature adds
-`Serialize`, `Deserialize`, and `PartialEq` to the generated
-`...FormValueHolder` (and the PATCH tri-state serde form of
-`<Name>FormPatch`). `FormState` itself is available unconditionally; only
+`Serialize` and `Deserialize` to the generated `...FormValueHolder` (and the
+PATCH tri-state serde form of `<Name>FormPatch`). The holder always derives
+`PartialEq`. `FormState` itself is available unconditionally; only
 the holder serde derives need the feature. Scope: holder data only (no
 runtime UI state), boolean-level dirty/diff on `FormState` itself, holders
 with `#[gpui_form(skip)]` fields round-trip through serde but cannot fully
@@ -332,8 +338,9 @@ list ops), `is_field_dirty(path)`, `changed_fields()`, `reset_field(&path)`,
 koruma-facade `validate_field(&path)`, `patch()` — use the generated
 `<Name>FormState` facade, which composes `FormState` +
 `gpui_form::TouchedFields`; call `touch(&path)` from app-authored blur/change
-handlers. Worked example: root `README.md` §Saving, Restoring, and Dirty
-Tracking.
+handlers. Worked examples:
+<https://gpui-form.freeoxide.com/docs/persistence/> and
+<https://gpui-form.freeoxide.com/docs/form-state/>.
 
 ## Typed Field Paths Pattern
 
@@ -354,8 +361,9 @@ appender `fn <field>(self)`, list fields get `<field>_root()` plus
 forms pair the paths with typed error access:
 `holder.validate_fields()` → `errors.error_for(&path)` →
 `field_error.issue_keys()` (`validation.*` keys; inner newtype/nested
-failures report `validation.invalid`). Worked example: root `README.md`
-§Typed Field Paths and §Validation With Koruma.
+failures report `validation.invalid`). Worked examples:
+<https://gpui-form.freeoxide.com/docs/field-paths/> and
+<https://gpui-form.freeoxide.com/docs/validation/>.
 
 ## Submit Lifecycle and Live Validation Pattern
 
@@ -403,8 +411,8 @@ or post-`abandon()`) are ignored via the generation guard; `set_error`/
 `clear_error` inject server-side errors without rewriting terminal
 verdicts. Async checks implement `gpui_form::AsyncFieldValidation<Holder>`
 (one impl per form, `Ok(())` for unhandled fields); debounce and
-latest-wins cancellation are app-owned. Worked example: root `README.md`
-§Submit Lifecycle and Live Validation.
+latest-wins cancellation are app-owned. Worked example:
+<https://gpui-form.freeoxide.com/docs/submit/>.
 
 ## Field Dependencies and Conditional Requiredness Pattern
 
@@ -457,5 +465,5 @@ the controlling sibling holds `bool` (required when `true`), `Option<bool>`
 (required when `Some(true)`), or another `Option<T>` (required when set); a
 `required_if` field never also gets the synthetic unconditional
 `RequiredValidation`. The pure predicate behind the desugaring is
-`gpui_form::required_when`. Worked example: root `README.md` §Field
-Dependencies and Conditional Requiredness.
+`gpui_form::required_when`. Worked example:
+<https://gpui-form.freeoxide.com/docs/dependencies/>.

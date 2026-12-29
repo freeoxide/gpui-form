@@ -186,3 +186,4 @@ Holder list methods follow `Vec` semantics and panic on out-of-bounds indices:
 - Only `Vec<T>` is supported. `Vec<Option<T>>` with `list(item = nested)` is rejected at derive time. The item type must be a named struct.
 - No per-item `Entity` values are generated for list or nested items. Rows are written by the app or by the prototyping scaffold. The scaffold emits list rows with Add, Remove, Move Up, and Move Down buttons.
 - Fallible element conversion is not populated yet. The `index` field of `<Name>FormValueHolderConversionError` is always `None`.
+- Per-item entities and fallible element conversion are open design items in the [remaining work plan](https://github.com/freeoxide/gpui-form/blob/master/docs/remaining-work-plan.md).

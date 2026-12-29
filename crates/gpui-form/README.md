@@ -31,18 +31,17 @@ freeoxide-gpui-form = "0.11"
 
 ## Feature Flags
 
-- `derive` (default): the `GpuiForm`, `SelectItem`, and `CustomComponentState` proc macros.
+- `derive` (default): the `GpuiForm`, `SelectItem`, `CustomComponentState`, and `InfiniteSelect` proc macros.
 - `inventory`: register `GpuiFormShape` metadata for prototyping and code generation.
 - `phone`: parser-backed phone-number validation helpers (`gpui_form::phone`).
-- `koruma`: `gpui_form::text::{SlugValidation, UuidValidation}` validators.
+- `koruma` (`master` only): `gpui_form::text::{SlugValidation, UuidValidation}` validators.
 - `serde`: `Serialize`/`Deserialize` on generated value holders, for persistence and dirty tracking.
 
 ## Documentation
 
-Full documentation — quick start, component syntax, phone and Koruma
-validation, localization, form-state persistence, runtime helpers, custom
-components, prototyping — lives in the repository
-[root `README.md`](../../README.md). Agent-oriented usage guidance is hosted at
-[`.agents/skills/use-gpui-form`](../../.agents/skills/use-gpui-form/SKILL.md)
-(API map: [`references/api-map.md`](../../.agents/skills/use-gpui-form/references/api-map.md)).
-Runnable examples are indexed in [`examples/README.md`](../../examples/README.md).
+- [Quick start](https://gpui-form.freeoxide.com/docs/quick-start/)
+- [Installation](https://gpui-form.freeoxide.com/docs/installation/)
+- [Component reference](https://gpui-form.freeoxide.com/docs/components/)
+- [All documentation](https://gpui-form.freeoxide.com/docs/introduction/)
+- [Runnable examples](https://github.com/freeoxide/gpui-form/blob/master/examples/README.md)
+- Agent-oriented usage guidance: [`use-gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/.agents/skills/use-gpui-form/SKILL.md)

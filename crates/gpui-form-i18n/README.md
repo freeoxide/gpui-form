@@ -3,7 +3,7 @@
 GPUI global-state i18n bridge for the `gpui-form` workspace, backed by
 [`rust-i18n`](https://crates.io/crates/rust-i18n).
 
-Most application users should depend on [`gpui-form`](../gpui-form) instead
+Most application users should depend on [`gpui-form`](https://github.com/freeoxide/gpui-form/tree/master/crates/gpui-form) instead
 and consume i18n through `gpui_form` re-exports; this crate is the shared
 locale plumbing underneath it.
 

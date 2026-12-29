@@ -2,7 +2,7 @@
 
 GPUI-facing runtime helpers for the `gpui-form` ecosystem.
 
-Most applications should use [`gpui-form`](../gpui-form/README.md), which
+Most applications should use [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md), which
 re-exports this crate as `gpui_form::runtime`. Depend on this crate directly
 when you want the runtime implementation layer without the facade.
 
@@ -12,7 +12,7 @@ when you want the runtime implementation layer without the facade.
 - `date_picker`: localized runtime state and element wrapper for calendar date input
 - `file_picker`: native GPUI path selection rendered with `gpui-kit` controls
 - `custom`: the runtime contract for user-defined component state
-- `i18n`: re-exports of the [`gpui-form-i18n`](../gpui-form-i18n/README.md)
+- `i18n`: re-exports of the [`gpui-form-i18n`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-i18n/README.md)
   bridge (`init`, `change_locale`, `localize_message`, ...) that the facade
   exposes as `gpui_form::i18n`
 
@@ -25,7 +25,7 @@ helpers those derives target.
 
 If you want the derive without the full facade, either enable this crate's
 `derive` feature or pair it with
-[`gpui-form-component-derive`](../gpui-form-component-derive/README.md). The
+[`gpui-form-component-derive`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-component-derive/README.md). The
 proc macro resolves either `gpui-form` or `gpui-form-component`
 automatically, so direct users do not need a dependency rename.
 
@@ -154,7 +154,7 @@ Manual forms can use `DateRangePickerState`, `DateRangePicker`, and
 calendar popover. Generated `component(date_picker)` fields remain single-date
 fields.
 Most application code should still go through
-[`gpui-form`](../gpui-form/README.md) instead of depending on this crate
+[`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) instead of depending on this crate
 directly.
 
 ## File Picker
@@ -233,15 +233,15 @@ consts — `const DISPLAY_NAME: Option<&'static str> = None` and
 `const CLEARABLE: bool = false` (next to `COMPONENT_PATH`) — so a shape can
 declare its display name / clearability once. Per-field recording for schema
 and prototyping still goes through `component(custom(display_name = "...",
-clearable, ...))`; see the root README §Custom Components.
+clearable, ...))`; see [Custom components](https://gpui-form.freeoxide.com/docs/custom-components/).
 
 ## Most Users Should Use Instead
 
-- [`gpui-form`](../gpui-form/README.md) for the public facade
-- [`gpui-form-component-derive`](../gpui-form-component-derive/README.md) when
+- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for the public facade
+- [`gpui-form-component-derive`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-component-derive/README.md) when
   you want only the `InfiniteSelect` derive plus this runtime layer
 - [`gpui-kit`](https://github.com/longbridge/gpui-kit) for the
   upstream date-picker widget and other base components
-- [`gpui-form-schema`](../gpui-form-schema/README.md) for metadata and inventory
-- [`gpui-form-prototyping-core`](../gpui-form-prototyping-core/README.md) for
+- [`gpui-form-schema`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-schema/README.md) for metadata and inventory
+- [`gpui-form-prototyping-core`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-prototyping-core/README.md) for
   scaffold generation

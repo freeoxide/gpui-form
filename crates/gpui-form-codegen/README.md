@@ -16,13 +16,13 @@ for application code.
 Provides the shared support layer behind the workspace's form derives.
 
 If you are looking for the public derive API, start with
-[`gpui-form`](../gpui-form/README.md) or
-[`gpui-form-derive`](../gpui-form-derive/README.md) instead.
+[`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) or
+[`gpui-form-derive`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-derive/README.md) instead.
 
 ## Most Users Should Use Instead
 
-- [`gpui-form`](../gpui-form/README.md) for normal application development
-- [`gpui-form-derive`](../gpui-form-derive/README.md) for the public derive
+- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for normal application development
+- [`gpui-form-derive`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-derive/README.md) for the public derive
   crate
-- [`gpui-form-schema`](../gpui-form-schema/README.md) for metadata and
+- [`gpui-form-schema`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-schema/README.md) for metadata and
   inventory types

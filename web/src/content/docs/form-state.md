@@ -117,4 +117,10 @@ state.reset_field(&SettingsFormPath::username());
 - `reset_field()` resets the root field named by the path's first segment. Unknown paths do nothing.
 - `validate_field(&path)` exists only on Koruma facades, so the `Settings` form above does not have it. Koruma validates the whole form, so this runs the full check, caches the result as `validate()` does, and returns the error for the one field.
 
+On a Koruma form, such as `Signup` in [Validation](/docs/validation/), call it on the facade:
+
+```rust title="Validate one field"
+let err = state.validate_field(&SignupFormPath::username());
+```
+
 For validation, see [Validation](/docs/validation/). For saving and restoring state, see [Save and restore](/docs/persistence/).

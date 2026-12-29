@@ -4,7 +4,8 @@
 > list items, reorder, per-item touched/errors) are shipped. For current
 > status see [`docs/feature-backlog.md`](feature-backlog.md) and
 > [`docs/remaining-work-plan.md`](remaining-work-plan.md); the detail below is
-> retained as the historical plan.
+> retained as the historical plan. README and source line numbers in it are
+> from October 2026.
 
 Status: **living** — executable plan for closing the react-hook-form / TanStack
 Form feature gaps in `gpui-form` (state, validation, submission, field

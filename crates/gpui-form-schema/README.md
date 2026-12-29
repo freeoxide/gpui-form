@@ -2,7 +2,7 @@
 
 Shared schema and inventory metadata for the `gpui-form` ecosystem.
 
-Most applications should use [`gpui-form`](../gpui-form/README.md) instead.
+Most applications should use [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) instead.
 Use this crate directly when you are building tooling, runtime integrations, or
 prototyping flows around generated form metadata.
 
@@ -90,6 +90,6 @@ for shape in inventory::iter::<GpuiFormShape>() {
 
 ## Most Users Should Use Instead
 
-- [`gpui-form`](../gpui-form/README.md) for normal application development
-- [`gpui-form-prototyping-core`](../gpui-form-prototyping-core/README.md) for
+- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for normal application development
+- [`gpui-form-prototyping-core`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-prototyping-core/README.md) for
   scaffold generation over this metadata

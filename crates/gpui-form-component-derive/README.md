@@ -2,7 +2,7 @@
 
 Proc macros for the `InfiniteSelect` runtime surface.
 
-Most applications should use [`gpui-form`](../gpui-form/README.md), which
+Most applications should use [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md), which
 re-exports `#[derive(InfiniteSelect)]` as `gpui_form::InfiniteSelect`. Use this
 crate directly when you want only the infinite-select derive plus the runtime
 crate.
@@ -54,8 +54,8 @@ Behavior notes:
 
 ## Most Users Should Use Instead
 
-- [`gpui-form`](../gpui-form/README.md) for the public facade
-- [`gpui-form-component`](../gpui-form-component/README.md) for the runtime
+- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for the public facade
+- [`gpui-form-component`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-component/README.md) for the runtime
   state helpers targeted by the derive
-- [`gpui-form-derive`](../gpui-form-derive/README.md) for `GpuiForm`,
+- [`gpui-form-derive`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-derive/README.md) for `GpuiForm`,
   `SelectItem`, and `CustomComponentState`

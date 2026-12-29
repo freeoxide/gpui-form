@@ -54,13 +54,13 @@ Before editing, classify the change:
 
 1. **Find the surface in the workspace map.** Use its audience label to decide
    how much public explanation the change needs.
-2. **Place documentation by content, not by crate audience.** README files are
-   always user-facing. Internal design belongs in the matching
-   `docs/ARCHITECTURE.md`.
+2. **Place documentation by content, not by crate audience.** User
+   documentation belongs in `web/src/content/docs`. Internal design belongs in
+   the matching `docs/ARCHITECTURE.md`.
 3. **Sync public workflow changes.** If derive attributes, supported component
    behavior, Koruma validation wiring, runtime re-exports, custom components,
-   prototyping output, or recommended usage changes, update the relevant
-   README, example, architecture note, and `.agents/skills/*` guidance in the
+   prototyping output, or recommended usage changes, update the relevant docs
+   page, example, architecture note, and `.agents/skills/*` guidance in the
    same change when applicable.
 4. **Validate narrowly.** Run the smallest command that proves the edited
    behavior or documentation surface is still sound.
@@ -78,30 +78,30 @@ being edited:
 
 ### User-Facing Documentation
 
-Treat these surfaces as user-facing:
+The docs pages in `web/src/content/docs` are the canonical user
+documentation, published at `https://gpui-form.freeoxide.com/docs/<page>/`.
+Every user-facing fact, option, caveat and example belongs there. Mark anything
+under `[Unreleased]` in `CHANGELOG.md` as master only, the way the pages do.
 
-- the root `README.md`,
-- `examples/README.md`,
-- crate-level `README.md` files under `crates/`.
+The other user-facing surfaces stay short and point at those pages:
 
-Even README files for public-integration or internal crates should explain:
+- The root `README.md` is the entry point: quick start, compatibility, feature
+  flags, and links. Do not add feature reference to it.
+- Crate `README.md` files under `crates/` say who the crate is for, what it
+  does, and what most users should use instead. They are shown on crates.io, so
+  their links must be absolute URLs.
+- `crates/gpui-form/README.md` is a stub: crate identity, compatibility table,
+  feature list, install snippet, and links.
+- `examples/README.md` is the index of runnable workspace examples.
 
-- who the crate is for,
-- what it does,
-- what most users should use instead.
-
-Keep user-facing documentation example-first. Prefer Rust snippets over
-prose-only explanations when showing behavior changes.
-
-`crates/gpui-form/README.md` is deliberately a short stub that points at the
-root `README.md`; do not expand it (see Synchronization Rules).
+Prefer Rust snippets over prose when showing behavior.
 
 ### Internal Documentation
 
 Use the relevant `docs/ARCHITECTURE.md` file for internal documentation, such
 as the crate-level paths listed in the workspace map.
 
-Keep these topics in architecture documents, not in READMEs:
+Keep these topics there, not in docs pages or READMEs:
 
 - implementation details,
 - macro expansion and parse-time behavior,
@@ -112,50 +112,28 @@ Keep these topics in architecture documents, not in READMEs:
 
 ### Skill Guidance
 
-`.agents/skills/use-gpui-form` is hosted in this repository as public
-`gpui-form` usage guidance for application developers. It is not internal
-architecture, maintenance, CI, release, or contributor-only workflow
-documentation.
-
-Update relevant in-repository `.agents/skills/*` guidance when a code change
-alters user-facing workflows, derive attributes, generated output, component
-syntax, runtime integration patterns, prototyping patterns, or recommended usage.
+`.agents/skills/use-gpui-form` is public usage guidance for application
+developers, not contributor, architecture, CI, or release documentation. It
+points at the docs pages for install snippets, component syntax, and feature
+details instead of transcribing them.
 
 ## Synchronization Rules
 
-Documentation is single-sourced: the root `README.md` is the canonical
-user-facing surface for install, quick-start, component syntax, feature, and
-runtime re-export guidance.
+When a change alters a public derive attribute, the supported component set,
+Koruma validation wiring, a runtime re-export, the custom component contract,
+the prototyping workflow, generated output, or other user-visible API, update
+these in the same change unless there is a documented reason not to:
 
-When a substantive change modifies a public derive attribute, supported
-component set, Koruma validation wiring, runtime re-export, custom component
-contract, prototyping workflow, or other user-visible API shape:
+1. The matching page in `web/src/content/docs`.
+2. The affected crate `README.md` files, for crate-specific scope.
+3. `examples/README.md` and the example crates, when showcased behavior changes.
+4. `.agents/skills/use-gpui-form`.
+5. The matching crate `docs/ARCHITECTURE.md`, when boundaries or behavior change.
+6. The root `README.md` or the facade stub, only when the quick start,
+   compatibility table, feature list, or list of docs pages is stale.
 
-1. Update the root `README.md` — the single user-facing documentation surface.
-2. Update the affected crate `README.md` files for crate-specific scope.
-3. Update `examples/README.md` and the relevant example crates when showcased behavior changes.
-4. Update relevant in-repository `.agents/skills/*` guidance.
-5. Update the matching crate `docs/ARCHITECTURE.md` when boundaries or behavior change.
-6. Land these updates in the same change unless there is a documented reason not to.
-
-`crates/gpui-form/README.md` is intentionally a short stub: crate identity,
-compatibility table, feature list, install snippet, and pointers. Keep it a
-stub — do not re-grow full documentation there. When facade behavior changes,
-update the root `README.md`; edit the stub only when its compatibility table
-or feature list itself is stale.
-
-`.agents/skills/*` guidance references the root `README.md` (by section name)
-for install snippets, component syntax, and feature documentation instead of
-transcribing them.
-
-`examples/README.md` is the canonical index for runnable workspace examples.
-
-Keep supported-component docs aligned across the root `README.md` and
-`crates/gpui-form-derive/README.md`.
-
-Keep prototyping docs aligned across the root `README.md`,
-`crates/gpui-form-prototyping-core/README.md`, and `examples/prototyping` when
-inventory or codegen workflows change.
+Component syntax is listed in `components.md` and in
+`crates/gpui-form-derive/README.md`; keep the two aligned.
 
 ## Workspace Map
 
@@ -218,9 +196,6 @@ inventory or codegen workflows change.
 - `examples/some-lib`
   Shared example domain types and source structs that derive `GpuiForm`.
 
-- `examples/some-lib-custom-components`
-  Example external custom component state types and UI widgets.
-
 - `examples/prototyping`
   Prototype generator that reads `GpuiFormShape` inventory data and emits form scaffolding.
 
@@ -235,7 +210,7 @@ inventory or codegen workflows change.
 
 - `web`
   Docs: [Guide](web/AGENTS.md)
-  Role: Astro site for `gpui-form.freeoxide.com`, built on the `@hmziqrs/brand-*` packages with Bun and separate from the Cargo workspace. Its docs pages restate the README, so update them together. The changelog page reads the root `CHANGELOG.md`.
+  Role: Astro site for `gpui-form.freeoxide.com`, built on the `@hmziqrs/brand-*` packages with Bun and separate from the Cargo workspace. Its docs pages are the canonical user documentation (see Documentation Placement). The changelog page reads the root `CHANGELOG.md`.
 
 ## Validation and Editing Rules
 
@@ -251,10 +226,10 @@ inventory or codegen workflows change.
 
 ### When Editing Docs
 
-- Keep READMEs user-facing.
+- Put user documentation in `web/src/content/docs` and keep READMEs short.
 - Move macro expansion details, parser internals, and subsystem design into `docs/ARCHITECTURE.md`.
 - Prefer examples over prose-only explanations.
-- Sync the root `README.md`, `examples/README.md`, and `.agents/skills/*` guidance when the primary workflow changes; refresh the `crates/gpui-form/README.md` stub only when its compatibility table or feature list went stale.
+- Follow the Synchronization Rules when the primary workflow changes.
 
 ### When Editing Rust Crates
 

@@ -13,7 +13,7 @@ user has edited them:
 2. Pure, GPUI-free helpers in `gpui-form-core` for `is_dirty`,
    `reset_to_baseline`, and diffing two holders.
 
-See the "Saving, Restoring, and Dirty Tracking" section of the root `README.md`
+See `web/src/content/docs/persistence.md`
 for the user-facing quick start, `crates/gpui-form-core/src/state.rs` for
 `FormState<H>`, and `value_holder.rs` for the conditional serde derives.
 
