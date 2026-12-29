@@ -38,5 +38,8 @@ serde = [
 ui = [  ]
 validation = [  ]
 
+[lints]
+workspace = true
+
 [package.metadata.cargo-machete]
 ignored = [ "gpui", "gpui-kit" ]
