@@ -31,7 +31,7 @@ freeoxide-gpui-form = "0.11"
 # Optional: inventory registration for prototyping/code generation
 # freeoxide-gpui-form = { version = "0.11", features = ["inventory"] }
 
-# Optional: form-state persistence + dirty tracking (serde on the holder)
+# Optional: saving and restoring form values (serde on the holder)
 # freeoxide-gpui-form = { version = "0.11", features = ["serde"] }
 
 # Optional: parser-backed phone-number validation helpers

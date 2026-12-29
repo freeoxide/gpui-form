@@ -6,9 +6,8 @@
 and `schema`, and keeps compatibility re-exports such as `custom`,
 `date_picker`, `file_picker`, `infinite_select`, and `numeric`.
 
-The package publishes as `freeoxide-gpui-form`; the lib target keeps its
-historical name (`gpui_form`), so `use gpui_form::...` code compiles
-unchanged.
+The package publishes as `freeoxide-gpui-form`, and the lib target is named
+`gpui_form`, so code imports it with `use gpui_form::...`.
 
 ## Compatibility
 
@@ -35,7 +34,7 @@ freeoxide-gpui-form = "0.11"
 - `inventory`: register `GpuiFormShape` metadata for prototyping and code generation.
 - `phone`: parser-backed phone-number validation helpers (`gpui_form::phone`).
 - `koruma` (`master` only): `gpui_form::text::{SlugValidation, UuidValidation}` validators.
-- `serde`: `Serialize`/`Deserialize` on generated value holders, for persistence and dirty tracking.
+- `serde`: `Serialize`/`Deserialize` on generated value holders, for persistence.
 
 ## Documentation
 

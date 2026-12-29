@@ -27,9 +27,10 @@ runtime primitives or thin mappings to existing `gpui-kit` widgets.
 
 > **Status: shipped (feature #1).** Opt-in `serde` (de)serialization of the generated holder plus
 > the pure, GPUI-free `gpui_form::core::FormState<H>` wrapper (is_dirty / reset_to_baseline /
-> diff_against) are live. See `form-state-persistence.md`.
+> diff_against) are live.
 
-See [`form-state-persistence.md`](form-state-persistence.md).
+See [Save and restore](../web/src/content/docs/persistence.md) and the
+[core architecture notes](../crates/gpui-form-core/docs/ARCHITECTURE.md#formstate).
 
 Generated forms should support save/restore workflows and know whether the user
 changed the holder from its initial value. This is the most immediately useful

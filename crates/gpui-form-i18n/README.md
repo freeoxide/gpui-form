@@ -21,12 +21,12 @@ locale plumbing underneath it.
   state, so a direct `rust_i18n::set_locale` is visible through every
   `I18n` read).
 - `init`, `init_with_language`, `replace_with_language`, and `change_locale`
-  switch the shared `rust-i18n` locale — the one locale that both this
-  bridge and every component-side `t!()` call reads.
+  switch the shared `rust-i18n` locale, which both this bridge and every
+  component-side `t!()` call read.
 - `localize_message` / `localize_label` resolve keys embedded from
   `locales/*.yml` via `rust_i18n::i18n!("locales", fallback = "en")`; a
   missing translation falls back to `humanize_key`.
-- `locale` files currently cover the runtime component strings
+- The locale files cover the runtime component strings
   (`date_picker.*`, `file_picker.*`) for `en`, `fr-FR`, and `zh-CN`.
 
 ## Usage

@@ -19,11 +19,13 @@ documentation directly.
 
 ## Documentation Sources
 
+This skill describes `master`, and the docs pages mark what 0.11 does not have.
+
 The docs pages are the canonical user documentation. Read them at
 `https://gpui-form.freeoxide.com/docs/<page>/`, or in a checkout of the
 repository under `web/src/content/docs/<page>.md`. They carry the install
-snippets, component syntax and every feature, and they mark what is on
-`master` only. Link to a page instead of transcribing it.
+snippets, component syntax and every feature. Link to a page instead of
+transcribing it.
 
 Pages: `introduction`, `installation`, `quick-start`, `components`,
 `layout-hints`, `phone-input`, `infinite-select`, `dates-and-files`,
@@ -212,12 +214,10 @@ koruma-collection attrs (`EmailValidation`/`UrlValidation`; consumer enables
 koruma-collection `email`/`url`). Details:
 <https://gpui-form.freeoxide.com/docs/validation/>.
 
-### Serde and dirty tracking (`serde` feature)
+### Save, restore, and dirty tracking
 
-Enable the facade `serde` feature and wrap the holder in
-`gpui_form::FormState` for save/restore and dirty tracking. `FormState` itself
-is re-exported unconditionally; only the holder serde derives need the
-feature. Scope: `FormState` stores holder data only (no runtime UI state, no
+Enable the facade `serde` feature to save and restore a holder. For dirty
+tracking, wrap the holder in `gpui_form::FormState`, which needs no feature. Scope: `FormState` stores holder data only (no runtime UI state, no
 undo/redo); its own dirty/diff is boolean-level; holders with
 `#[gpui_form(skip)]` fields round-trip through serde but cannot fully
 reconstruct the source struct. Per-field/struct passthrough is
@@ -279,7 +279,7 @@ reuse the `validation.required` locale key. Details:
 
 Every form emits `<Name>FormPath`, a typed newtype over
 `gpui_form::FieldPath` (no feature flag, no GPUI, no serde). One constructor
-per non-skipped field; skipped fields have none. Milestone M3 added typed
+per non-skipped field; skipped fields have none. It has typed
 composition: nested fields get `<field>_root()` plus a consuming appender
 `fn <field>(self)`, list fields get `<field>_root()` plus
 `fn <field>(index: usize)` with a typed index segment, and every form gets

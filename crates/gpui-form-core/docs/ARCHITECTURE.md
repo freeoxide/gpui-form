@@ -135,6 +135,12 @@ holder value `H`:
   reference point.
 - `current`: the live, possibly-edited value the UI mutates.
 
+The baseline is a clone of whatever holder `new` received, not one rebuilt from
+field defaults. A form can open on an existing record whose values differ from
+the defaults, and `FormState<H>` does not require `H: Default`. Putting the
+baseline inside the holder was rejected: it would make the holder heavier and
+couple a runtime concern into generated code.
+
 Both fields are private; callers reach them only through accessors so the two
 slots cannot drift out of the baseline/current pairing by accident. The impl is
 split by trait bound:
@@ -152,7 +158,9 @@ Scope boundaries (documented in rustdoc and user-facing docs):
   Field-level patch and delta reporting (backlog #9), touched tracking, and the
   per-form facade that couples them live in the derive's generated
   `<Name>FormState` (see the derive crate's architecture doc); `FormState<H>`
-  stays a frozen two-slot generic.
+  stays a frozen two-slot generic. Adding touched or error state to it would
+  change the constructor and bounds of a published type, so new state goes in
+  separate types that the generated facade composes.
 - The holder's serde derives live on the derive crate behind its `serde`
   feature; `FormState` itself is unconditional (no feature gate, no new
   dependencies). The facade re-exports it as `gpui_form::FormState`.

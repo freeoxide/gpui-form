@@ -146,7 +146,7 @@ Important behaviors:
 
 ### Feature `serde` (form-state persistence)
 
-The holder's `#[derive(...)]` list is built in `value_holder.rs` and starts from
+The holder's `#[derive(...)]` list is built in `value_holder/declaration.rs` and starts from
 `Clone, Debug` (plus `Default`, the `bon::Builder` when skipped fields are
 present, and the relevant `Koruma` derives). `::core::cmp::PartialEq` is ALWAYS
 pushed onto that list, regardless of features. Under `#[cfg(feature = "serde")]`

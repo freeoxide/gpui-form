@@ -38,7 +38,7 @@ Supported component forms:
 
 - `#[gpui_form(component(input))]`
 - `#[gpui_form(component(number_input))]`
-- `#[gpui_form(component(number_input(as = f64)))]` — `as` takes a bare numeric ident only; quoted, numeric-literal, and path (`crate::Foo`) forms are rejected
+- `#[gpui_form(component(number_input(as = f64)))]`: `as` takes a bare numeric ident only; quoted, numeric-literal, and path (`crate::Foo`) forms are rejected
 - `#[gpui_form(component(phone_input))]` (requires the `gpui-form` `phone` feature)
 - `#[gpui_form(component(phone_input(country = <field>)))]` (requires the `gpui-form` `phone` feature)
 - `#[gpui_form(component(phone_input(region = "US")))]` (requires the `gpui-form` `phone` feature)
@@ -55,26 +55,26 @@ Supported component forms:
 - `#[gpui_form(component(file_picker))]`
 - `#[gpui_form(component(textarea))]`
 - `#[gpui_form(component(textarea(min_rows = 2, max_rows = 6)))]`
-- `#[gpui_form(component(radio))]` — field type must be an enum deriving `EnumIter` + `PartialEq` + `SelectItem` (and `Display`); consumer crates need a direct `strum` dependency (prototyping calls `<T>::iter()`).
+- `#[gpui_form(component(radio))]`: field type must be an enum deriving `EnumIter` + `PartialEq` + `SelectItem` (and `Display`); consumer crates need a direct `strum` dependency (prototyping calls `<T>::iter()`).
 - `#[gpui_form(component(radio(horizontal)))]`
-- `#[gpui_form(component(slider))]` — field type must be a primitive numeric type; generated code casts the `f32` slider value `as <field_type>`, so newtype/decimal slider fields are unsupported.
+- `#[gpui_form(component(slider))]`: field type must be a primitive numeric type; generated code casts the `f32` slider value `as <field_type>`, so newtype/decimal slider fields are unsupported.
 - `#[gpui_form(component(slider(min = 0, max = 100, step = 5)))]`
 - `#[gpui_form(component(custom(shape = my::Shape)))]`
 - `#[gpui_form(component(custom(state = my::State)))]`
 - `#[gpui_form(component(custom(shape = my::Shape, component = my::ui::Widget)))]`
 - `#[gpui_form(component(custom(shape = my::Shape, wraps_in_option = false)))]`
 - `#[gpui_form(component(custom(shape = my::Shape, value_binding)))]`
-- `#[gpui_form(component(nested))]` — compose another `#[derive(GpuiForm)]`
-  struct (milestone M3; the holder stores the nested form's
-  `<Name>FormValueHolder` and converts through its `From` impls)
-- `#[gpui_form(component(list(item = input)))]` — an editable `Vec<T>` with a
+- `#[gpui_form(component(nested))]`: composes another `#[derive(GpuiForm)]`
+  struct. The holder stores the nested form's `<Name>FormValueHolder` and
+  converts through its `From` impls.
+- `#[gpui_form(component(list(item = input)))]`: an editable `Vec<T>` with a
   scalar item component (optional `add_label = "..."` overrides the add-control
   label). Scalar kinds include `textarea`, `radio`, and `slider`
-- `#[gpui_form(component(list(item = nested)))]` — `Vec<ItemFormValueHolder>`
+- `#[gpui_form(component(list(item = nested)))]`: `Vec<ItemFormValueHolder>`
   with elementwise conversions and, under `#[koruma(nested)]`, per-item errors
   via `<field>_item_errors(index)` / `<field>_failing_items()`
-- `#[gpui_form(component(list(item = custom(shape = my::Shape))))]` — custom
-  items recorded on the list variant (`custom_shape`/`custom_component`)
+- `#[gpui_form(component(list(item = custom(shape = my::Shape))))]`: custom
+  items, recorded on the list variant (`custom_shape`/`custom_component`)
 
 Supporting field attributes:
 
@@ -83,29 +83,29 @@ Supporting field attributes:
 - `#[gpui_form(type = <form_type>)]`
 - `#[gpui_form(from = <expr>)]`
 - `#[gpui_form(into = <expr>)]`
-- `#[gpui_form(section = "<str>")]` — non-rendering section grouping hint
-- `#[gpui_form(label = "<str>")]` — preferred display label (defaults to the
+- `#[gpui_form(section = "<str>")]`: non-rendering section grouping hint
+- `#[gpui_form(label = "<str>")]`: preferred display label (defaults to the
   field name at consumption time when absent)
-- `#[gpui_form(description = "<str>")]` — help text / comment hint
-- `#[gpui_form(placeholder = "<str>")]` — placeholder text for inputs
-- `#[gpui_form(width = full | half | third)]` — relative width hint; accepts a
+- `#[gpui_form(description = "<str>")]`: help text / comment hint
+- `#[gpui_form(placeholder = "<str>")]`: placeholder text for inputs
+- `#[gpui_form(width = full | half | third)]`: relative width hint; accepts a
   bare ident or a quoted string
-- `#[gpui_form(step = "<str>")]` — wizard step name (see `FormSchema::steps()`)
-- `#[gpui_form(disabled)]` / `#[gpui_form(collapsible)]` — metadata-only group hints
-- `#[gpui_form(columns = N)]` — grid column hint (`N >= 1`; `0` is a compile error)
-- `#[gpui_form(serde(...))]` — whitelisted serde passthrough to the generated
+- `#[gpui_form(step = "<str>")]`: wizard step name (see `FormSchema::steps()`)
+- `#[gpui_form(disabled)]` / `#[gpui_form(collapsible)]`: metadata-only group hints
+- `#[gpui_form(columns = N)]`: grid column hint (`N >= 1`; `0` is a compile error)
+- `#[gpui_form(serde(...))]`: whitelisted serde passthrough to the generated
   holder (field: rename/split-rename/repeatable alias/default/skip*/skip_serializing_if/
-  with/*_with/bound — `getter` is rejected; struct: rename_all/deny_unknown_fields/bound). Requires
+  with/*_with/bound; `getter` is rejected. Struct: rename_all/deny_unknown_fields/bound). Requires
   this crate's `serde` feature; rejected on `skip` fields and fields without
   `component(...)`; `flatten`/`transparent`/`crate` are compile errors. The patch
   mirrors wire keys (`rename`/`alias`, `rename_all`/`deny_unknown_fields`), `skip*`,
   and struct/field `bound`, adapts `with`/`*_with` onto its slots, and preserves
   the `Some(None)` tri-state through JSON round-trips (only `default` and your own
   `skip_serializing_if` stay holder-only)
-- `#[gpui_form(depends_on = <field>)]` — records a sibling-field dependency as
+- `#[gpui_form(depends_on = <field>)]`: records a sibling-field dependency as
   schema metadata (reset-on-parent-change consumers read it; the derive emits
   no event wiring)
-- `#[gpui_form(required_if = <field>)]` — conditional requiredness; desugars to
+- `#[gpui_form(required_if = <field>)]`: conditional requiredness; desugars to
   a generated koruma validator (`<Name>FormRequiredIfValidation`) so the
   violation surfaces through `validate_fields()`/`error_for` with the shared
   `validation.required` key. The sibling reference is existence-checked at
@@ -144,23 +144,20 @@ Behavior notes:
 - when skipped fields are present, the generated value holder keeps builder
   support and exposes `into_original(...)` instead of an unconditional reverse
   conversion
-- the derive also emits a `<Name>FormPath` type — a strongly-typed newtype
-  around `gpui_form::core::FieldPath` — with one same-named constructor per
-  NON-skipped field (`SettingsFormPath::username()`). Skipped fields have NO
-  constructor (mirroring the holder). `<Name>FormPath` carries no generics,
-  reaches the shared primitive via `Deref`/`AsRef`/`into_path`, and also
+- the derive also emits a `<Name>FormPath` type, a strongly-typed newtype
+  around `gpui_form::core::FieldPath`, with one same-named constructor per
+  non-skipped field (`SettingsFormPath::username()`). Skipped fields have no
+  constructor (mirroring the holder). `<Name>FormPath` carries no generics and
+  reaches the shared primitive via `Deref`/`AsRef`/`into_path`. It also
   exposes the declaration-order tables `FIELD_NAMES` / `FIELD_COUNT` /
   `all_paths()` / `field_index()` / `path_for_index()` that field-level state
-  keys on (dense indices exist only for single-segment paths naming a real
+  keys on. Dense indices exist only for single-segment paths naming a real
   field; hand-built multi-segment or list-item paths return `None` from
-  `field_index()` — per-item touched paths are recorded separately on the
-  facade). It is the typed naming foundation for the field-level validation
-  (#6) and field-level diff (#9) surfaces below and the schema export (#14).
-  Typed nested/list composition (#2/#3) ships as `<field>_root()` plus
-  `<field>(index)` / consuming appenders and cross-form `join` (hand-built
-  multi-segment paths via `new(&["a","b"])` also work).
-  `FieldPath` is unconditional — the path type is emitted without any feature
-  flag
+  `field_index()`, and the facade records per-item touched paths separately.
+  Field-level validation and diffing use these paths. Nested and list fields
+  get typed composition through `<field>_root()`, `<field>(index)` / consuming
+  appenders and cross-form `join`; hand-built multi-segment paths via
+  `new(&["a","b"])` also work. The path type needs no feature flag
 - every form also emits a `<Name>FormState` facade and a `<Name>FormPatch`
   type (field-level state model): the facade composes
   `gpui_form::core::FormState` + `gpui_form::core::TouchedFields` behind
@@ -171,7 +168,7 @@ Behavior notes:
   the patch holds one `Option<holder-field-type>` slot per non-skipped field
   (`between`/`is_empty`/`changed_fields`/`apply_to`; with the derive crate's
   `serde` feature it also serializes as the PATCH tri-state). Holders stay
-  plain data — all state lives on the facade. See
+  plain data; all state lives on the facade. See
   [Form state](https://gpui-form.freeoxide.com/docs/form-state/) and [Save and restore](https://gpui-form.freeoxide.com/docs/persistence/)
 - koruma-enabled forms (any route: struct-level `#[gpui_form(koruma)]` or
   field-level `#[koruma(...)]` attrs) additionally gain typed error access:
@@ -188,9 +185,6 @@ Behavior notes:
   hint, not a layout engine. Hints on `#[gpui_form(skip)]` fields are ignored
   because no `FieldVariant` is emitted for skipped fields. Section grouping is
   order-preserving (consecutive same-section fields).
-
-Behavior notes for the newer surfaces:
-
 - `phone_input`, `phone_input(country = <field>)`, and
   `phone_input(region = "US")`: the generated entity always uses the
   prefix-safe draft gate `gpui_form::phone::is_valid_phone_input_draft` (typing/
@@ -204,7 +198,7 @@ Behavior notes for the newer surfaces:
   `PhoneCountry` (`phone_country_id()` / `phone_country_label()`);
   `phonenumber::country::Id` implements it directly, so `country::Id` siblings
   work. Static regions use `parse_phone_country_code(region)`. Without koruma
-  there is no value-layer phone validator — the binding is metadata plus the
+  there is no value-layer phone validator; the binding is metadata plus the
   entity draft gate only. A flat `#[koruma(nested)]` cannot be combined with
   `phone_input` (or `required_if`) on the same field; the derive rejects the mix.
 - `list(item = nested)`: holder conversions are elementwise; raw
@@ -228,8 +222,7 @@ Behavior notes for the newer surfaces:
 
 ### `koruma(fluent)` localization
 
-The attribute grammar is unchanged. Under `koruma(fluent)` the generated holder
-derives `KorumaAllDisplay` and adds:
+Under `koruma(fluent)` the generated holder derives `KorumaAllDisplay` and adds:
 
 - `const <FORM>_I18N_KEY_PREFIX: &str = "<snake_form>"`
 - `const <FIELD>_LABEL_KEY: &str = "<snake_form>.<field>_label"` per non-skipped
@@ -289,15 +282,17 @@ By default, the generated implementation calls `Self::new(window, cx)`.
 ## Feature Flags
 
 - `inventory`: enables `GpuiFormShape` registration for `#[derive(GpuiForm)]`
-- `serde`: adds `Serialize`, `Deserialize`, and `PartialEq` to the generated
-  `...FormValueHolder` so it round-trips through any serde format and can be
-  compared for dirty tracking. `PartialEq` (not `Eq`) is emitted deliberately,
-  because `number_input(as = f64)` and similar non-`Eq` field types would
-  otherwise fail to compile. Most users enable this through the facade's
-  `serde` feature rather than this crate directly.
+- `serde`: adds `Serialize` and `Deserialize` to the generated
+  `...FormValueHolder` so it round-trips through any serde format. Most users
+  enable this through the facade's `serde` feature rather than this crate
+  directly.
 
-When the `serde` feature is on, the holder becomes suitable for form-state
-persistence and dirty tracking via `gpui_form::FormState`:
+The holder always derives `PartialEq`, so dirty tracking works without `serde`.
+It does not derive `Eq`, because field types such as `number_input(as = f64)`
+are not `Eq`.
+
+With `serde` on, the holder can be saved and restored. This example also uses
+`gpui_form::FormState` for dirty tracking:
 
 ```rs
 use gpui_form::{FormState, GpuiForm};
@@ -323,10 +318,9 @@ Scope notes: the holder with `#[gpui_form(skip)]` fields round-trips through
 serde on its own, but cannot fully reconstruct the source struct via
 `into_original` (skipped values are absent from the holder). Per-field/struct
 serde passthrough is `#[gpui_form(serde(...))]` (see Supporting field
-attributes above and [Save and restore](https://gpui-form.freeoxide.com/docs/persistence/)): keys land on the
-holder, and `<Name>FormPatch` mirrors wire keys/`skip*`/`bound`, adapts
-`with`/`*_with`, and round-trips the `Some(None)` tri-state ("holder-only" in
-the error messages names the holder-type trap for paths like `default`/`with`).
+attributes above and [Save and restore](https://gpui-form.freeoxide.com/docs/persistence/)). Paths such as `default` and
+`with` apply to the holder's field type, which can differ from the source
+field type.
 
 ## Most Users Should Use Instead
 

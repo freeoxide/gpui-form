@@ -83,7 +83,7 @@ Components (`component(...)`):
   `import = "..."` (repeatable), `render_hint = default | component_new |
   placeholder | wrapper`, `wrapper = <path>` (implies the `wrapper` hint
   when unset) — recorded as `CustomComponentBehaviour`
-- `nested` — compose another `#[derive(GpuiForm)]` struct (milestone M3)
+- `nested` — compose another `#[derive(GpuiForm)]` struct
 - `list(item = input)`, `list(item = <scalar kind>, add_label = "Add")` —
   editable `Vec<T>` (scalar kinds: `input`, `number_input`, `phone_input`,
   `checkbox`, `switch`, `select`, `infinite_select`, `date_picker`,
@@ -107,8 +107,8 @@ on `skip` fields, and without `component(...)`; patch mirrors wire keys
 preserving `Some(None)` through JSON round-trips)
 (metadata-only today: the path is recorded on `FieldVariant`, nothing
 executes it yet — async wiring is a future phase),
-`depends_on = <field>` (sibling dependency metadata, milestone M4), and
-`required_if = <field>` (conditional requiredness, milestone M4 — desugars
+`depends_on = <field>` (sibling dependency metadata), and
+`required_if = <field>` (conditional requiredness — desugars
 to a generated koruma validator, so violations surface through
 `error_for`/`issue_keys` with the shared `validation.required` key). Both
 dependency attributes name a sibling field of the same struct
@@ -187,7 +187,7 @@ UserProfileFormState
 UserProfileFormPatch
 UserProfileFormFieldErrors   // koruma forms only
 UserProfileFormSubmission    // #[gpui_form(submit)] only
-UserProfileFormSchema        // milestone M5: schema export
+UserProfileFormSchema        // schema export
 ```
 
 Use the generated value holder for editable form data, defaults, and conversion
@@ -198,7 +198,7 @@ for list fields, plus `join` for cross-form composition,
 `FIELD_NAMES`/`FIELD_COUNT`/`all_paths()`/`field_index()`/`path_for_index()`)
 for typed field naming across validation, dirty tracking, focus, analytics,
 and schema export. Segments are the typed `gpui_form::PathSegment` enum
-(`Name(&'static str)` / `Index(usize)`) since milestone M3 — list-item
+(`Name(&'static str)` / `Index(usize)`) — list-item
 indices are stored typed, never formatted into strings. Use
 `UserProfileFormState` for field-level state (touched tracking incl.
 per-item/nested paths, per-field dirty, `patch()`, `reset_field(&path)`);
@@ -210,7 +210,7 @@ methods (`validate`/`validation`/`is_valid`/`invalidate_validation` plus
 `validate_field(&path)`). Holder/facade list operations:
 `add_<field>` / `remove_<field>` / `insert_<field>` / `move_<field>` /
 `swap_<field>` / `<field>_items` (+ holder-only `<field>_items_mut`), with
-facade ops remapping per-item touched paths. Milestone M3 adds:
+facade ops remapping per-item touched paths. It also has:
 `<field>_errors()` recursion accessors on nested fields
 (re-key into the nested form's own error map), `<field>_element_error(index)`
 on list fields with `each(...)` validators, `<field>_item_errors(index)` /
@@ -220,7 +220,7 @@ additive `index: Option<usize>` slot on `<Name>FormValueHolderConversionError`
 (populated by fallible element conversion is still a remaining-work item).
 `#[gpui_form(submit)]` adds `UserProfileFormSubmission`, an alias over
 `gpui_form::SubmitTracker` keyed on the koruma error type (`BoxError`
-without koruma). Milestone M5 adds `UserProfileFormSchema::schema()`, which
+without koruma). `UserProfileFormSchema::schema()`
 returns the owned, serializable `gpui_form::FormSchema` document (component
 kinds and payloads, validation rules, layout hints, nested/list composition,
 `depends_on`/`required_if` dependencies) — always emitted, no `inventory`
@@ -319,12 +319,10 @@ shapes may also set the defaulted trait consts
 
 ## Form-State Persistence and Dirty Tracking Pattern
 
-Enable the `serde` feature to make generated holders saveable/restorable and
-to use `gpui_form::FormState` for dirty tracking. The feature adds
+Enable the `serde` feature to save and restore generated holders. It adds
 `Serialize` and `Deserialize` to the generated `...FormValueHolder` (and the
 PATCH tri-state serde form of `<Name>FormPatch`). The holder always derives
-`PartialEq`. `FormState` itself is available unconditionally; only
-the holder serde derives need the feature. Scope: holder data only (no
+`PartialEq`, so `gpui_form::FormState` tracks dirty state without the feature. Scope: holder data only (no
 runtime UI state), boolean-level dirty/diff on `FormState` itself, holders
 with `#[gpui_form(skip)]` fields round-trip through serde but cannot fully
 reconstruct the source struct, and there is no undo/redo. Per-field/struct
@@ -352,7 +350,7 @@ of ad-hoc strings. One constructor per non-skipped field, named identically to
 the field; `#[gpui_form(skip)]` fields have no constructor. `Deref`/`AsRef`/
 `into_path` reach the shared primitive, and the same type carries
 `FIELD_NAMES`/`FIELD_COUNT`/`all_paths()`/`field_index()`/`path_for_index()`
-for declaration-order iteration and dense index mapping. Milestone M3 added
+for declaration-order iteration and dense index mapping. It has
 typed composition: nested fields get `<field>_root()` plus a consuming
 appender `fn <field>(self)`, list fields get `<field>_root()` plus
 `fn <field>(index: usize)` with a typed index segment, and every form gets
@@ -416,7 +414,7 @@ latest-wins cancellation are app-owned. Worked example:
 
 ## Field Dependencies and Conditional Requiredness Pattern
 
-Milestone M4: name sibling fields (never condition strings), and reset
+Name sibling fields (never condition strings), and reset
 dependents yourself from the parent's change handler.
 
 ```rust

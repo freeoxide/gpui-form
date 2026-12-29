@@ -79,7 +79,7 @@ paths. Root-level module re-exports remain for compatibility.
     proc macro from `gpui-form-component-derive`
 - `inventory`: forwards inventory-enabled `GpuiForm` behavior so
   `#[derive(GpuiForm)]` emits `GpuiFormShape` registrations
-- `serde`: enables form-state persistence and dirty tracking. It forwards
+- `serde`: enables form-state persistence. It forwards
   `gpui-form-derive/serde`, which adds `Serialize`/`Deserialize` to the
   generated `...FormValueHolder` / `<Name>FormPatch` (plus `#[gpui_form(serde(...))]`
   passthrough). `FormState` itself is re-exported unconditionally (it lives

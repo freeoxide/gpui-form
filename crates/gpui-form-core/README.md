@@ -8,8 +8,6 @@ GPUI runtime layer.
 
 ## What It Provides
 
-Today this crate is intentionally small and focused:
-
 - `numeric::validate_signed_numeric`
 - `numeric::validate_unsigned_numeric`
 - `phone::validate_phone_number` and
@@ -33,7 +31,6 @@ Today this crate is intentionally small and focused:
   (the live `is_valid` primitive the koruma-gated facade composes)
 - `required_when(requires, present)`, the pure conditional-required
   predicate every generated `required_if` koruma validator delegates to
-  (the derive owns the desugaring; core owns no rule engine)
 - `SubmitTracker<E>` + `SubmitAction<H>` for the headless submit lifecycle
   (in-flight guard, attempt count, last error, generation-guarded completions)
 - `AsyncFieldValidation<H>`, the executor-free async per-field validation
@@ -43,8 +40,7 @@ Today this crate is intentionally small and focused:
 
 The numeric helpers match the text-entry rules used by `gpui-form` number
 inputs. `FormState` is the pure, GPUI-free side of form-state persistence and
-dirty tracking (feature #1); it is re-exported by the facade as
-`gpui_form::FormState`.
+dirty tracking. The facade re-exports it as `gpui_form::FormState`.
 
 The phone helpers wrap the `phonenumber` parser and add selected-country
 matching. This avoids repeating the same boilerplate in every UI that has a
@@ -109,14 +105,14 @@ itself; `phone_country_label()` is the variant name), so `Id`-typed country
 fields need no adapter. Three additions support the generated
 `phone_input(region = ...)` / `phone_input(country = <field>)` wiring:
 
-- `parse_phone_country_code(code: &str) -> Option<country::Id>` — trims and
+- `parse_phone_country_code(code: &str) -> Option<country::Id>`: trims and
   ASCII-uppercases, then parses; anything that is not a known two-letter code
   returns `None`.
-- `validate_phone_number_for_optional_country::<S: AsRef<str>>(value: Option<&S>, country: Option<country::Id>, country_label: &str) -> bool`
-  — `None`/blank passes (presence is a required validator's job), a selected
-  country delegates to country-label validation, and `None` falls back to
-  global validation.
-- `is_valid_phone_input_draft(raw: &str) -> bool` — the prefix-safe per-keystroke
+- `validate_phone_number_for_optional_country::<S: AsRef<str>>(value: Option<&S>, country: Option<country::Id>, country_label: &str) -> bool`:
+  a `None` or blank value passes (presence is a required validator's job), a
+  selected country delegates to country-label validation, and a `None` country
+  falls back to global validation.
+- `is_valid_phone_input_draft(raw: &str) -> bool`: the prefix-safe per-keystroke
   gate for `InputState::validate(...)`: empty input passes, an optional leading
   `+` (before any digit/formatting), digits, whitespace, and `-`/`(`/`)`/`.`/`/`
   pass anywhere, letters and everything else are rejected. Every prefix of an
@@ -125,9 +121,9 @@ fields need no adapter. Three additions support the generated
 
 Country classification order (`validate_phone_number_for_country_label`):
 validity is checked **first**, country match second. A number that is not
-valid anywhere is `InvalidForCountry` — even for shared calling codes
+valid anywhere is `InvalidForCountry`, even for shared calling codes
 (`+1` US/CA, `+44` GB/GG/IM/JE, `+61` AU/CX, `+7` RU/KZ) where the parsed
-country id is `None` or the code's main country — so e.g. `"123456"` for `RU`
+country id is `None` or the code's main country. For example, `"123456"` for `RU`
 or `"123 456 7890"` for `US`/`CA`/`AU` is invalid-for-country, never
 wrong-country. A valid number is accepted when it belongs to the selected
 country or is valid against that country's own metadata under the same
@@ -147,7 +143,7 @@ helpers for URL-style slugs and canonical UUIDs:
   `validate_optional_uuid` / `validate_required_uuid`
 
 Behind this crate's `koruma` feature (facade `koruma`), the same rules ship as
-koruma validators modelled on koruma-collection's email validator:
+koruma validators:
 
 ```toml
 freeoxide-gpui-form = { version = "0.11", features = ["koruma"] }
@@ -196,20 +192,20 @@ assert!(!state.is_dirty());
 
 Construction and the mutating helpers (`reset_to_baseline`, `sync_baseline`)
 require `H: Clone`. `is_dirty()` and `diff_against(&other)` require
-`H: PartialEq`. Dirty/diff on `FormState` itself is boolean-level — *whether*
-the value changed, not which fields (the field-level diff, touched tracking,
-and per-form facade live in the derive's generated `<Name>FormState`, which
-composes this type). `FormState` stores holder data only, never component
-runtime UI state; it carries no GPUI dependency and no new crate dependencies.
+`H: PartialEq`. Dirty/diff on `FormState` itself is boolean-level: it reports
+*whether* the value changed, not which fields. Field-level diff, touched
+tracking and the per-form facade live in the derive's generated
+`<Name>FormState`, which composes this type. `FormState` stores holder data
+only, never component runtime UI state, and carries no GPUI dependency.
 
 ## TouchedFields
 
 `TouchedFields` is a dense bitset of touched/visited fields keyed by
-*declaration-order index*. It is form-agnostic on purpose: the generated
+*declaration-order index*. It is form-agnostic: the generated
 `<Name>FormState` facade supplies the path-to-index mapping (via
 `<Name>FormPath::field_index`) and sizes the bitset from
 `<Name>FormPath::FIELD_COUNT`. Touched state records user engagement (a field
-was blurred or edited), not value deltas — it is independent of `FormState`'s
+was blurred or edited), not value deltas. It is independent of `FormState`'s
 baseline/current model and is never serialized.
 
 ```rs
@@ -230,10 +226,10 @@ paths (e.g. `contacts.1.email`) that have no declaration-order index:
 
 - `touch_path(&FieldPath)` / `is_touched_path(&path)` / `clear_path(&path) -> bool`
   / `touched_paths()` (sorted iteration)
-- `clear_paths_with_prefix(field_name)` — drop every nested path under a field
+- `clear_paths_with_prefix(field_name)`: drop every nested path under a field
 - `on_list_insert(field, index)` / `on_list_remove(field, index)` /
   `on_list_move(field, from, to)` (Vec remove+insert semantics) /
-  `on_list_swap(field, a, b)` — remap item indices after structural edits
+  `on_list_swap(field, a, b)`: remap item indices after structural edits
 
 `is_any_touched()` and `clear_all()` cover both stores. The generated facade
 uses these so `touch(&TagsFormPath::tags(2))` works and facade list ops
@@ -261,16 +257,16 @@ fn failing_names<E: FormFieldErrors>(errors: &E) -> Vec<String> {
 }
 ```
 
-The concrete map — koruma's typed per-field error structs re-keyed by typed
-paths, with `error_for(path)` lookup and per-field `issue_keys()` — is
-generated by `gpui-form-derive`; see [Validation](https://gpui-form.freeoxide.com/docs/validation/).
+`gpui-form-derive` generates the concrete map, which re-keys koruma's typed
+per-field error structs by typed paths and offers `error_for(path)` lookup and
+per-field `issue_keys()`; see [Validation](https://gpui-form.freeoxide.com/docs/validation/).
 
 ## ValidationCache
 
 `ValidationCache<H, O>` is the outcome cache behind a live `is_valid`. It
 stores the holder snapshot that was validated next to the outcome, and a
-read is fresh **iff `current == snapshot`** — so it stays correct under every
-mutation route (including `&mut` escapes) with zero invalidation discipline:
+read is fresh **iff `current == snapshot`**, so it stays correct after any
+mutation, including through `&mut`, without manual invalidation:
 
 ```rs
 use gpui_form_core::ValidationCache;
@@ -293,10 +289,10 @@ comparison (a holder containing NaN never compares equal to its own clone).
 
 ## SubmitTracker and SubmitAction
 
-`SubmitTracker<E>` is the headless submit lifecycle (backlog #7): in-flight
-state, attempt count, last error, and success verdicts — plus the
-generation/epoch guard that ignores completions arriving after a `reset()`
-or with no attempt in flight:
+`SubmitTracker<E>` is the headless submit lifecycle. It tracks
+in-flight state, attempt count, last error and success verdicts, and its
+generation guard ignores completions arriving after a `reset()` or with no
+attempt in flight:
 
 ```rs
 use gpui_form_core::submit::SubmitTracker;
@@ -323,19 +319,16 @@ forms without koruma validation.
 contract: `async fn validate_field(&self, holder: &H, field: &FieldPath) ->
 Result<(), Self::Error>`, with no `Send` bound (GPUI futures are typically
 non-Send). One impl can serve a whole form by returning `Ok(())` for fields
-it does not handle. Deliberately absent: clocks, debounce timers, and
-cancellation tokens — the driving layer (GPUI glue or the app) owns them.
+it does not handle. It has no clocks, debounce timers or cancellation tokens;
+the driving layer (GPUI glue or the app) owns them.
 See [Submit lifecycle](https://gpui-form.freeoxide.com/docs/submit/).
 
 ## FieldPath
 
-`FieldPath` is a headless primitive: an ordered sequence of static string
-segments naming a form field, so that every consumer of a form (validation,
-dirty tracking, focus, analytics, schema export) can share ONE typed way to
-refer to fields instead of ad-hoc strings. It is the shared naming foundation
-for the field-level validation (#6) and field-level diff/delta reporting (#9)
-surfaces shipped on the generated `<Name>FormState` facade, and for the
-upcoming schema export (#14) and nested/list paths (#2/#3).
+`FieldPath` is an ordered sequence of static string segments naming a form
+field, so validation, dirty tracking, focus and analytics code can refer to
+fields through one type instead of ad-hoc strings. The generated
+`<Name>FormState` facade uses it for field-level validation and diffing.
 
 The derive crate wraps this primitive per form as `<Name>FormPath`, reachable
 through the facade as `gpui_form::FieldPath`; the raw primitive is also
@@ -361,7 +354,7 @@ assert!(!seen.contains(&name));
 
 `FieldPath` segments are the typed `PathSegment` enum (`Name(&'static str)` /
 `Index(usize)`, ordered `Name < Index`), so list-item paths like `tags.2` and
-nested paths like `contacts.1.email` are one uniform value — indices are
+nested paths like `contacts.1.email` are one uniform value. Indices are
 stored typed, never formatted into strings. The derive's typed composition
 (`<field>_root()`, `<field>(index)`, `join`) builds on this primitive;
 hand-built names-only paths via `FieldPath::new(&["a", "b"])` still work.
@@ -394,7 +387,7 @@ assert!(!validate_unsigned_numeric::<u32>("-1", true));
 - You want the `FieldPath` naming primitive for analytics, focus tracking, or
   a custom validation layer (the facade re-exports it as
   `gpui_form::FieldPath`)
-- You want the M2 validation/submit primitives for non-derived holders:
+- You want the validation and submit primitives for non-derived holders:
   `ValidationCache` for snapshot-compare outcome caching, `SubmitTracker`/
   `SubmitAction` for the submit lifecycle, `AsyncFieldValidation` for async
   per-field checks (all re-exported by the facade at the same names)

@@ -111,8 +111,8 @@ Derived `InfiniteSelect` enums expose:
 This crate provides the localized runtime date-picker used by generated
 `component(date_picker)` fields.
 Its built-in empty placeholder and selected-date label resolve through
-`rust-i18n` — locales ship for `en`, `fr-FR`, and `zh-CN` and follow the shared
-locale managed through `gpui_form::i18n`; pass `DatePicker::placeholder(...)`
+`rust-i18n`. Locales ship for `en`, `fr-FR`, and `zh-CN` and follow the shared
+locale managed through `gpui_form::i18n`. Pass `DatePicker::placeholder(...)`
 for custom copy.
 
 ```rs
@@ -131,7 +131,7 @@ Generated forms store `Entity<DatePickerState>`, render `DatePicker`, and
 convert emitted `DatePickerEvent::Change` values with `parse_form_date`.
 
 Selectable bounds are available three ways on both `DatePickerState` and
-`DateRangePickerState` (0.11.0 builder names kept): consuming builders
+`DateRangePickerState`: consuming builders
 `.min_date(date)` / `.max_date(date)`, getters `min_date_bound()` /
 `max_date_bound()`, and runtime setters `set_min_date(date, cx)` /
 `set_max_date(date, cx)` that store the bound, `cx.notify()`, and sync it
@@ -141,9 +141,9 @@ is updated to the page containing the selected year, and a pending range
 start that falls outside the newly tightened bounds is invalidated
 (committed ranges are left unchanged).
 Generated `component(date_picker(min = ..., max = ...))` fields chain the
-builders automatically — ISO literals via the const helper
+builders automatically. ISO literals go through the const helper
 `civil_date(year, month, day) -> jiff::civil::Date`
-(`gpui_form::runtime::date_picker::civil_date`), other expressions passed
+(`gpui_form::runtime::date_picker::civil_date`), and other expressions pass
 through. Days outside the bounds render disabled and reject clicks; the
 selected value is unconstrained.
 The selected-date label and embedded calendar popover share the same display
@@ -159,12 +159,12 @@ directly.
 
 ## File Picker
 
-This crate provides a native path picker backed by the pinned GPUI API,
-not a separate dialog crate.
+This crate provides a native path picker backed by GPUI's own API, not a
+separate dialog crate.
 Generated forms can use the same runtime with
 `#[gpui_form(component(file_picker))]`.
 The built-in placeholders, native-dialog prompts, browse label, dropped-dialog
-error, and selected-count text resolve through `rust-i18n` — this crate ships
+error, and selected-count text resolve through `rust-i18n`. This crate ships
 `locales/{en,fr-FR,zh-CN}.yml` and follows the shared locale managed through
 `gpui_form::i18n`. Explicit builder values such as `placeholder(...)`,
 `prompt(...)`, and `browse_label(...)` remain caller-provided text.
@@ -228,10 +228,10 @@ shape and add `value_binding` to the `component(custom(...))` options. The
 adapter seeds state from the current form value and maps component events to
 `CustomComponentValueChange<T>`.
 
-`CustomComponentShape` also carries two optional, defaulted introspection
-consts — `const DISPLAY_NAME: Option<&'static str> = None` and
-`const CLEARABLE: bool = false` (next to `COMPONENT_PATH`) — so a shape can
-declare its display name / clearability once. Per-field recording for schema
+`CustomComponentShape` also has two optional, defaulted introspection consts
+next to `COMPONENT_PATH`, `const DISPLAY_NAME: Option<&'static str> = None` and
+`const CLEARABLE: bool = false`, so a shape can declare its display name and
+clearability once. Per-field recording for schema
 and prototyping still goes through `component(custom(display_name = "...",
 clearable, ...))`; see [Custom components](https://gpui-form.freeoxide.com/docs/custom-components/).
 
