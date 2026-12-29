@@ -17,7 +17,7 @@ on:
         default: true
 
 concurrency:
-  group: publish-crates
+  group: ${{ inputs.dry_run && 'publish-crates-dry-run' || 'publish-crates' }}
   cancel-in-progress: false
 
 permissions:
@@ -57,25 +57,41 @@ jobs:
             echo "pending=true" >> "$GITHUB_OUTPUT"
           fi
 
-  publish:
+  verify:
     needs: plan
-    if: needs.plan.outputs.pending == 'true' && (github.ref == 'refs/heads/master' || inputs.dry_run)
+    if: needs.plan.outputs.pending == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+        with:
+          components: clippy, rustfmt
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-features --all-targets -- -D warnings
+      - run: cargo test --workspace --all-features
+      - if: inputs.dry_run
+        run: |
+          cargo metadata --no-deps --format-version 1 > metadata.json
+          scripts/publish-crates.sh plan
+          scripts/publish-crates.sh run
+          scripts/publish-crates.sh summary
+
+  publish:
+    needs: verify
+    if: github.ref == 'refs/heads/master' && !inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 360
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-rust
         with:
-          components: clippy, rustfmt
-      - name: Gate the release set
-        run: |
-          cargo fmt --all --check
-          cargo clippy --workspace --all-features --all-targets -- -D warnings
-          cargo test --workspace --all-features
-      - name: Check the plan against the live registry
-        run: |
+          persist-credentials: false
+      - uses: ./.github/actions/setup-rust
+      - run: |
           cargo metadata --no-deps --format-version 1 > metadata.json
           scripts/publish-crates.sh plan
       - name: Publish
@@ -83,8 +99,11 @@ jobs:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: scripts/publish-crates.sh run
       - name: Tag the release
-        if: ${{ !cancelled() && env.PUBLISH_DRY_RUN != 'true' }}
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
+          gh auth setup-git
           git config user.name "gpui-form-publish-bot"
           git config user.email "actions@users.noreply.github.com"
           scripts/publish-crates.sh tag

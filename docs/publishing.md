@@ -11,8 +11,10 @@ The workflow runs on pushes to `master` that change a `Cargo.toml`,
 `Cargo.lock`, `CHANGELOG.md`, `scripts/`, or the workflow itself:
 **merging a release PR is the publish**. Its `plan` job has a read-only token
 and no registry secret. It compares every crate with the live registry and its
-release tag. The `publish` job starts only when a crate version is missing from
-the registry or a tag is missing, so any other push ends after the plan.
+release tag. When a crate version is missing from the
+registry or a tag is missing, the `verify` job runs the lints and tests, still
+without secrets, and then the `publish` job uploads and tags. Any other push ends
+after the plan.
 
 A run interrupted mid-set resumes where it stopped on the next matching push
 or on a manual dispatch.
@@ -41,7 +43,7 @@ Prerequisites, checked by the workflow before anything uploads:
 ## How dry-run works
 
 `dry_run` is a checkbox **defaulting to true**. In a dry run every crate
-is verified with `cargo publish --dry-run` (packaging + verification
+that is not on crates.io yet is verified with `cargo publish --dry-run` (packaging + verification
 build, no upload) and recorded as `would-publish-new` /
 `would-publish-update`. The one downgraded failure is
 `dry-run-order-blocked`: an intra-set dependency that is not yet on
@@ -52,8 +54,8 @@ set cannot resolve their intra-set deps until those are uploaded — so it
 is a warning, not a failure. Any other dry-run failure fails the run.
 
 A dry run is the right first manual dispatch for a new release shape: it
-exercises the gates, the registry preflight, and the packaging of all nine
-crates with zero risk. Leave `dry_run` checked for that pass; push-triggered
+exercises the gates, the registry preflight, and the packaging of every new
+crate version without the registry token. Leave `dry_run` checked for that pass; push-triggered
 runs always publish for real.
 
 ## The release set

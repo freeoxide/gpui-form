@@ -4,7 +4,7 @@ Guide for the gpui-form website in `web/`. The root [AGENTS.md](../AGENTS.md) co
 
 ## Rules
 
-- Use Bun 1.5 for every script and package. The `cf` CLI is the one tool that runs on Node, 22.23 or newer.
+- Use Bun 1.5 for every script and package. The `cf` CLI is the one tool that runs on Node (22.23+, 24.22+, or 26.12+).
 - Framework: astro. Run `bunx hmziq-brand find "<need>" --compact` before writing UI, and compose the piece it names.
 - Run `bunx hmziq-brand families --compact` before adding a component. Never wrap a kit component only to preset its props.
 - Never edit `node_modules/@hmziqrs`. Fix kit gaps in the brand repository.
