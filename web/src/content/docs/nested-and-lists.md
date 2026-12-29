@@ -40,25 +40,20 @@ pub struct Resident {
 
 Typed paths compose across the forms. The outer form names the nested root, and `join` appends the nested form's own field paths.
 
-Errors route through composed paths. `address_errors()` returns the nested form's own error map, keyed by the nested paths.
+Errors route through composed paths too. In the sample below, `holder` is a `ResidentFormValueHolder`, the data the form edits, and its city is empty.
 
 ```rust title="Composed paths"
 let city = ResidentFormPath::address_root().join(&AddressFormPath::city());
 assert_eq!(city.to_string(), "address.city");
 
-// Errors route over composed paths, and the generated recursion accessor
-// re-keys into the nested form's own error map for the inner validator
-// kinds:
 let errors = holder.validate_fields();
-let Some(city_error) = errors
-    .error_for(&city)
-    .map(|_| ()) // any `address...` path routes to the nested slot
-else { unreachable!() };
-let inner = errors.address_errors() // Option<AddressFormFieldErrors>
-    .unwrap()
-    .error_for(&AddressFormPath::city())
-    .unwrap();
+assert!(errors.error_for(&city).is_some());
+
+let address_errors = errors.address_errors().expect("the address has errors");
+assert!(address_errors.error_for(&AddressFormPath::city()).is_some());
 ```
+
+On the outer map, any path under `address` routes to the nested form, so `errors.error_for(&city)` is `Some` when any part of the address fails. To read the city's own error, go through `address_errors()`, which returns the nested form's error map, keyed by its own paths.
 
 ## Repeated fields
 
@@ -86,10 +81,10 @@ holder.move_tags(1, 0);
 holder.swap_tags(0, 1);
 holder.remove_tags(0);
 let items: &[String] = holder.tags_items();
-let items_mut: &mut [String] = holder.tags_items_mut(); // holder-only escape hatch
+let items_mut: &mut [String] = holder.tags_items_mut();
 ```
 
-`insert_*` on a `None` optional list creates the list. `move_*`, `swap_*`, and `remove_*` on a `None` list do nothing. The facade mirrors `add_*`, `remove_*`, `insert_*`, `move_*`, and `swap_*`, but not `*_items_mut`.
+`insert_*` on a `None` optional list creates the list. `move_*`, `swap_*`, and `remove_*` on a `None` list do nothing. The facade mirrors `add_*`, `remove_*`, `insert_*`, `move_*`, and `swap_*`. `*_items_mut` returns a mutable slice and exists on the holder only.
 
 ### Typed item paths
 
@@ -99,11 +94,11 @@ List-item paths carry a typed index segment, never a formatted string.
 assert_eq!(PostEditorFormPath::tags(2).to_string(), "tags.2");
 
 let errors = holder.validate_fields();
-// Some only when item 2 failed its `each(...)` validators:
 let item = errors.error_for(&PostEditorFormPath::tags(2));
-// Index-addressable element errors:
 let element = errors.tags_element_error(2);
 ```
+
+`error_for` on an item path is `Some` only when that item failed its `each(...)` validators. `tags_element_error(index)` reads the element error by index.
 
 Form state keys composed fields by their root paths, `tags_root()` and `address_root()`. Dirty tracking and patches treat a composed field as one value.
 
@@ -129,15 +124,14 @@ holder.move_contacts(1, 0);
 holder.swap_contacts(0, 1);
 let items: &[ContactFormValueHolder] = holder.contacts_items();
 
-// Per-item nested errors (typed-index error_for routes to the item slot):
 let errors = holder.validate_fields();
-let item_errors = errors.contacts_item_errors(0); // Option<&ContactFormFieldErrors>
+let item_errors = errors.contacts_item_errors(0);
 let failing: Vec<(usize, &ContactFormFieldErrors)> =
     errors.contacts_failing_items().collect();
-let e = errors.error_for(&TeamFormPath::contacts(0)); // Some only if item 0 failed
+let e = errors.error_for(&TeamFormPath::contacts(0));
 ```
 
-Koruma has no `each(nested)`, so `#[koruma(nested)]` on a list field validates the whole `Vec<ItemHolder>` through a generated `<Name>FormNestedListValidation`. Its issue key is `validation.invalid`, the same as for a single nested field. Per-item errors go into a separate slot, read through `<field>_item_errors(index)` and `<field>_failing_items()`. Scalar `each(...)` validators on the same field still work through `<field>_element_error(index)`.
+Koruma has no `each(nested)`, so `#[koruma(nested)]` on a list field validates the whole `Vec<ItemHolder>` through a generated `<Name>FormNestedListValidation`. Its issue key is `validation.invalid`, the same as for a single nested field. Per-item errors go into a separate slot, read through `<field>_item_errors(index)` and `<field>_failing_items()`. In the sample, `contacts_item_errors(0)` returns `Option<&ContactFormFieldErrors>`, and `error_for` on the typed item path is `Some` only if item 0 failed. Scalar `each(...)` validators on the same field still work through `<field>_element_error(index)`.
 
 ### list(item = custom(...))
 
@@ -162,12 +156,14 @@ The per-field introspection hints (`display_name`, `clearable`, `import` and `im
 
 ```rust title="Item touched state"
 state.touch(&PostEditorFormPath::tags(1));
-state.insert_tags(0, "x".to_string()); // item 1's touched path shifts to tags.2
-state.move_tags(2, 0);                 // ...and follows the move/swap/remove
+state.insert_tags(0, "x".to_string());
+state.move_tags(2, 0);
 state.swap_tags(0, 1);
-state.remove_tags(0);                  // the removed item's path is dropped
+state.remove_tags(0);
 assert!(state.is_touched(&PostEditorFormPath::tags(0)));
 ```
+
+With at least two tags in the list, the touched path in the sample follows its item. `tags.1` becomes `tags.2` after the insert, `tags.0` after the move, `tags.1` after the swap, and `tags.0` again after the first item is removed. Removing a touched item drops its path.
 
 Direct holder mutation, such as `current_mut().remove_tags(..)`, cannot remap touched paths. Use the facade list methods when touched state matters.
 
@@ -184,6 +180,5 @@ Holder list methods follow `Vec` semantics and panic on out-of-bounds indices:
 > The `list(item = nested)` and `list(item = custom(...))` rules below ship in the next release. Track master to use them today.
 
 - Only `Vec<T>` is supported. `Vec<Option<T>>` with `list(item = nested)` is rejected at derive time. The item type must be a named struct.
-- No per-item `Entity` values are generated for list or nested items. Rows are written by the app or by the prototyping scaffold. The scaffold emits list rows with Add, Remove, Move Up, and Move Down buttons.
-- Fallible element conversion is not populated yet. The `index` field of `<Name>FormValueHolderConversionError` is always `None`.
-- Per-item entities and fallible element conversion are open design items in the [remaining work plan](https://github.com/freeoxide/gpui-form/blob/master/docs/remaining-work-plan.md).
+- Per-item `Entity` values are not supported for list or nested items. The app or the prototyping scaffold writes the rows. The scaffold emits list rows with Add, Remove, Move Up, and Move Down buttons.
+- Fallible element conversion is not supported. The `index` field of `<Name>FormValueHolderConversionError` is always `None`.

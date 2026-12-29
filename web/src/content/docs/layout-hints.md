@@ -68,7 +68,7 @@ You can query wizard steps on the exported schema. `steps()` returns the unique 
 
 ```rust title="Read the steps"
 let schema = AccountSettingsFormSchema::schema();
-assert_eq!(schema.steps(), vec!["Profile"]); // first-appearance order
+assert_eq!(schema.steps(), vec!["Profile"]);
 let profile_fields: Vec<&str> = schema
     .fields_for_step("Profile")
     .iter()

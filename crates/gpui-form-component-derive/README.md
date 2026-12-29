@@ -9,14 +9,16 @@ crate.
 
 ## Direct Use
 
-When you use this crate without the facade, depend on the runtime crate
-normally. The macro resolves either `gpui-form` or `gpui-form-component`,
-including renamed dependencies:
+When you use this crate without the facade, depend on the runtime crate too.
+The libraries import as `gpui_form_component` and
+`gpui_form_component_derive`. The macro looks for the `freeoxide-gpui-form`
+facade first, then `freeoxide-gpui-form-component`, and follows renamed
+dependencies.
 
 ```toml
 [dependencies]
-gpui-form-component = "*"
-gpui-form-component-derive = "*"
+freeoxide-gpui-form-component = "0.11"
+freeoxide-gpui-form-component-derive = "0.11"
 ```
 
 ## `#[derive(InfiniteSelect)]`

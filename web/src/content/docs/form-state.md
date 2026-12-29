@@ -25,26 +25,19 @@ let mut state = SettingsFormState::new(SettingsFormValueHolder::default());
 assert!(!state.is_dirty());
 
 state.current_mut().username = Some("ada".into());
-state.touch(&SettingsFormPath::username());          // from a blur/change handler
+state.touch(&SettingsFormPath::username());
 
-// Per-field dirty + changed fields, in declaration order.
 assert!(state.is_field_dirty(&SettingsFormPath::username()));
 assert_eq!(state.changed_fields(), vec![SettingsFormPath::username()]);
 
-// Touched tracking is independent of value deltas.
 assert!(state.is_touched(&SettingsFormPath::username()));
 assert_eq!(state.touched_fields(), vec![SettingsFormPath::username()]);
 
-// Typed patch: one Option<holder-field-type> slot per non-skipped field
-// (Some(None) = "changed to cleared" for option-backed fields).
 let patch = state.patch();
 assert_eq!(patch.username, Some(Some("ada".to_string())));
 assert!(patch.age.is_none());
-patch.apply_to(&mut SettingsFormValueHolder::default()); // replay the diff
+patch.apply_to(&mut SettingsFormValueHolder::default());
 
-// Reset semantics: default reset is a fresh canvas (values + touched clear);
-// the keeping-touched variant is an undo-style revert; a save via
-// sync_baseline() never un-visits fields.
 state.reset_to_baseline();
 assert!(!state.is_dirty() && !state.is_any_touched());
 ```
@@ -64,12 +57,13 @@ assert!(!state.is_dirty() && !state.is_any_touched());
 | `Some(None)`        | Cleared. Only option-backed fields can be cleared this way. |
 | `Some(Some(value))` | Set to `value`.                                             |
 
+`apply_to` replays a patch onto another holder, as in the sample above.
+
 With the `serde` feature on, the patch derives `Serialize` and `Deserialize`. Each field uses `skip_serializing_if = "Option::is_none"`. On the wire, an absent key means unchanged, `null` means cleared, and a value means set. The tri-state survives a JSON round trip.
 
 To send only the fields the user touched and changed, filter the patch by the touched set. No extra generated type is needed. The example covers one field, so repeat the check for each one.
 
 ```rust title="Send touched changes only"
-// Only send what the user actually touched AND changed.
 let touched: std::collections::HashSet<String> = state
     .touched_fields()
     .iter()
@@ -77,7 +71,7 @@ let touched: std::collections::HashSet<String> = state
     .collect();
 let mut patch = state.patch();
 if !touched.contains("username") {
-    patch.username = None; // unchanged: leave the slot out of the payload
+    patch.username = None;
 }
 ```
 
@@ -107,14 +101,10 @@ The reset methods differ in which parts of the state they clear.
 Two helpers round out the facade:
 
 ```rust title="Reset one field"
-// Reset ONE field to its baseline value and clear its touched state
-// (root index plus any nested/item paths under it). Unknown paths are a no-op.
-// reset_field(&path) resets the entire root field named by the path's first segment.
-// It resets to the baseline. It does not reset to a declared default = ... expression.
 state.reset_field(&SettingsFormPath::username());
 ```
 
-- `reset_field()` resets the root field named by the path's first segment. Unknown paths do nothing.
+- `reset_field()` resets the whole root field named by the path's first segment to its baseline value, not to a declared `default = ...` expression. It also clears that field's touched state, including nested and item paths under it. Unknown paths do nothing.
 - `validate_field(&path)` exists only on Koruma facades, so the `Settings` form above does not have it. Koruma validates the whole form, so this runs the full check, caches the result as `validate()` does, and returns the error for the one field.
 
 On a Koruma form, such as `Signup` in [Validation](/docs/validation/), call it on the facade:

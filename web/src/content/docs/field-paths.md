@@ -22,16 +22,11 @@ pub struct Settings {
     pub internal_id: u32,
 }
 
-// One constructor per non-skipped field, named identically to the field.
 let username = SettingsFormPath::username();
 let age = SettingsFormPath::age();
 assert_eq!(username.to_string(), "username");
 assert_ne!(username, age);
 
-// `Deref`/`AsRef`/`into_path` all reach the shared primitive, so any code
-// that takes a `&FieldPath` (the validation/diff/schema surfaces)
-// also accepts the typed newtype. Segments are the typed `PathSegment`
-// enum, which holds names and list-item indices.
 fn records(path: &FieldPath) -> &[gpui_form::PathSegment] {
     path.segments()
 }
@@ -40,14 +35,14 @@ assert_eq!(
     &[gpui_form::PathSegment::Name("username")]
 );
 
-// Declaration-order tables and dense index mapping feed field-level state
-// (touched/dirty/errors) and generic iteration:
 assert_eq!(SettingsFormPath::FIELD_NAMES, &["username", "age"]);
 assert_eq!(SettingsFormPath::FIELD_COUNT, 2);
 assert_eq!(SettingsFormPath::all_paths().count(), 2);
 assert_eq!(username.field_index(), Some(0));
 assert_eq!(SettingsFormPath::path_for_index(0).as_ref(), Some(&username));
 ```
+
+`Deref`, `AsRef`, and `into_path()` all reach the shared `FieldPath`, so any code that takes a `&FieldPath` also accepts the typed path, as `records` does here. The last five assertions read the declaration-order table and index lookups.
 
 ## Constructors
 

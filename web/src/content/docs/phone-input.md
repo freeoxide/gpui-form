@@ -66,20 +66,18 @@ struct Contact {
     #[gpui_form(component(select))]
     region: Region,
 
-    // Global phone: any globally valid number is accepted.
     #[gpui_form(component(phone_input))]
     mobile_number: Option<String>,
 
-    // Country-bound phone: the `country` binding names the sibling field
-    // whose selection the number should match.
     #[gpui_form(component(phone_input(country = region)))]
     local_number: Option<String>,
 
-    // Static-region phone: national-format input is parsed against US.
     #[gpui_form(component(phone_input(region = "US")))]
     us_number: Option<String>,
 }
 ```
+
+`mobile_number` accepts any globally valid number. `local_number` names the sibling `region` field, whose selection the number should match. `us_number` parses national-format input against the US.
 
 See [the phone input test](https://github.com/freeoxide/gpui-form/blob/master/examples/some-lib/tests/phone_input_component.rs) for a form that binds a phone field to a country field.
 
@@ -132,11 +130,9 @@ use gpui_form::phone::{
     validate_phone_number_for_optional_country,
 };
 
-// General mode: any valid global number is accepted.
 let general = validate_phone_number("+1 415 550 2222", Some(country::FR));
 assert!(general.is_valid());
 
-// Strict mode: the parsed country must match the selected country.
 let result = validate_phone_number_for_country_label(
     "+1 415 550 2222",
     country::FR,
@@ -145,22 +141,20 @@ let result = validate_phone_number_for_country_label(
 
 assert!(!result.is_valid());
 
-// Two-letter ISO codes parse leniently (trim + ASCII-uppercase):
 assert_eq!(parse_phone_country_code("us"), Some(country::US));
 assert_eq!(parse_phone_country_code(" FR "), Some(country::FR));
 assert_eq!(parse_phone_country_code("XX"), None);
 
-// Optional-field convenience the generated validator delegates to:
-// None/blank passes, a selected country is enforced, no country is global.
 let mobile = "415 555 2671".to_string();
 assert!(validate_phone_number_for_optional_country(Some(&mobile), Some(country::US), "US"));
 assert!(!validate_phone_number_for_optional_country(Some(&mobile), Some(country::FR), "France"));
 
-// Inspect the parsed result separately.
 let valid = validate_phone_number("415 555 2671", Some(country::US));
 assert_eq!(valid.country(), Some(country::US));
 assert_eq!(valid.e164(), Some("+14155552671"));
 ```
+
+`parse_phone_country_code` trims and ASCII-uppercases a two-letter ISO code before parsing it. The generated validator calls `validate_phone_number_for_optional_country`: `None` or blank input passes, a selected country is enforced, and with no country the check is global.
 
 For example, `+1 415 550 2222` is a valid US number. Strict mode rejects it when the selected country is France.
 

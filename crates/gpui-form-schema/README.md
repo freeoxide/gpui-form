@@ -71,7 +71,6 @@ for shape in inventory::iter::<GpuiFormShape>() {
     for field in shape.components {
         println!("  {} -> {}", field.field_name, field.behaviour.component_name());
 
-        // Layout hints are metadata-only; consumers decide how to render them.
         if !field.layout.is_empty() {
             println!("    section: {:?}", field.layout.section);
             println!("    label:   {:?}", field.layout.label);
@@ -80,6 +79,8 @@ for shape in inventory::iter::<GpuiFormShape>() {
     }
 }
 ```
+
+Layout hints are metadata only, so your code decides how to render them.
 
 ## When To Use This Crate Directly
 

@@ -22,10 +22,17 @@ The package publishes as `freeoxide-gpui-form`, and the lib target is named
 [dependencies]
 gpui = { package = "gpui-pre", version = "0.3.9" }
 gpui-kit = "0.8.1"
-# master (git) instead pairs with:
-# gpui = "0.3.0"
-# gpui-kit = "1.0.0"
 freeoxide-gpui-form = "0.11"
+```
+
+For `master`, take the library from git and use the matching `gpui` and
+`gpui-kit`:
+
+```toml
+[dependencies]
+gpui = "0.3.0"
+gpui-kit = "1.0.0"
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
 ```
 
 ## Feature Flags

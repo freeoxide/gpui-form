@@ -92,7 +92,7 @@ Each line is one form of the attribute. Angle brackets mark a value you supply.
 These attributes work on most fields.
 
 - `default = <expr>` seeds the generated value holder and the initial choices of select-like components.
-- `skip` leaves the field out of the generated widgets. The field is still prefilled from the original model.
+- `skip` leaves the field off both the generated widgets and the value holder. Pass its value to `into_original` when you rebuild the source struct.
 - `type = <form_type>`, `from = <expr>`, and `into = <expr>` let the form edit a type that differs from the field type. In prototyping output, `component(input)` parses non-`String` form types with `FromStr`, so value objects work while the model keeps its storage type.
 - Field-level `#[koruma(...)]` attributes are copied onto the generated value holder. This includes fields that use `type`, `from`, and `into`. See [Validation](/docs/validation/).
 - `section = "..."`, `label = "..."`, `description = "..."`, `placeholder = "..."`, and `width = full`, `half`, or `third` are layout hints. `step = "..."`, `disabled`, `collapsible`, and `columns = N` are wizard and grid hints. See [Layout hints](/docs/layout-hints/).

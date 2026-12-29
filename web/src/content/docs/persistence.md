@@ -23,6 +23,8 @@ The holder always derives `PartialEq` but not `Eq`, because some field types, su
 
 The example uses `serde_json`, so your crate needs `serde` with the `derive` feature and `serde_json` as dependencies.
 
+The sample saves the live holder, restores it into a fresh `FormState`, edits it, and checks `is_dirty()`. `reset_to_baseline()` discards the edit. After a successful save, call `sync_baseline()` instead to mark the form clean.
+
 ```rust title="Save and restore"
 use gpui_form::{FormState, GpuiForm};
 use serde::{Deserialize, Serialize};
@@ -36,21 +38,17 @@ pub struct Settings {
     pub age: Option<u32>,
 }
 
-// Save: serialize the live holder.
 let holder = SettingsFormValueHolder::default();
 let json = serde_json::to_string(&holder).expect("serialize");
 
-// Restore: deserialize into a fresh FormState.
 let restored: SettingsFormValueHolder =
     serde_json::from_str(&json).expect("deserialize");
 let mut state = FormState::new(restored);
 assert!(!state.is_dirty());
 
-// Edit, then ask whether the user changed anything.
 state.current_mut().username = Some("ada".into());
 assert!(state.is_dirty());
 
-// Reset to discard edits, or sync after a save to mark clean.
 state.reset_to_baseline();
 assert!(!state.is_dirty());
 ```
@@ -143,13 +141,13 @@ Keys land on the holder field or struct. The paths are checked against the holde
 
 ### Patch mirroring
 
-`<Name>FormPatch` mirrors the wire names: field `rename` and `alias`, field `skip`, `skip_serializing`, and `skip_deserializing`, struct `rename_all` (including the split form) and `deny_unknown_fields`, and `bound`. A field `bound` is mirrored when the field uses a custom `with` adapter, or when the bound mentions a generic parameter of the form. The derive also generates the deserialize bound that a generic wrapped field needs.
+`<Name>FormPatch` mirrors the wire names: field `rename` and `alias`, field `skip`, `skip_serializing`, and `skip_deserializing`, struct `rename_all` (including the split form) and `deny_unknown_fields`, and `bound`. A field `bound` is mirrored when the field uses `with` or a `*_with` function, or when the bound mentions a generic parameter of the form.
 
-The patch keeps its own `skip_serializing_if = "Option::is_none"` and `default`, and a generated deserialize helper for the double `Option`. A cleared value (`null`) therefore stays distinct from an absent key after a JSON round-trip.
+A cleared value (`null`) stays distinct from an absent key after a JSON round trip.
 
 `default` and your own `skip_serializing_if` apply to the holder only. On the patch they would test the outer `Option` slot, not your value, and the patch's `default` means "absent is unchanged".
 
-Your `with` and `*_with` functions are adapted for the patch. The generated adapters unwrap the outer `Option` before they call your function, and wrap the result on deserialize. The holder and the patch use the same wire format.
+Your `with` and `*_with` functions apply to the patch too, so the holder and the patch use the same wire format.
 
 ### Rejected keys
 

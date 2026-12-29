@@ -68,7 +68,7 @@ Pages: `introduction`, `installation`, `quick-start`, `components`,
   (type must implement `PhoneCountry`; `country::Id` does), and
   `phone_input(region = "US")` uses a static ISO region. Entity layer: every
   form gates keystrokes through the prefix-safe draft filter
-  (`gpui_form::phone::is_valid_phone_input_draft` — typing/backspace work,
+  (`gpui_form::phone::is_valid_phone_input_draft`: typing/backspace work,
   letters rejected), never full parsing. With koruma enabled all three forms
   enforce at the value layer (`validation.phone_number`), and a required
   `phone: String` also rejects blank present values.
@@ -92,7 +92,7 @@ Pages: `introduction`, `installation`, `quick-start`, `components`,
 - `list(item = nested)` stores `Vec<ItemFormValueHolder>` (elementwise
   conversions); under `#[koruma(nested)]` use `<field>_item_errors(index)` /
   `<field>_failing_items()` (an iterator of `(usize, &<Item>FormFieldErrors)`
-  pairs in item order — collect it if you need a `Vec`) / typed-index `error_for`.
+  pairs in item order; collect it if you need a `Vec`) / typed-index `error_for`.
 - `list(item = custom(shape = ..., component = ...))` for custom items.
 
 Full syntax inventory: <https://gpui-form.freeoxide.com/docs/components/>, or
@@ -110,7 +110,7 @@ Full syntax inventory: <https://gpui-form.freeoxide.com/docs/components/>, or
   `gpui_form::custom::CustomComponentValueAdapter<T>` on the shape and use
   `component(custom(shape = ..., value_binding))`. Both hooks are required:
   `value_change` converts events, and `set_state_value` seeds state from the
-  form value (an intentionally inert hook gets an explicit empty body — the
+  form value (an intentionally inert hook gets an explicit empty body; the
   trait has no silent defaults).
 - For typed field naming (validation, dirty tracking, focus, analytics, schema
   export), use the generated `<Name>FormPath` constructors such as
@@ -121,14 +121,14 @@ Full syntax inventory: <https://gpui-form.freeoxide.com/docs/components/>, or
   `address.city`. Route nested errors with `error_for` over any
   `<field>...` path, and re-key into the nested form's own map with
   `<field>_errors()` when you need the inner validator kinds.
-- For repeated fields, name an item with `<field>(index)` — a typed index
+- For repeated fields, name an item with `<field>(index)`, a typed index
   segment, never a formatted string (`tags.2`). `error_for(&TagsFormPath::tags(2))`
   is `Some` only when item 2 failed; `tags_element_error(2)` exposes the
   element error directly, and nested lists expose
   `<field>_item_errors(index)` / `<field>_failing_items()`. Dirty/patch track
   the whole list through `<field>_root()`; touched tracks per-item paths too,
   remapped automatically by the facade list ops (`insert_*`/`move_*`/`swap_*`/
-  `remove_*` — direct holder mutation cannot remap).
+  `remove_*`; direct holder mutation cannot remap).
 - For layout intent, attach non-rendering hints with `section`, `label`,
   `description`, `placeholder`, `width`, plus wizard/group hints `step`,
   `disabled`, `collapsible`, and `columns = N`. Read steps back with
@@ -152,7 +152,7 @@ Full syntax inventory: <https://gpui-form.freeoxide.com/docs/components/>, or
   `<Name>FormFieldErrors::from_koruma_errors`.
 - For live validity, call `state.validate()` from change handlers and read
   `state.is_valid()` in render (cached verdict when fresh, accurate
-  recompute when stale — safe in render paths).
+  recompute when stale, so it is safe in render paths).
 - For async checks ("is this username taken?"), implement
   `gpui_form::AsyncFieldValidation<Holder>` (one impl per form, `Ok(())` for
   unhandled fields) and drive it from your own spawn; own debounce and
@@ -164,10 +164,10 @@ Full syntax inventory: <https://gpui-form.freeoxide.com/docs/components/>, or
   `"validation.required"`), so existing locale entries render them.
 - For dependent fields (state follows country), add `depends_on = <field>` for
   the metadata, and reset the dependent yourself from the parent's change
-  handler (clear the holder slot AND the widget) — the derive emits no event
+  handler (clear the holder slot AND the widget). The derive emits no event
   wiring; prototyping scaffolds emit a holder-value reset placeholder.
 - For "save only touched fields" (PATCH payloads), filter
-  `state.patch()` by `state.touched_fields()` — the patch tri-state
+  `state.patch()` by `state.touched_fields()`. The patch tri-state
   (absent/null/value) already expresses cleared-vs-unchanged, so no separate
   partial-holder type is needed.
 - For documentation generation, test fixtures, or inspecting a form's shape
@@ -195,12 +195,12 @@ selection), `validate_optional_phone_number` /
 implements `PhoneCountry` directly; implement it on an app country enum once
 instead of duplicating parser and country-matching logic per UI. Generated
 `phone_input` in all three forms (bare / `country = <field>` / `region = "..."`)
-uses the draft gate at the entity layer for typing, and — when koruma is
-enabled on the struct (`#[gpui_form(koruma)]` or any field `#[koruma(...)]`) —
+uses the draft gate at the entity layer for typing. When koruma is
+enabled on the struct (`#[gpui_form(koruma)]` or any field `#[koruma(...)]`), it
 delegates through `PhoneCountry::phone_country_id` / `phone_country_label` at
 the value layer (`validation.phone_number`; bare form validates globally;
 required `String` fields reject blank present values). Without koruma there is
-no value-layer phone validator — metadata plus the draft gate only. A flat
+no value-layer phone validator: metadata plus the draft gate only. A flat
 `#[koruma(nested)]` cannot share a field with `phone_input` or `required_if`.
 Details: <https://gpui-form.freeoxide.com/docs/phone-input/>.
 
@@ -221,8 +221,8 @@ tracking, wrap the holder in `gpui_form::FormState`, which needs no feature. Sco
 undo/redo); its own dirty/diff is boolean-level; holders with
 `#[gpui_form(skip)]` fields round-trip through serde but cannot fully
 reconstruct the source struct. Per-field/struct passthrough is
-`#[gpui_form(serde(...))]` (keys land on the holder — evaluated against the
-holder field type — and the patch mirrors wire keys/`skip*`/struct+field
+`#[gpui_form(serde(...))]` (keys land on the holder, evaluated against the
+holder field type, and the patch mirrors wire keys/`skip*`/struct+field
 `bound`, adapts `with`/`*_with` onto its slots so non-`serde` types keep one
 wire format, and round-trips `Some(None)` through JSON; `getter` is rejected;
 `flatten`/`transparent`/`crate`, serde-on-`skip`, and serde-without-component
@@ -237,14 +237,14 @@ composes `FormState` + `gpui_form::TouchedFields` and exposes `touch`,
 non-skipped field; `Some(None)` = changed-to-cleared). Reset semantics:
 `reset_to_baseline()` clears touched, `reset_to_baseline_keeping_touched()`
 and `sync_baseline()` keep it. Call `touch(&path)` from app-authored blur or
-change handlers — the derive does not wire events. Details:
+change handlers, because the derive does not wire events. Details:
 <https://gpui-form.freeoxide.com/docs/persistence/> and
 <https://gpui-form.freeoxide.com/docs/form-state/>.
 
 ### Nested forms and repeated fields
 
 - The nested form must derive `GpuiForm` itself and resolve by the
-  `<Name>FormValueHolder` naming convention — a nested field whose type is
+  `<Name>FormValueHolder` naming convention: a nested field whose type is
   not a derived form fails at name resolution in YOUR crate (the derive
   cannot check it).
 - Nested error recursion (`<field>_errors()`) requires the nested form to be
@@ -253,9 +253,8 @@ change handlers — the derive does not wire events. Details:
   combined with `required_if` or `phone_input` on the same field (compile error).
 - List boundary: `Vec<T>` only. Reorder (`insert_*`/`move_*`/`swap_*`/
   `<field>_items_mut`) ships on holder and (except `items_mut`) facade.
-  Per-item input entities are still app-authored — the derive emits holder
-  operations and metadata, not per-item subscriptions (see
-  `docs/remaining-work-plan.md` in the repo).
+  Per-item input entities are still app-authored: the derive emits holder
+  operations and metadata, not per-item subscriptions.
 - List-item paths have no dense touched index (`field_index()` stays
   root-only); per-item touched tracking ships on the facade and remaps
   through facade list ops. Direct holder mutation cannot remap it.
@@ -265,11 +264,11 @@ change handlers — the derive does not wire events. Details:
 `depends_on = <field>` (metadata-only: consumers read it for conditional
 loading and reset-on-parent-change) and `required_if = <field>` (enforced:
 desugared to a generated koruma validator) both name a SIBLING field of the
-same struct, existence-checked at derive time — bare ident or quoted string,
-never a condition expression (no rule DSL). Both need a `component(...)` on
+same struct, existence-checked at derive time (bare ident or quoted string,
+never a condition expression; there is no rule DSL). Both need a `component(...)` on
 the same field. `required_if` constraints: the target's holder field stores
 `Option<T>`, and the controlling sibling holds `bool` (required when `true`),
-`Option<bool>` (required when `Some(true)` — an explicit off does not
+`Option<bool>` (required when `Some(true)`; an explicit off does not
 require), or another `Option<T>` (required when set). A `required_if` field
 never also gets the synthetic unconditional required rule, and its failures
 reuse the `validation.required` locale key. Details:
@@ -283,7 +282,7 @@ per non-skipped field; skipped fields have none. It has typed
 composition: nested fields get `<field>_root()` plus a consuming appender
 `fn <field>(self)`, list fields get `<field>_root()` plus
 `fn <field>(index: usize)` with a typed index segment, and every form gets
-`join` for cross-form composition — prefer these over hand-built paths.
+`join` for cross-form composition. Prefer these over hand-built paths.
 `<Name>FormPath::new(&["a", "b"])` still works for names-only paths. The
 same type carries `FIELD_NAMES`, `FIELD_COUNT`, `all_paths()`,
 `field_index()`, and `path_for_index()` for declaration-order iteration and
@@ -299,7 +298,7 @@ and <https://gpui-form.freeoxide.com/docs/validation/>.
 ### Submit lifecycle and live validation
 
 `#[gpui_form(submit)]` (opt-in, no feature flag) emits a
-`<Name>FormSubmission` alias over the headless core `SubmitTracker` —
+`<Name>FormSubmission` alias over the headless core `SubmitTracker`:
 koruma forms alias over the typed koruma error (`ValidateExt::Error`),
 others over `gpui_form::submit::BoxError`. The tracker never runs futures:
 wrap `begin()` → your future → `finish(result)` in `cx.spawn` yourself.
@@ -311,7 +310,7 @@ compose `gpui_form::ValidationCache`: call `state.validate()` when
 validation should refresh, read `state.is_valid()` anywhere (never lies),
 `state.validation()` for the cached map, `invalidate_validation()` as the
 manual escape; resets invalidate, `sync_baseline()` does not. Async
-validation is contract-only (`gpui_form::AsyncFieldValidation`) — the
+validation is contract-only (`gpui_form::AsyncFieldValidation`): the
 `validate(async_fn = ...)` attribute parses/records metadata but nothing
 executes it yet. Details: <https://gpui-form.freeoxide.com/docs/submit/>.
 
@@ -319,13 +318,13 @@ executes it yet. Details: <https://gpui-form.freeoxide.com/docs/submit/>.
 
 Same backend as `gpui-kit` widgets, so widget and form text share one active
 locale. Workflow: each localizing crate owns its `locales/<locale>.yml` files
-and calls `rust_i18n::i18n!("locales", fallback = "en")` — `t!` is
+and calls `rust_i18n::i18n!("locales", fallback = "en")`, since `t!` is
 crate-local. Switch app-wide locale through `gpui_form::i18n`
 (`init(cx)`, `change_locale(cx, ...)`, `localize_message(cx, key)`); built-in
 runtime copy ships en/fr-FR/zh-CN. `#[gpui_form(koruma(fluent))]` and
 `#[select_item(fluent)]` resolve `<form>.<field>_label`, `validation.<kind>`,
 and `<enum>.<variant>` keys through the app's own locales, falling back to
-humanized keys or variant names. `t!` returns `Cow<str>` — deref rather than
+humanized keys or variant names. `t!` returns `Cow<str>`, so deref rather than
 calling unstable `str` methods. Details:
 <https://gpui-form.freeoxide.com/docs/localization/>.
 

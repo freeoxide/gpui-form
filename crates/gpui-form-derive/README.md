@@ -2,6 +2,8 @@
 
 Procedural macros behind the `gpui-form` ecosystem.
 
+This README describes `master`. The Unreleased section of the [changelog](https://github.com/freeoxide/gpui-form/blob/master/CHANGELOG.md) lists what 0.11 does not have.
+
 Most users should depend on [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) and derive
 from the facade crate. Use this crate directly when you want the proc-macro
 layer without the facade's runtime and metadata re-exports.
@@ -217,8 +219,6 @@ Behavior notes:
   and `wrapper = <path>` (implies `wrapper` hint when unset) record a
   `CustomComponentBehaviour` on the schema variant. See
   [Custom components](https://gpui-form.freeoxide.com/docs/custom-components/).
-- Generated `into_original` carries
-  `#[allow(clippy::too_many_arguments, reason = "form reconstruction takes each skipped source field from its application owner")]`.
 
 ### `koruma(fluent)` localization
 

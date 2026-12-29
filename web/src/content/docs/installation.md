@@ -27,21 +27,17 @@ gpui = { package = "gpui-pre", version = "0.3.9" }
 gpui-kit = "0.8.1"
 
 freeoxide-gpui-form = "0.11"
-
-# Optional: inventory registration for prototyping/code generation
-# freeoxide-gpui-form = { version = "0.11", features = ["inventory"] }
-
-# Optional: saving and restoring form values (serde on the holder)
-# freeoxide-gpui-form = { version = "0.11", features = ["serde"] }
-
-# Optional: parser-backed phone-number validation helpers
-# freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
-
-# Optional: your crate's own locale files (required when the crate calls t!)
-# rust-i18n = "4"
 ```
 
 The `package = "gpui-pre"` key keeps the dependency name `gpui`, so code imports it as `use gpui::...`.
+
+Inventory registration, saving and restoring, and phone validation are optional [feature flags](#feature-flags).
+
+A crate that calls `t!` for its own locale files also needs `rust-i18n`:
+
+```toml title="Cargo.toml"
+rust-i18n = "4"
+```
 
 ## Tracking master
 
@@ -51,8 +47,12 @@ Use a git dependency to build against master, with the master stack: `gpui` 0.3.
 gpui = "0.3.0"
 gpui-kit = "1.0.0"
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
-# Features work the same way, e.g.:
-# freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma", "phone", "serde"] }
+```
+
+Features work the same way on a git dependency. To enable some, use this line for `freeoxide-gpui-form` instead:
+
+```toml title="Cargo.toml"
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma", "phone", "serde"] }
 ```
 
 > [!NOTE] On master, not in 0.11

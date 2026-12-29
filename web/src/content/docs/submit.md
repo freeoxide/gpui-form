@@ -26,21 +26,22 @@ pub struct Signup {
 }
 
 let mut state = SignupFormState::new(SignupFormValueHolder::default());
-assert!(!state.is_valid());          // fresh compute, nothing cached yet
+assert!(!state.is_valid());
 
-state.validate();                    // re-run koruma, cache the outcome
+state.validate();
 assert!(state.validation().is_some());
 
-state.current_mut().age = Some(42);  // edits invalidate the cache...
+state.current_mut().age = Some(42);
 assert!(state.validation().is_none());
-assert!(!state.is_valid());          // ...and is_valid recomputes: username is still empty
+assert!(!state.is_valid());
 
 state.current_mut().username = Some("ada".into());
 assert!(state.is_valid());
 
-let field_error = state.error_for(&SignupFormPath::age()); // validates + caches on miss
+let field_error = state.error_for(&SignupFormPath::age());
 ```
 
+- `validate()` runs Koruma and caches the outcome. In the sample, the second `is_valid()` is still `false` because `username` is empty.
 - A cached result is fresh only when the current holder equals the snapshot that was validated. Any edit makes the cache stale, including edits made through `state_mut()`.
 - `current_mut()`, `replace_current()`, and both reset methods clear the cache up front. `sync_baseline()` does not, because validity depends only on the current value.
 - `invalidate_validation()` clears the cache by hand.
@@ -52,6 +53,8 @@ let field_error = state.error_for(&SignupFormPath::age()); // validates + caches
 ## Submit tracker
 
 Add `#[gpui_form(submit)]` to get a per-form tracker alias, `<Name>FormSubmission`, over `gpui_form::SubmitTracker`.
+
+The sample calls `begin()`, checks validity, runs your save, and calls `finish()`. An attempt that fails validation still counts, and finishing it with the Koruma error puts the field errors in `last_error()`. After a successful save, `sync_baseline()` makes the saved values the new baseline.
 
 ```rust title="Track a submit"
 #[derive(GpuiForm, koruma::Koruma)]
@@ -68,18 +71,14 @@ pub struct Signup {
 
 let mut submission: SignupFormSubmission = gpui_form::SubmitTracker::new();
 
-// Begin, gate, drive your save, finish. Call begin() first so every
-// attempted submit counts, valid or not.
 if submission.begin() {
     if !state.is_valid() {
-        // A failed-validation attempt still counts. Finish it with the
-        // typed koruma error so last_error carries the field errors.
         submission.finish(state.current().validate());
     } else {
-        let result = my_save(&state.current()).await;   // your code drives the future
+        let result = my_save(&state.current()).await;
         submission.finish(result.map(|_: Saved| ()));
         if submission.is_submit_successful() {
-            state.sync_baseline();                       // the save protocol
+            state.sync_baseline();
         }
     }
 }

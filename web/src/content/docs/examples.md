@@ -54,7 +54,7 @@ A standalone GPUI app on the current stack. It has one signup form covering the 
 - Searchable and plain selects over `SelectItem` enums.
 - Checkbox and switch fields.
 - A newtype-backed field with inner koruma validation (`#[koruma(newtype)]`). Its `Inner` error maps to a localized key.
-- A form-bound date picker, and a standalone date picker with `date_picker(min = "1900-01-01")`.
+- A date picker on the form field `birth_date`, bounded by `date_picker(min = "1900-01-01")`, and a standalone date picker with no bounds.
 - A `#[gpui_form(skip)]` field that is absent from the holder and from the typed paths.
 - A file picker in multiple mode, with pluralized count text.
 - Field state through the generated `SignupFormState` facade. Inputs track touched fields, the footer lists changed fields, and `error_for` returns per-field errors.

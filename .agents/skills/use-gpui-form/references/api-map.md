@@ -64,7 +64,7 @@ Components (`component(...)`):
 
 - `input`
 - `number_input`, `number_input(as = f64)`
-- `phone_input`, `phone_input(country = <field>)`, `phone_input(region = "US")` — `phone` feature
+- `phone_input`, `phone_input(country = <field>)`, `phone_input(region = "US")` (`phone` feature)
 - `checkbox`, `switch`
 - `select`, `select(searchable)`, `select(partial)`
 - `infinite_select`, `infinite_select(searchable, max_depth = 3)`
@@ -82,33 +82,33 @@ Components (`component(...)`):
 - custom introspection: `display_name = "..."`, `clearable`,
   `import = "..."` (repeatable), `render_hint = default | component_new |
   placeholder | wrapper`, `wrapper = <path>` (implies the `wrapper` hint
-  when unset) — recorded as `CustomComponentBehaviour`
-- `nested` — compose another `#[derive(GpuiForm)]` struct
-- `list(item = input)`, `list(item = <scalar kind>, add_label = "Add")` —
+  when unset), recorded as `CustomComponentBehaviour`
+- `nested`: compose another `#[derive(GpuiForm)]` struct
+- `list(item = input)`, `list(item = <scalar kind>, add_label = "Add")`:
   editable `Vec<T>` (scalar kinds: `input`, `number_input`, `phone_input`,
   `checkbox`, `switch`, `select`, `infinite_select`, `date_picker`,
   `file_picker`, `textarea`, `radio`, `slider`)
-- `list(item = nested)` — `Vec<ItemFormValueHolder>` with elementwise
+- `list(item = nested)`: `Vec<ItemFormValueHolder>` with elementwise
   conversions; under `#[koruma(nested)]`, per-item errors via
   `<field>_item_errors(index)` / `<field>_failing_items()` (iterator of
   `(usize, &<Item>FormFieldErrors)` pairs) / typed-index `error_for`
-- `list(item = custom(shape = my::Shape, component = my::Widget))` — custom items
+- `list(item = custom(shape = my::Shape, component = my::Widget))` for custom items
 
 Field attributes: `default = <expr>`, `skip`, `type = <form_type>`,
 `from = <expr>`, `into = <expr>`, the layout/wizard hints
 `section = "<str>"`, `label = "<str>"`, `description = "<str>"`,
 `placeholder = "<str>"`, `width = full | half | third`, `step = "<str>"`,
 `disabled`, `collapsible`, `columns = N` (`N >= 1`), `validate(async_fn = <path>)`,
-`serde(...)` (whitelisted holder passthrough; `serde` feature required —
+`serde(...)` (whitelisted holder passthrough; `serde` feature required;
 field: rename/split-rename/repeatable alias/default/skip*/skip_serializing_if/
 with/*_with/bound (`getter` rejected); rejected: `flatten`/`transparent`/`crate`,
 on `skip` fields, and without `component(...)`; patch mirrors wire keys
 `rename`/`alias`, `skip*`, and field `bound`, and adapts `with`/`*_with`,
 preserving `Some(None)` through JSON round-trips)
 (metadata-only today: the path is recorded on `FieldVariant`, nothing
-executes it yet — async wiring is a future phase),
+executes it yet; async wiring is a future phase),
 `depends_on = <field>` (sibling dependency metadata), and
-`required_if = <field>` (conditional requiredness — desugars
+`required_if = <field>` (conditional requiredness, which desugars
 to a generated koruma validator, so violations surface through
 `error_for`/`issue_keys` with the shared `validation.required` key). Both
 dependency attributes name a sibling field of the same struct
@@ -135,7 +135,7 @@ time; `width` is a hint, not a layout engine (enum re-exported as
 - Use `input` for text-like fields.
 - Use `number_input` for numeric fields; `number_input(as = f64)` when the
   field editor should parse through a different numeric representation (`as`
-  takes a bare numeric ident only — quoted/path forms are rejected).
+  takes a bare numeric ident only; quoted/path forms are rejected).
 - Use `checkbox` or `switch` for `bool` fields.
 - Use `select` for a single enum-like choice; derive `SelectItem`.
   `select(searchable)` for searchable option sets, `select(partial)` for
@@ -155,7 +155,7 @@ selected-country checks in every UI: `validate_phone_number`,
 `validate_phone_number_for_optional_country`, `parse_phone_country_code`,
 `is_valid_phone_input_draft` (prefix-safe per-keystroke gate), and
 the `PhoneCountry` trait (`country::Id` implements it directly; custom enums
-implement `phone_country_id()` / `phone_country_label()` once — the generated
+implement `phone_country_id()` / `phone_country_label()` once; the generated
 validators delegate through it). Entity layer: every `phone_input` form gates
 typing/backspace through the draft filter. With koruma enabled on the struct,
 all three forms (bare / `country = <field>` / `region = "US"`) enforce at the
@@ -185,10 +185,14 @@ UserProfileFormValueHolder
 UserProfileFormPath
 UserProfileFormState
 UserProfileFormPatch
-UserProfileFormFieldErrors   // koruma forms only
-UserProfileFormSubmission    // #[gpui_form(submit)] only
-UserProfileFormSchema        // schema export
+UserProfileFormFieldErrors
+UserProfileFormSubmission
+UserProfileFormSchema
 ```
+
+`UserProfileFormFieldErrors` exists on Koruma forms only,
+`UserProfileFormSubmission` needs `#[gpui_form(submit)]`, and
+`UserProfileFormSchema` is the schema export.
 
 Use the generated value holder for editable form data, defaults, and conversion
 back into the original model. Use `UserProfileFormPath` (one same-named
@@ -198,7 +202,7 @@ for list fields, plus `join` for cross-form composition,
 `FIELD_NAMES`/`FIELD_COUNT`/`all_paths()`/`field_index()`/`path_for_index()`)
 for typed field naming across validation, dirty tracking, focus, analytics,
 and schema export. Segments are the typed `gpui_form::PathSegment` enum
-(`Name(&'static str)` / `Index(usize)`) — list-item
+(`Name(&'static str)` / `Index(usize)`), so list-item
 indices are stored typed, never formatted into strings. Use
 `UserProfileFormState` for field-level state (touched tracking incl.
 per-item/nested paths, per-field dirty, `patch()`, `reset_field(&path)`);
@@ -217,13 +221,13 @@ on list fields with `each(...)` validators, `<field>_item_errors(index)` /
 `<field>_failing_items()` (iterator of `(index, &item_errors)` pairs) on
 `list(item = nested)` fields, and the
 additive `index: Option<usize>` slot on `<Name>FormValueHolderConversionError`
-(populated by fallible element conversion is still a remaining-work item).
+(fallible element conversion is not supported, so it is always `None`).
 `#[gpui_form(submit)]` adds `UserProfileFormSubmission`, an alias over
 `gpui_form::SubmitTracker` keyed on the koruma error type (`BoxError`
 without koruma). `UserProfileFormSchema::schema()`
 returns the owned, serializable `gpui_form::FormSchema` document (component
 kinds and payloads, validation rules, layout hints, nested/list composition,
-`depends_on`/`required_if` dependencies) — always emitted, no `inventory`
+`depends_on`/`required_if` dependencies). It is always emitted, no `inventory`
 feature needed, and serde round-trips with no flag.
 
 ## Select Pattern
@@ -276,7 +280,7 @@ errors): <https://gpui-form.freeoxide.com/docs/infinite-select/>.
 ## Type Conversion Pattern
 
 Use `type`, `from`, and `into` when the UI edits a different type than the
-model stores — dates, paths, numeric newtypes, and other domain-specific
+model stores: dates, paths, numeric newtypes, and other domain-specific
 wrappers. Skeleton:
 
 ```rust
@@ -331,9 +335,9 @@ holder field type; patch mirrors wire keys/`skip*`/struct+field `bound`,
 adapts `with`/`*_with`, round-trips `Some(None)`, and `getter` is rejected;
 `flatten` and serde-on-`skip` are compile errors; the `serde` feature is
 required). For
-field-level state — touched tracking (incl. per-item paths remapped by facade
+field-level state, meaning touched tracking (incl. per-item paths remapped by facade
 list ops), `is_field_dirty(path)`, `changed_fields()`, `reset_field(&path)`,
-koruma-facade `validate_field(&path)`, `patch()` — use the generated
+koruma-facade `validate_field(&path)`, `patch()`, use the generated
 `<Name>FormState` facade, which composes `FormState` +
 `gpui_form::TouchedFields`; call `touch(&path)` from app-authored blur/change
 handlers. Worked examples:
@@ -354,7 +358,7 @@ for declaration-order iteration and dense index mapping. It has
 typed composition: nested fields get `<field>_root()` plus a consuming
 appender `fn <field>(self)`, list fields get `<field>_root()` plus
 `fn <field>(index: usize)` with a typed index segment, and every form gets
-`join` for cross-form composition — prefer these over hand-built paths.
+`join` for cross-form composition. Prefer these over hand-built paths.
 `<Name>FormPath::new(&["a", "b"])` still works for names-only paths. Koruma
 forms pair the paths with typed error access:
 `holder.validate_fields()` → `errors.error_for(&path)` →
@@ -366,7 +370,11 @@ failures report `validation.invalid`). Worked examples:
 ## Submit Lifecycle and Live Validation Pattern
 
 Opt in per form, drive the futures yourself (the derive emits no
-subscriptions), and keep the holder plain data:
+subscriptions), and keep the holder plain data. Call `validate()` from change
+handlers and read `is_valid()` in render. Call `begin()` first, then check
+validity and run your save. An attempt that fails validation still counts, and
+finishing it with the typed Koruma error puts the field errors in
+`last_error()`. A successful save re-syncs the baseline.
 
 ```rust
 #[derive(GpuiForm, koruma::Koruma)]
@@ -377,18 +385,13 @@ pub struct Signup {
     pub username: String,
 }
 
-// Live validity: refresh the cache from change handlers, read it in render.
 let mut state = SignupFormState::new(SignupFormValueHolder::default());
 state.validate();
 let valid = state.is_valid();
 
-// Submit: begin FIRST (every attempted submit counts), gate, drive,
-// finish; success re-syncs the baseline.
 let mut submission: SignupFormSubmission = gpui_form::SubmitTracker::new();
 if submission.begin() {
     if !state.is_valid() {
-        // Failed-validation attempts still count; finish with the typed
-        // koruma error so last_error carries the field errors.
         submission.finish(state.current().validate());
     } else {
         let result = save(&state.current()).await;
@@ -401,7 +404,7 @@ if submission.begin() {
 ```
 
 Behavior notes: `begin()` is the re-entry guard (false while in flight) and
-the only thing that counts an attempt — call it before any validity gate,
+the only thing that counts an attempt. Call it before any validity gate,
 because like react-hook-form's `submitCount` every attempted submit counts,
 success or failure (pre-gating on `is_valid()` freezes the counter on
 invalid forms); stale completions (after `reset()`,
@@ -415,7 +418,9 @@ latest-wins cancellation are app-owned. Worked example:
 ## Field Dependencies and Conditional Requiredness Pattern
 
 Name sibling fields (never condition strings), and reset
-dependents yourself from the parent's change handler.
+dependents yourself from the parent's change handler. Here `depends_on` is
+metadata that consumers read for that reset, and `required_if` is enforced by a
+Koruma validator on the holder field.
 
 ```rust
 #[derive(GpuiForm)]
@@ -423,30 +428,37 @@ pub struct Signup {
     #[gpui_form(component(select(searchable)))]
     pub country: Option<Country>,
 
-    // Metadata: consumers read `depends_on` for reset-on-parent-change.
     #[gpui_form(component(select), depends_on = country)]
     pub state: Option<UsState>,
 
     #[gpui_form(component(switch))]
     pub subscribe: bool,
 
-    // Enforced: desugars to a koruma validator on the holder field.
     #[gpui_form(component(input), required_if = subscribe)]
     pub email: Option<String>,
 }
+```
 
-// Typed, path-addressable conditional failure — no display-only metadata.
+The conditional failure is a typed error that you read by path:
+
+```rust
 let errors = holder.validate_fields();
 let error = errors.error_for(&SignupFormPath::email()).unwrap();
 assert_eq!(error.issue_keys(), vec!["validation.required"]);
+```
 
-// Reset-on-parent-change is app-authored ([D5]): clear holder AND widget.
-// self.form.current_mut().state = None;
-// state_select.update(cx, |s, cx| s.set_selected_index(None, window, cx));
+When the parent changes, clear both the holder value and the widget:
 
-// "Save only touched fields": filter the patch by the touched set (the
-// patch tri-state already expresses cleared-vs-unchanged — plan decision
-// D10; no separate partial-holder type).
+```rust
+self.form.current_mut().state = None;
+state_select.update(cx, |s, cx| s.set_selected_index(None, window, cx));
+```
+
+To save only touched fields, filter the patch by the touched set. The patch
+already tells cleared from unchanged, so no separate partial-holder type is
+needed:
+
+```rust
 let touched: HashSet<String> = state
     .touched_fields()
     .iter()

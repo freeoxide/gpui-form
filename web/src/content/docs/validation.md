@@ -54,7 +54,6 @@ if let Some(field_error) = errors.error_for(&SignupFormPath::username()) {
     assert_eq!(field_error.path().to_string(), "username");
 }
 
-// Declaration-ordered failing paths, generic over any koruma form:
 let failing: Vec<String> = errors
     .failing_paths()
     .iter()
@@ -98,8 +97,12 @@ Without Koruma, call these helpers directly. With the `koruma` feature on the fa
 
 ```toml title="Cargo.toml"
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma"] }
-# For EmailValidation / UrlValidation below, your crate also needs:
-# koruma-collection = { version = "0.9", features = ["email", "url"] }
+```
+
+The next sample also uses `EmailValidation` and `UrlValidation` from `koruma-collection`, so your crate needs that too:
+
+```toml title="Cargo.toml"
+koruma-collection = { version = "0.9", features = ["email", "url"] }
 ```
 
 ```rust title="The form struct"
@@ -116,8 +119,6 @@ pub struct Contact {
     #[koruma(gpui_form::text::UuidValidation::<_>::builder())]
     pub external_id: String,
 
-    // Canonical email/URL validators come from koruma-collection
-    // (features: email / url); issue keys are validation.email / validation.url.
     #[gpui_form(component(input))]
     #[koruma(EmailValidation::<_>::builder())]
     pub email: String,
@@ -130,4 +131,4 @@ pub struct Contact {
 
 - The strict validators reject empty strings. On `Option<String>` holder fields, Koruma skips `None`.
 - Requiredness stays with the required rule the derive generates. The slug and UUID validators do not check it.
-- Slug and UUID failures report the `validation.slug` and `validation.uuid` issue keys.
+- Slug and UUID failures report the `validation.slug` and `validation.uuid` issue keys. Email and URL failures report `validation.email` and `validation.url`.

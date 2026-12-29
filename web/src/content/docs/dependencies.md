@@ -66,10 +66,13 @@ pub struct Location {
     #[gpui_form(component(select), depends_on = country)]
     pub state: Option<UsState>,
 }
+```
 
-// App-authored reset-on-parent-change (the demo wires exactly this):
-// on_country_confirm: self.form.current_mut().state = None;
-//                      state_select.update(cx, |s, cx| s.set_selected_index(None, window, cx));
+In the parent's change handler, clear both the holder value and the widget's selection:
+
+```rust title="Reset the state field"
+self.form.current_mut().state = None;
+state_select.update(cx, |s, cx| s.set_selected_index(None, window, cx));
 ```
 
 The [forms demo](https://github.com/freeoxide/gpui-form/blob/master/examples/forms-demo/src/main.rs) uses this pattern in `on_country_confirm`.

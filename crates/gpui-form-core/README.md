@@ -2,6 +2,8 @@
 
 UI-neutral helper logic for the `gpui-form` ecosystem.
 
+This README describes `master`. The Unreleased section of the [changelog](https://github.com/freeoxide/gpui-form/blob/master/CHANGELOG.md) lists what 0.11 does not have.
+
 Most application code should use [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) instead.
 Reach for this crate directly only when you want the helper logic without the
 GPUI runtime layer.
@@ -48,8 +50,12 @@ country select plus phone input.
 
 ```toml
 freeoxide-gpui-form-core = { version = "0.11", features = ["phone"] }
-# Slug/UUID koruma validators (gpui_form::text) instead need:
-# freeoxide-gpui-form-core = { version = "0.11", features = ["koruma"] }
+```
+
+The slug and UUID Koruma validators need the `koruma` feature, which is `master` only:
+
+```toml
+freeoxide-gpui-form-core = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma"] }
 ```
 
 ```rs
@@ -142,11 +148,11 @@ helpers for URL-style slugs and canonical UUIDs:
   braces/`urn:uuid:` forms are *not* accepted),
   `validate_optional_uuid` / `validate_required_uuid`
 
-Behind this crate's `koruma` feature (facade `koruma`), the same rules ship as
-koruma validators:
+Behind this crate's `koruma` feature (facade `koruma`), both `master` only,
+the same rules ship as koruma validators:
 
 ```toml
-freeoxide-gpui-form = { version = "0.11", features = ["koruma"] }
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma"] }
 ```
 
 ```rust
@@ -182,17 +188,19 @@ assert!(!state.is_dirty());
 state.current_mut().name = "b".into();
 assert!(state.is_dirty());
 
-state.reset_to_baseline();   // discard edits
+state.reset_to_baseline();
 assert!(!state.is_dirty());
 
 state.current_mut().name = "c".into();
-state.sync_baseline();       // mark clean after a save
+state.sync_baseline();
 assert!(!state.is_dirty());
 ```
 
 Construction and the mutating helpers (`reset_to_baseline`, `sync_baseline`)
-require `H: Clone`. `is_dirty()` and `diff_against(&other)` require
-`H: PartialEq`. Dirty/diff on `FormState` itself is boolean-level: it reports
+require `H: Clone`. `reset_to_baseline()` discards edits, and
+`sync_baseline()` marks the state clean after a save. `is_dirty()` and
+`diff_against(&other)` require `H: PartialEq`. Dirty/diff on `FormState` itself
+is boolean-level: it reports
 *whether* the value changed, not which fields. Field-level diff, touched
 tracking and the per-form facade live in the derive's generated
 `<Name>FormState`, which composes this type. `FormState` stores holder data
@@ -216,10 +224,11 @@ touched.touch_index(1);
 assert!(touched.is_touched_index(1));
 assert_eq!(touched.touched_indices().collect::<Vec<_>>(), vec![1]);
 
-// Unknown indices are a no-op, never a panic.
 touched.touch_index(99);
 assert!(!touched.is_touched_index(99));
 ```
+
+Unknown indices are a no-op and never panic.
 
 Beyond the dense bitset, `TouchedFields` tracks fully-qualified nested/list
 paths (e.g. `contacts.1.email`) that have no declaration-order index:
@@ -275,11 +284,13 @@ let mut cache: ValidationCache<MyHolder, bool> = ValidationCache::new();
 let snapshot = my_holder.clone();
 cache.store(snapshot.clone(), my_holder_is_valid(&snapshot));
 
-assert_eq!(cache.get(&snapshot), Some(&true));  // fresh while equal
-// ...the caller edits the holder...
-assert_eq!(cache.get(&edited), None);           // stale — recompute
-cache.invalidate();                             // manual reset-style escape
+assert_eq!(cache.get(&snapshot), Some(&true));
+assert_eq!(cache.get(&edited), None);
+cache.invalidate();
 ```
+
+In the sample, `edited` is the holder after a change, so the cached outcome is
+stale for it. `invalidate()` clears the cache by hand.
 
 The koruma-gated generated `<Name>FormState` facade composes it (the
 `validation` slot plus `validate`/`validation`/`is_valid`/
@@ -298,13 +309,17 @@ attempt in flight:
 use gpui_form_core::submit::SubmitTracker;
 
 let mut tracker: SubmitTracker<MyError> = SubmitTracker::new();
-if tracker.begin() {                       // false while a submit is in flight
-    let result = do_save().await;          // your code drives the future
-    tracker.finish(result.map(|_| ()));    // Ok clears / Err records last_error
+if tracker.begin() {
+    let result = do_save().await;
+    tracker.finish(result.map(|_| ()));
 }
 assert!(tracker.can_submit());
-tracker.set_error(server_error);           // manual server-error injection
+tracker.set_error(server_error);
 ```
+
+`begin()` returns `false` while a submit is in flight. `finish(Ok(()))` clears
+the error, `finish(Err(e))` records it in `last_error()`, and `set_error`
+injects a server error by hand.
 
 `SubmitAction<H>` is the matching executor-free hook contract (an async fn
 in a trait, no `Send` bound). Neither runs futures: driving them (GPUI
@@ -341,16 +356,18 @@ use std::collections::HashSet;
 let city = FieldPath::new(&["address", "city"]);
 let name = FieldPath::new(&["name"]);
 
-assert_eq!(city.to_string(), "address.city");   // Display joins with "."
+assert_eq!(city.to_string(), "address.city");
 assert_eq!(name.to_string(), "name");
 assert_ne!(city, name);
 
-// Equality and hashing are by segment sequence.
 let mut seen = HashSet::new();
 seen.insert(city.clone());
 assert!(seen.contains(&FieldPath::new(&["address", "city"])));
 assert!(!seen.contains(&name));
 ```
+
+`Display` joins segments with `.`, and equality and hashing compare the segment
+sequence.
 
 `FieldPath` segments are the typed `PathSegment` enum (`Name(&'static str)` /
 `Index(usize)`, ordered `Name < Index`), so list-item paths like `tags.2` and

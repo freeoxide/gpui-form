@@ -43,11 +43,13 @@ let email = schema.field("email").unwrap();
 assert_eq!(email.required_if.as_deref(), Some("subscribe"));
 
 let address = schema.field("address").unwrap();
-assert!(address.is_nested()); // composes the Address form
+assert!(address.is_nested());
 
 let tags = schema.field("tags").unwrap();
-assert!(tags.is_list()); // item kind: input
+assert!(tags.is_list());
 ```
+
+Here `address` is nested because it composes the `Address` form, and `tags` is a list of `input` items.
 
 `FormSchema` is re-exported from the crate root as `gpui_form::FormSchema`. The field, component, and layout entry types live under `gpui_form::schema::registry`.
 
