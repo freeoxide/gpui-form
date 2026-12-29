@@ -10,8 +10,7 @@ on:
         type: string
         default: "3"
 
-permissions:
-  actions: write
+permissions: {}
 
 concurrency:
   group: cache-sweep
@@ -21,6 +20,8 @@ jobs:
   sweep:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    permissions:
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -43,5 +44,5 @@ jobs:
               | @tsv' |
             while IFS=$'\t' read -r id key size; do
               echo "Deleting $key ($size bytes)"
-              gh cache delete "$id" || true
+              gh cache delete "$id" || echo "::warning::could not delete $key"
             done
