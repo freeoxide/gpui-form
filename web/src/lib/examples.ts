@@ -1,7 +1,8 @@
 export const installSnippet = `[dependencies]
 gpui = { package = "gpui-pre", version = "0.3.9" }
 gpui-kit = "0.8.1"
-freeoxide-gpui-form = "0.11"`;
+freeoxide-gpui-form = "0.11"
+strum = { version = "0.28", features = ["derive"] }`;
 
 export const quickStart = `use gpui_form::{GpuiForm, SelectItem};
 use strum::{Display, EnumIter};

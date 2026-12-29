@@ -1,7 +1,7 @@
-import en from "../../../examples/forms-demo/locales/en.yml?raw";
-import fr from "../../../examples/forms-demo/locales/fr-FR.yml?raw";
-import zh from "../../../examples/forms-demo/locales/zh-CN.yml?raw";
-import main from "../../../examples/forms-demo/src/main.rs?raw";
+import en from "$repo/examples/forms-demo/locales/en.yml?raw";
+import fr from "$repo/examples/forms-demo/locales/fr-FR.yml?raw";
+import zh from "$repo/examples/forms-demo/locales/zh-CN.yml?raw";
+import main from "$repo/examples/forms-demo/src/main.rs?raw";
 import { excerpt } from "#src/lib/excerpts.ts";
 import type { SignupLocales } from "#src/lib/signup-form.ts";
 import { signupStrings, signupStruct } from "#src/lib/signup-source.ts";

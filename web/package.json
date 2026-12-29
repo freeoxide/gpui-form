@@ -13,41 +13,45 @@
     "dev": "astro dev",
     "build": "astro build",
     "preview": "astro preview",
-    "check-types": "astro check --minimumFailingSeverity hint",
-    "lint": "astro sync >/dev/null && bun lint --no-script --type-aware --deny-warnings --report-unused-disable-directives-severity=error",
+    "typecheck": "astro sync && bun check --no-script --runExternalCode --no-follow-imports $(git ls-files -co --exclude-standard '*.ts' '*.astro')",
+    "lint": "astro sync && bun lint --no-script --type-aware --deny-warnings --report-unused-disable-directives-severity=error",
     "fmt": "bun fmt --no-script",
     "fmt:check": "bun fmt --no-script --check",
+    "i18n:check": "bunx --bun hmziq-brand i18n --project project.inlang --outdir src/paraglide --strict",
     "brand:check": "bunx --bun hmziq-brand check",
     "brand:check:source": "bunx --bun hmziq-brand check --no-html",
     "doctor": "bunx --bun hmziq-brand doctor",
+    "review": "bunx --bun hmziq-brand review",
     "test": "bun test",
     "deploy": "bun run build && cf deploy ./dist",
     "deploy:preview": "bun run build && cf previews deploy ./dist",
-    "deploy:dry": "bun run build && cf deploy ./dist --dry-run",
-    "i18n:check": "bunx --bun hmziq-brand i18n --project project.inlang --outdir src/paraglide --strict"
+    "deploy:dry": "bun run build && cf deploy ./dist --dry-run"
   },
   "dependencies": {
-    "@hmziqrs/brand-astro": "0.5.4",
-    "@hmziqrs/brand-core": "0.5.4",
-    "@hmziqrs/brand-textures": "0.5.4",
+    "@hmziqrs/brand-astro": "0.7.0",
+    "@hmziqrs/brand-core": "0.7.0",
+    "@hmziqrs/brand-textures": "0.7.0",
     "@inlang/paraglide-js": "3.5.1",
-    "@inlang/plugin-message-format": "4.6.4",
-    "@lucide/astro": "^1.48.0",
-    "astro": "^7.5.2"
+    "@lucide/astro": "^1.96.0",
+    "astro": "^7.5.3"
   },
   "devDependencies": {
-    "@astrojs/check": "^0.9.12",
-    "@hmziqrs/brand-check": "0.5.4",
+    "@astrojs/ts-content-mapper": "^0.2.1",
+    "@hmziqrs/brand-check": "0.7.0",
     "@resvg/resvg-js": "2.6.2",
     "@tailwindcss/vite": "^4.3.5",
-    "bun-types": "^1.4.5",
+    "@types/bun": "^1.5.0",
     "cf": "1.1.0",
     "pagefind": "^1.6.0",
+    "playwright": "^1.66.1",
+    "sharp": "^0.35.6",
     "tailwindcss": "^4.3.5",
-    "typescript": "~6.0.3"
+    "typescript": "npm:tsrs@7.1.0"
   },
   "trustedDependencies": [
-    "esbuild",
     "sharp"
-  ]
+  ],
+  "overrides": {
+    "typescript": "npm:tsrs@7.1.0"
+  }
 }

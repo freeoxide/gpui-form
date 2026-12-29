@@ -6,8 +6,10 @@
     "paths": {
       "$paraglide/*": ["./src/paraglide/*"],
       "#src/*": ["./src/*"],
-      "#root/*": ["./*"]
+      "#root/*": ["./*"],
+      "$repo/*": ["../*"]
     },
-    "types": ["bun-types"]
-  }
+    "types": ["bun"]
+  },
+  "contentMappers": [{ "package": "@astrojs/ts-content-mapper", "extensions": [".astro"] }]
 }

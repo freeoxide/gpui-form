@@ -1,6 +1,6 @@
 import { changelogSummary, parseChangelog, releaseSummary } from "@hmziqrs/brand-core/changelog";
 import type { FeedItem } from "@hmziqrs/brand-core/feed";
-import markdown from "../../../CHANGELOG.md?raw";
+import markdown from "$repo/CHANGELOG.md?raw";
 import { brandkit_kit_changelog_latest_release } from "$paraglide/messages/brandkit_kit_changelog_latest_release.js";
 import site from "#src/site.ts";
 

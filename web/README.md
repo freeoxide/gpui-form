@@ -23,4 +23,4 @@ bun run deploy
 
 The `cf` CLI needs Node 22.23 or newer. Real deploys read `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` from the environment. The Worker name and domain are in `cloudflare.config.ts`.
 
-The `deploy-web` workflow deploys pushes to `master` that touch the site or the changelog. It uses the `cloudflare` GitHub environment, which needs a `CLOUDFLARE_API_TOKEN` secret and a `CLOUDFLARE_ACCOUNT_ID` variable. To get a preview deploy, run it by hand from `master` with the `preview` target.
+The `deploy-web` workflow checks and deploys pushes to `master` that touch the site, the changelog, or the example code the site shows. It uses the `prod` GitHub environment and needs the `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID` secrets. For a preview deploy, run it by hand from `master` with the `preview` target.

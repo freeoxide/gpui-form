@@ -12,6 +12,7 @@ export const GET: APIRoute = async () => {
       name: site.name,
       description: site.description,
       url: site.url,
+      trailingSlash: site.trailingSlash,
       sections: [{ title: "Install", note: `\`\`\`toml\n${installSnippet}\n\`\`\`` }, ...sections],
     }),
     { headers: { "content-type": "text/plain; charset=utf-8" } },
