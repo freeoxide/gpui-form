@@ -7,6 +7,7 @@ on:
       - "examples/forms-demo/**"
       - "crates/gpui-form-derive/tests/ui/**"
       - "CHANGELOG.md"
+      - ".github/actions/setup-web/**"
       - ".github/workflows/web.yml"
       - ".github/workflows/deploy-web.yml"
   workflow_call:
@@ -15,59 +16,57 @@ permissions:
   contents: read
 
 concurrency:
-  group: web-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: web-${{ github.ref == 'refs/heads/master' && github.run_id || github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    working-directory: web
 
 jobs:
-  check:
-    name: Check
+  lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-    defaults:
-      run:
-        working-directory: web
-
+    timeout-minutes: 10
     steps:
-      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      - uses: ./.github/actions/setup-web
         with:
-          bun-version-file: web/package.json
+          save-cache: "true"
+      - run: bun run fmt:check
+      - run: bun run i18n:check
+      - run: bun run lint
+      - run: bun run brand:check:source
 
-      - name: Install dependencies
-        run: bun install --frozen-lockfile
+  types:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - run: bun run typecheck
+      - run: bun run test
 
-      - name: Lint
-        run: bun run lint
-
-      - name: Check formatting
-        run: bun run fmt:check
-
-      - name: Check types
-        run: bun run check-types
-
-      - name: Check i18n
-        run: bun run i18n:check
-
-      - name: Test
-        run: bun run test
-
-      - name: Build
-        run: bun run build
-
-      - name: Check brand
-        run: bun run brand:check
-
-      - name: Run doctor
-        run: bun run doctor
-
-      - name: Upload built site
-        if: github.event_name != 'pull_request'
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-web
+      - run: bun run build
+      - run: bun run brand:check
+      - run: bun run doctor
+      - if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist
           path: web/dist
           if-no-files-found: error
+          include-hidden-files: true
+          compression-level: 1
           retention-days: 1

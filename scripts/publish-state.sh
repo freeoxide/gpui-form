@@ -84,17 +84,13 @@ PY
 }
 
 publish_state::seconds_until() {
-  local timestamp="$1" now="${2:-}" target
-  target="$(date -u -d "$timestamp" +%s 2>/dev/null)" || return 1
-  if [[ -z "$now" ]]; then
-    now="$(date -u +%s)"
-  fi
-  local delta=$(( target - now ))
-  if (( delta > 0 )); then
-    printf '%s\n' "$delta"
-  else
-    printf '0\n'
-  fi
+  python3 - "$1" "${2:-}" 2>/dev/null <<'PY'
+import sys, time
+from email.utils import parsedate_to_datetime
+
+now = int(sys.argv[2]) if sys.argv[2] else int(time.time())
+print(max(0, int(parsedate_to_datetime(sys.argv[1]).timestamp()) - now))
+PY
 }
 
 publish_state::retry_after_seconds() {

@@ -1,0 +1,29 @@
+name: Set up the website
+description: Installs Bun and the website packages, with the Bun download cache.
+
+inputs:
+  save-cache:
+    description: Save the download cache; set it on one job only
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+      with:
+        bun-version-file: web/package.json
+        no-cache: true
+    - id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: bun-install-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('web/bun.lock') }}
+        restore-keys: bun-install-${{ runner.os }}-${{ runner.arch }}-
+    - shell: bash
+      working-directory: web
+      run: bun install --frozen-lockfile
+    - if: inputs.save-cache == 'true' && steps.cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ~/.bun/install/cache
+        key: ${{ steps.cache.outputs.cache-primary-key }}

@@ -4,3 +4,6 @@ target/
 .commandcode
 .z-gpui-workflow/
 .z-flashflow/
+metadata.json
+publish-plan.txt
+publish-dispositions.txt

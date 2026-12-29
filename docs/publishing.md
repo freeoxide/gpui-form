@@ -7,15 +7,19 @@ are never uploaded.
 
 ## When a publish runs
 
-The workflow runs on every push to `master`: **merging a release PR is the
-publish**. The state machine is idempotent — a crate whose current version
-is already indexed skips — so merges that do not change the lockstep
-version are a green no-op, and a run interrupted mid-set resumes where it
-stopped on the next push (or a manual dispatch).
+The workflow runs on pushes to `master` that change a `Cargo.toml`,
+`Cargo.lock`, `CHANGELOG.md`, `scripts/`, or the workflow itself:
+**merging a release PR is the publish**. Its `plan` job has a read-only token
+and no registry secret. It compares every crate with the live registry and its
+release tag. The `publish` job starts only when a crate version is missing from
+the registry or a tag is missing, so any other push ends after the plan.
 
-Manual dispatch (Actions → **Publish crates** → Run workflow) remains for
-dry runs and for re-running after a failure; it runs the same pipeline
-against the selected ref.
+A run interrupted mid-set resumes where it stopped on the next matching push
+or on a manual dispatch.
+
+Manual dispatch (Actions → **Publish crates** → Run workflow) is for dry runs
+from any ref, and for re-running after a failure. A real publish runs only from
+`master`.
 
 Prerequisites, checked by the workflow before anything uploads:
 
@@ -67,7 +71,7 @@ resolves every intra-set dependency against the live registry):
 8. `freeoxide-gpui-form` (component, core, derive, schema)
 9. `freeoxide-gpui-form-prototyping-core` (schema)
 
-The workflow's python gate re-derives this from `cargo metadata` on every
+`scripts/check-release-set.py` re-derives this from `cargo metadata` on every
 run and fails on any membership, order, or version-lockstep mistake.
 
 One nuance the gate encodes: intra-set **dev**-dependencies that are
@@ -123,8 +127,10 @@ bump, changelog entry, merge (or dispatch).
 
 ## Verifying locally
 
-- `bash scripts/test-publish-state.sh` — the classification state
-  machine's unit tests, no network needed.
+- `bash scripts/test-publish-state.sh`: unit tests of the version
+  classification, no network needed.
+- `bash scripts/test-publish-crates.sh`: the plan, upload, tag and summary
+  steps against stand-ins for `curl`, `git` and `cargo`.
 - `cargo package -p freeoxide-gpui-form-schema --list --allow-dirty` —
   what ships in a leaf crate's tarball (crates with intra-set deps cannot
   package until those are published).

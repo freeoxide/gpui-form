@@ -18,8 +18,6 @@ updates:
       - dependency-name: "actions/checkout"
         update-types:
           ["version-update:semver-minor", "version-update:semver-patch"]
-    assignees:
-      - "stayhydated"
 
   - package-ecosystem: "cargo"
     directory: "/"
@@ -39,5 +37,3 @@ updates:
       - dependency-name: "*"
         update-types:
           ["version-update:semver-minor", "version-update:semver-patch"]
-    assignees:
-      - "stayhydated"
