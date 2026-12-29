@@ -101,8 +101,8 @@ full workspace test suite:
 - **Failures**: auth (401/403/credential) aborts the whole run pointing
   at `CARGO_REGISTRY_TOKEN`; HTTP 429 sleeps past the server's
   "try again after" timestamp (plus margin) and retries the same crate,
-  up to five attempts; transient errors (5xx, network, timeouts) retry
-  three times with backoff. A crate that still fails stops the run — no
+  up to five attempts; transient errors (5xx, network, timeouts) get
+  up to three attempts with backoff. A crate that still fails stops the run, so no
   later crate is attempted.
 - **Tags**: every crate that reached the registry this run (published or
   skipped) gets a `<crate>-v<version>` tag created and pushed, unless it
