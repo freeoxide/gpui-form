@@ -93,8 +93,6 @@ pub(crate) fn form_base_type(field: &FieldOptionality) -> Type {
     }
 }
 
-/// Effective holder item type for a list field: when `type = Vec<Override>`
-/// overrides the list type, the item is extracted from the overridden Vec.
 pub(crate) fn effective_list_item_type(field: &FieldOptionality, fallback: &Type) -> Type {
     if let Some(override_type) = &field.override_type {
         let base = extract_option_inner_type(override_type).1;
@@ -154,8 +152,6 @@ fn needs_into_conversion(field: &FieldOptionality) -> bool {
         || field.composition.is_nested_list()
 }
 
-/// Whole-field source-to-holder conversion: elementwise `From::from` for
-/// nested lists, the single-value conversion everywhere else.
 fn whole_from_conversion(field: &FieldOptionality, access: TokenStream) -> TokenStream {
     if (field.composition.is_nested_list()
         || (field.composition.is_list() && field.override_type.is_some()))
@@ -172,8 +168,6 @@ fn whole_from_conversion(field: &FieldOptionality, access: TokenStream) -> Token
     }
 }
 
-/// Whole-field holder-to-source conversion (mirror of
-/// [`whole_from_conversion`]).
 fn whole_into_conversion(field: &FieldOptionality, access: TokenStream) -> TokenStream {
     if (field.composition.is_nested_list()
         || (field.composition.is_list() && field.override_type.is_some()))
@@ -611,9 +605,6 @@ pub fn parse_field_default(field: &ComponentField) -> Option<syn::Expr> {
     field.default.as_ref().map(|expr| expr.0.clone())
 }
 
-/// Generates the `<Name>FormValueHolder` struct and impls. Returns the emitted
-/// tokens, the fields given a synthetic `RequiredValidation`, and
-/// `needs_koruma_derive` — the gate downstream emitters must key on.
 pub fn generate_value_holder(
     original_input: &DeriveInput,
     fields: &[FieldOptionality],

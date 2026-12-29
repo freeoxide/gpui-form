@@ -4,10 +4,7 @@ use quote::{format_ident, quote};
 
 use crate::imports::ImportItem;
 
-use super::{
-    FieldCodeGenerator, GeneratedSubscription, ResolvedField, dependent_reset_statements,
-    render_standard_field,
-};
+use super::{FieldCodeGenerator, ResolvedField, dependent_reset_statements, render_standard_field};
 
 pub struct SwitchCodeGenerator;
 
@@ -16,22 +13,6 @@ const IMPORTS: &[ImportItem] = &[ImportItem::path("::gpui_kit::component::switch
 impl FieldCodeGenerator for SwitchCodeGenerator {
     fn generate_imports(&self, _field: &FieldVariant) -> Vec<ImportItem> {
         IMPORTS.to_vec()
-    }
-
-    fn generate_cx_new_call(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<TokenStream> {
-        None
-    }
-
-    fn generate_field_initializers(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<TokenStream> {
-        None
     }
 
     fn generate_render_child(
@@ -58,21 +39,5 @@ impl FieldCodeGenerator for SwitchCodeGenerator {
                     }))
             },
         )
-    }
-
-    fn generate_focusable_cycle(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<TokenStream> {
-        None
-    }
-
-    fn generate_subscription(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<GeneratedSubscription> {
-        None
     }
 }

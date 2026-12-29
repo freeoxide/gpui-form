@@ -4,8 +4,6 @@ use syn::{DeriveInput, Ident};
 
 use crate::derives::gpui_form::structs::{FieldComposition, FieldOptionality};
 
-/// Generates the `<Name>FormPath` newtype plus its impls, spliced into the
-/// derive output. Always emits the type, even with zero non-skipped fields.
 pub fn generate_field_path(
     original_input: &DeriveInput,
     fields: &[FieldOptionality],

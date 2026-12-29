@@ -380,7 +380,6 @@ fn days_in_month(year: i16, month: i8) -> i8 {
     }
 }
 
-/// Strictly parse `YYYY-MM-DD` (4-digit year, 2-digit month/day).
 fn parse_iso_date(raw: &str) -> Option<(i16, i8, i8)> {
     let bytes = raw.as_bytes();
     if bytes.len() != 10 || bytes[4] != b'-' || bytes[7] != b'-' {
@@ -647,8 +646,6 @@ impl FromMeta for RadioOptions {
     }
 }
 
-/// Parse a slider numeric literal (int/float, optionally negated or
-/// parenthesized) into `(value, canonical_digits)`.
 fn parse_slider_number(expr: &syn::Expr) -> darling::Result<(f32, String)> {
     match expr {
         syn::Expr::Paren(paren) => parse_slider_number(&paren.expr),
@@ -1193,11 +1190,6 @@ impl FromMeta for ListItemSpec {
     }
 }
 
-/// Reject an explicit `wraps_in_option` inside `list(item = custom(...))`:
-/// list item storage is always `Vec<T>`. Also reject per-field custom
-/// introspection keys (display_name, clearable, import/imports, render_hint,
-/// wrapper): only shape/state, component, and value_binding are recorded on
-/// list custom items.
 fn reject_list_custom_wraps_in_option(items: &[darling::ast::NestedMeta]) -> darling::Result<()> {
     for item in items {
         let key = match item {
@@ -1227,8 +1219,6 @@ fn reject_list_custom_wraps_in_option(items: &[darling::ast::NestedMeta]) -> dar
     Ok(())
 }
 
-/// Parse `custom(...)` call arguments (syn `Expr::Assign`/`Expr::Path` forms)
-/// into [`CustomOptions`].
 fn custom_options_from_call(call: &syn::ExprCall) -> darling::Result<CustomOptions> {
     let mut items: Vec<darling::ast::NestedMeta> = Vec::new();
     for arg in &call.args {
@@ -1270,7 +1260,6 @@ fn custom_options_from_call(call: &syn::ExprCall) -> darling::Result<CustomOptio
     CustomOptions::parse_list(&items)
 }
 
-/// Parse `custom(...)` delivered as a nested meta list (`Meta::List` form).
 fn custom_options_from_meta_list(list: &syn::MetaList) -> darling::Result<CustomOptions> {
     let items = darling::ast::NestedMeta::parse_meta_list(list.tokens.clone())?;
     reject_list_custom_wraps_in_option(&items)?;
@@ -1696,12 +1685,6 @@ fn custom_render_hint_token(hint: CustomRenderHint) -> TokenStream {
     }
 }
 
-/// Canonical path string without spaces around :: (e.g. crate::ui::Widget),
-/// preserving a leading :: when present and any segment arguments
-/// (e.g. crate::shapes::Foo<Data>). TokenStream::to_string would produce
-/// crate :: shapes :: Foo < Data >, which must not leak into generated
-/// schema metadata strings. Consistent with the suggested_imports path
-/// handling.
 fn canonical_path_str(path: &syn::Path) -> String {
     let prefix = if path.leading_colon.is_some() {
         "::"
@@ -1732,10 +1715,6 @@ struct CanonicalToken {
     text: String,
 }
 
-/// Render `tokens` with canonical spacing for path metadata strings, e.g.
-/// `crate :: shapes :: Foo < Data , Other >` becomes
-/// `crate::shapes::Foo<Data, Other>`. Groups recurse and literals are
-/// emitted verbatim, so nested segment arguments survive intact.
 fn canonical_token_stream_str(tokens: &TokenStream) -> String {
     let chunks = canonical_tokens(tokens);
     let mut out = String::new();
@@ -2177,8 +2156,6 @@ impl Components {
         }
     }
 
-    /// The `CustomOptions` for this component, including a custom list item
-    /// (`list(item = custom(...))`).
     fn custom_options(&self) -> Option<&CustomOptions> {
         match self {
             Self::Custom(options) => Some(options),
@@ -2500,7 +2477,7 @@ mod tests {
     #[test]
     fn date_picker_rejects_malformed_iso_and_min_after_max() {
         for bad in [
-            "2023-02-29", // not a leap year
+            "2023-02-29",
             "2024-13-01",
             "2024-00-10",
             "2024-04-31",

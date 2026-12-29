@@ -201,10 +201,6 @@ impl DatePickerState {
         cx.notify();
     }
 
-    /// Push the current bounds into the calendar entity: expands the
-    /// year picker's range to cover bound years and, for the range
-    /// picker, clears a pending start that is now outside the bounds
-    /// (committed picker values are left unchanged).
     fn sync_calendar_bounds(&self, cx: &mut Context<Self>) {
         let min_date = self.min_date.and_then(chrono_date_from_jiff);
         let max_date = self.max_date.and_then(chrono_date_from_jiff);
@@ -404,10 +400,6 @@ impl DateRangePickerState {
         cx.notify();
     }
 
-    /// Push the current bounds into the calendar entity: expands the
-    /// year picker's range to cover bound years and, for the range
-    /// picker, clears a pending start that is now outside the bounds
-    /// (committed picker values are left unchanged).
     fn sync_calendar_bounds(&self, cx: &mut Context<Self>) {
         let min_date = self.min_date.and_then(chrono_date_from_jiff);
         let max_date = self.max_date.and_then(chrono_date_from_jiff);

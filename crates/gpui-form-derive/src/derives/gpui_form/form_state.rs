@@ -52,9 +52,6 @@ fn path_ctor_ident(field: &FieldOptionality) -> Ident {
     }
 }
 
-/// Generates `<Name>FormState` and `<Name>FormPatch` for one form, spliced into
-/// the derive output. `enable_validation` gates the koruma validation cache and
-/// its methods; callers pass the holder's `needs_koruma_derive` gate, non-generic only.
 pub fn generate_form_state(
     original_input: &DeriveInput,
     fields: &[FieldOptionality],

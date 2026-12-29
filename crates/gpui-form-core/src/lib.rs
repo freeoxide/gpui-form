@@ -6,6 +6,8 @@ pub mod path;
 pub mod phone;
 pub mod state;
 pub mod submit;
+#[cfg(test)]
+mod test_support;
 pub mod text;
 pub mod validation;
 

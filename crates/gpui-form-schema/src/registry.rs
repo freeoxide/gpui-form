@@ -4,7 +4,6 @@ use heck::{ToKebabCase as _, ToPascalCase as _};
 
 inventory::collect!(GpuiFormShape);
 
-/// Serde helper: `true` when the flag is `false` (skip default booleans).
 fn is_false(value: &bool) -> bool {
     !*value
 }

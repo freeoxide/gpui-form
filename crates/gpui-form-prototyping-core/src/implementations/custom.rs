@@ -165,14 +165,6 @@ impl FieldCodeGenerator for CustomCodeGenerator {
         render_standard_field(field, component, child_tokens)
     }
 
-    fn generate_focusable_cycle(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<TokenStream> {
-        None
-    }
-
     fn generate_subscription(
         &self,
         field: &ResolvedField<'_>,
@@ -204,11 +196,6 @@ impl FieldCodeGenerator for CustomCodeGenerator {
             quote! { self.current_data.#field_name_ident = ::core::default::Default::default(); }
         };
 
-        // The `Clear` arm stays whenever value binding is on; a `clearable`
-        // behaviour is surfaced in placeholder rendering (see
-        // `placeholder_tokens`) rather than inventing a clear affordance the
-        // component contract cannot back. Like every other interactive
-        // generator, a change also resets dependents and notifies the view.
         let handler = quote! {
             fn #event_handler_fn_name_ident(
                 &mut self,

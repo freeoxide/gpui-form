@@ -180,8 +180,7 @@ fn list_composition(
     let is_nested_item = matches!(&field.component, Some(Components::List(opts)) if opts.item == ListItemSpec::Nested);
     if !is_nested_item {
         return Ok(FieldComposition::List {
-            holder_item: item.clone(),
-            item: Box::new(item),
+            holder_item: item,
             is_nested: false,
         });
     }
@@ -203,7 +202,6 @@ fn list_composition(
         ));
     };
     Ok(FieldComposition::List {
-        item: Box::new(item),
         holder_item,
         is_nested: true,
     })

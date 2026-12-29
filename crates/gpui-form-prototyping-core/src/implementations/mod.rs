@@ -317,15 +317,19 @@ pub trait FieldCodeGenerator {
 
     fn generate_cx_new_call(
         &self,
-        field: &ResolvedField<'_>,
-        component: &GpuiFormShape,
-    ) -> Option<TokenStream>;
+        _field: &ResolvedField<'_>,
+        _component: &GpuiFormShape,
+    ) -> Option<TokenStream> {
+        None
+    }
 
     fn generate_field_initializers(
         &self,
-        field: &ResolvedField<'_>,
-        component: &GpuiFormShape,
-    ) -> Option<TokenStream>;
+        _field: &ResolvedField<'_>,
+        _component: &GpuiFormShape,
+    ) -> Option<TokenStream> {
+        None
+    }
 
     fn generate_render_child(
         &self,
@@ -335,15 +339,19 @@ pub trait FieldCodeGenerator {
 
     fn generate_focusable_cycle(
         &self,
-        field: &ResolvedField<'_>,
-        component: &GpuiFormShape,
-    ) -> Option<TokenStream>;
+        _field: &ResolvedField<'_>,
+        _component: &GpuiFormShape,
+    ) -> Option<TokenStream> {
+        None
+    }
 
     fn generate_subscription(
         &self,
-        field: &ResolvedField<'_>,
-        component: &GpuiFormShape,
-    ) -> Option<GeneratedSubscription>;
+        _field: &ResolvedField<'_>,
+        _component: &GpuiFormShape,
+    ) -> Option<GeneratedSubscription> {
+        None
+    }
 
     fn generate_post_subscription_initialization(
         &self,
@@ -639,9 +647,6 @@ pub fn generate_description_fn_tokens(
 ) -> proc_macro2::TokenStream {
     let field_name_ident = field.field_ident();
 
-    // `.to_string()` unifies the layout literal (`&'static str`) with the
-    // localized lookup (`String`) so the `description.clone()` inside the
-    // `move` closure is a real clone, not a noop reference copy.
     let description_tokens = if let Some(description) = field.layout().description {
         quote! { #description.to_string() }
     } else {
@@ -651,10 +656,7 @@ pub fn generate_description_fn_tokens(
     let field_has_validations = !field.validation_rules().is_empty() && component.has_koruma();
     let uses_optional_inner_validation_errors = field.uses_optional_inner_validation_errors();
     let error_tokens = if field_has_validations {
-        // Render via Debug, not Display: koruma-generated validator enums
-        // only implement Display when the source struct also derives
-        // `KorumaAllDisplay` (opt-in, e.g. fluent forms), while Debug is
-        // always derived. The scaffold is a starting point to localize.
+        // why: koruma derives Debug on every validator enum, but Display only with `KorumaAllDisplay`.
         let conversion_tokens = quote! { format!("{v:?}") };
 
         if uses_optional_inner_validation_errors {

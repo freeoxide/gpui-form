@@ -19,9 +19,7 @@ use icu_locale_core::{Locale, locale};
 
 use crate::date_format::{self, DateFormatKind};
 
-/// Events emitted by the calendar.
 pub enum CalendarEvent {
-    /// The user selected a date.
     Selected(Date),
 }
 
@@ -203,10 +201,6 @@ impl CalendarState {
         cx.notify()
     }
 
-    /// Sync the calendar with picker-level bounds: store them, expand the
-    /// year range so bound years are reachable in the year picker, and
-    /// clear a pending range start that fell outside the new bounds
-    /// (a committed range held by the picker is left unchanged).
     pub(crate) fn sync_bounds(
         &mut self,
         min_date: Option<NaiveDate>,
@@ -244,7 +238,6 @@ impl CalendarState {
         self.date
     }
 
-    /// Set the year range of the calendar, default is 50 years before and after the current year.
     pub fn year_range(mut self, range: (i32, i32)) -> Self {
         self.apply_year_range(range);
         self
@@ -348,7 +341,6 @@ impl Render for CalendarState {
 }
 
 impl Calendar {
-    /// Create a new calendar element with [`CalendarState`].
     pub fn new(state: &Entity<CalendarState>) -> Self {
         Self {
             id: ("calendar", state.entity_id()).into(),
@@ -362,27 +354,21 @@ impl Calendar {
         }
     }
 
-    /// Set the earliest selectable date; earlier days render disabled and
-    /// reject clicks. Default: no lower bound.
     pub fn min_date(mut self, date: impl Into<Option<NaiveDate>>) -> Self {
         self.min_date = date.into();
         self
     }
 
-    /// Set the latest selectable date; later days render disabled and reject
-    /// clicks. Default: no upper bound.
     pub fn max_date(mut self, date: impl Into<Option<NaiveDate>>) -> Self {
         self.max_date = date.into();
         self
     }
 
-    /// Set number of months to show, default is 1.
     pub fn number_of_months(mut self, number_of_months: usize) -> Self {
         self.number_of_months = number_of_months;
         self
     }
 
-    /// Set the locale used for calendar labels and week layout.
     pub fn display_locale(mut self, locale: impl Into<Locale>) -> Self {
         self.display_locale = locale.into();
         self
@@ -834,9 +820,6 @@ fn date_outside_bounds(
     min_date.is_some_and(|min| *date < min) || max_date.is_some_and(|max| *date > max)
 }
 
-/// Expand a (start, end-exclusive) year range so it contains 'year'.
-/// An empty or reversed range is treated as containing no years and is
-/// replaced by the single year.
 fn expand_year_range(range: (i32, i32), year: i32) -> (i32, i32) {
     if range.0 <= year && year < range.1 {
         return range;
@@ -1132,7 +1115,7 @@ mod tests {
     }
 
     #[test]
-    fn expand_year_range_covers_bound_and_current_years() {
+    fn expand_year_range_treats_end_as_exclusive_and_replaces_empty_or_reversed_ranges() {
         assert_eq!(expand_year_range((1976, 2076), 2025), (1976, 2076));
         assert_eq!(expand_year_range((1976, 2076), 1976), (1976, 2076));
         assert_eq!(expand_year_range((1976, 2076), 2075), (1976, 2076));

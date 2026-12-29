@@ -1,10 +1,3 @@
-//! Prototyping generator for `component(list(item = ...))` fields: repeatable
-//! rows over the holder's generated `<field>_items()` / `add_<field>` /
-//! `remove_<field>` / `move_<field>` operations; non-`Vec<T>` value types
-//! error. Row buttons resolve through the same `<form>.<field>_add` /
-//! `_remove` / `_move_up` / `_move_down` i18n keys `collect_i18n_keys`
-//! inventories, falling back to the action words on a locale miss.
-
 use gpui_form_schema::components::{ComponentKind, ComponentsBehaviour};
 use gpui_form_schema::registry::{FieldVariant, GpuiFormShape};
 use proc_macro2::TokenStream;
@@ -29,22 +22,6 @@ impl FieldCodeGenerator for ListCodeGenerator {
         IMPORTS.to_vec()
     }
 
-    fn generate_cx_new_call(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<TokenStream> {
-        None
-    }
-
-    fn generate_field_initializers(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<TokenStream> {
-        None
-    }
-
     fn generate_impl_members(
         &self,
         field: &ResolvedField<'_>,
@@ -60,13 +37,7 @@ impl FieldCodeGenerator for ListCodeGenerator {
         let move_up_button_prefix = format!("{field_name_str}-move-up");
         let move_down_button_prefix = format!("{field_name_str}-move-down");
         let add_button_id = format!("{field_name_str}-add");
-        // Validate the value type is a `Vec<T>` (typed error otherwise); the
-        // item type itself is never named in the emitted Add call:
-        // `add_<field>` is non-generic over the concrete holder item type, so
-        // an inferred `Default::default()` picks it up with no import of the
-        // (possibly cross-module) item type, for scalar, custom and nested
-        // items alike.
-        let _item_type = list_item_type(field)?;
+        require_vec_value(field)?;
         let add_value = quote! { ::core::default::Default::default() };
         let row_content = match custom_item_reference(field) {
             Some(reference) => quote! { format!("Custom item `{}`: {:?}", #reference, item) },
@@ -158,9 +129,7 @@ impl FieldCodeGenerator for ListCodeGenerator {
         _component: &GpuiFormShape,
     ) -> TokenStream {
         let control_ident = format_ident!("{}_list_control", field.field_name());
-        // v_form().child(_) takes impl Into<Field>; the list control returns
-        // impl IntoElement (v_flex), so wrap it in a label-less field() (the
-        // control renders its own group label).
+        // why: gpui-kit's `v_form().child()` takes `impl Into<Field>`, which other elements do not implement.
         quote! {
             .child(
                 field()
@@ -169,25 +138,9 @@ impl FieldCodeGenerator for ListCodeGenerator {
             )
         }
     }
-
-    fn generate_focusable_cycle(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<TokenStream> {
-        None
-    }
-
-    fn generate_subscription(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<super::GeneratedSubscription> {
-        None
-    }
 }
 
-fn list_item_type(field: &ResolvedField<'_>) -> PrototypingResult<Type> {
+fn require_vec_value(field: &ResolvedField<'_>) -> PrototypingResult<()> {
     let value_type = field.value_type();
     let Type::Path(type_path) = value_type else {
         return Err(invalid_list_value_type(field));
@@ -196,9 +149,9 @@ fn list_item_type(field: &ResolvedField<'_>) -> PrototypingResult<Type> {
     if let Some(segment) = last_segment
         && segment.ident == "Vec"
         && let syn::PathArguments::AngleBracketed(args) = &segment.arguments
-        && let Some(syn::GenericArgument::Type(inner)) = args.args.first()
+        && let Some(syn::GenericArgument::Type(_)) = args.args.first()
     {
-        return Ok(inner.clone());
+        return Ok(());
     }
     Err(invalid_list_value_type(field))
 }
@@ -217,10 +170,6 @@ fn add_label_override(field: &ResolvedField<'_>) -> Option<&'static str> {
     }
 }
 
-/// The placeholder reference for `list(item = custom(...))` rows: the custom
-/// component path when recorded, else the custom shape, else the item
-/// struct, else the field name. `None` for non-custom items, whose rows keep
-/// the plain debug rendering.
 fn custom_item_reference(field: &ResolvedField<'_>) -> Option<String> {
     match field.behaviour() {
         ComponentsBehaviour::List(behaviour) if behaviour.item == ComponentKind::Custom => field

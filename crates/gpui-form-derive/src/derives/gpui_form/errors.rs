@@ -47,9 +47,6 @@ pub(crate) fn participates_in_field_errors(field: &FieldOptionality) -> bool {
             || field.required_if.is_some())
 }
 
-/// Generates `<Name>FormFieldErrors`, `<Name>FormFieldError<'a>`, and the
-/// holder's `validate_fields()`. Returns an empty stream for generic source
-/// structs.
 pub fn generate_field_errors(
     original_input: &DeriveInput,
     fields: &[FieldOptionality],

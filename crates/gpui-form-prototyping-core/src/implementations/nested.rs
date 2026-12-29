@@ -1,10 +1,3 @@
-//! Prototyping generator for `component(nested)` fields: a bordered group
-//! hosting the nested form's own generated scaffold (`<Nested>Form`), resolved
-//! by the `<Name>Form` / snake-case-module naming convention. `FieldLayout`
-//! hints render statically: `label`/`description` on the group `field()`,
-//! `disabled` as a faded container, and `collapsible` as an initially-open
-//! `Collapsible` group.
-
 use gpui_form_schema::{
     components::{ComponentsBehaviour, NestedBehaviour},
     registry::{FieldVariant, GpuiFormShape},
@@ -53,14 +46,6 @@ impl FieldCodeGenerator for NestedCodeGenerator {
         Some(quote! {
             let #var_ident = cx.new(|cx| #form_ident::new(window, cx));
         })
-    }
-
-    fn generate_field_initializers(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<TokenStream> {
-        None
     }
 
     fn generate_scaffold_struct_field(
@@ -117,12 +102,7 @@ impl FieldCodeGenerator for NestedCodeGenerator {
             }
         };
 
-        // v_form().child(_) takes impl Into<Field> (gpui-component 1.0
-        // Form::child), so the group container must be wrapped in a
-        // label-less field(); a bare div()/Collapsible does not convert
-        // into Field. The inner field() carries the label/description
-        // (Field itself is an IntoElement, so it is a valid child of
-        // v_flex()/Collapsible).
+        // why: gpui-kit's `v_form().child()` takes `impl Into<Field>`, which other elements do not implement.
         quote! {
             .child(
                 field()
@@ -136,22 +116,6 @@ impl FieldCodeGenerator for NestedCodeGenerator {
                     ),
             )
         }
-    }
-
-    fn generate_focusable_cycle(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<TokenStream> {
-        None
-    }
-
-    fn generate_subscription(
-        &self,
-        _field: &ResolvedField<'_>,
-        _component: &GpuiFormShape,
-    ) -> Option<super::GeneratedSubscription> {
-        None
     }
 }
 

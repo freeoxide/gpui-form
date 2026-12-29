@@ -122,24 +122,17 @@ pub struct FieldOptionality {
     pub phone_country: Option<PhoneCountryRule>,
 }
 
-/// Cross-field phone-country rule desugared from
-/// `component(phone_input(country = <sibling>))` or the static
-/// `component(phone_input(region = "XX"))`; `validator` is the emitted
-/// `<Name>FormPhoneCountryValidation` type, one per form.
 #[derive(Clone, Debug)]
 pub enum PhoneCountryRule {
     Sibling {
         validator: Ident,
         field: Ident,
-        /// Whether the sibling's holder storage is `Option<..>` (wrapped
-        /// or originally optional), which decides the builder expression.
         sibling_wrapped: bool,
     },
     StaticRegion {
         validator: Ident,
         region: String,
     },
-    /// Bare `phone_input` (no country, no region): global validation.
     Global {
         validator: Ident,
     },
@@ -155,31 +148,16 @@ impl PhoneCountryRule {
     }
 }
 
-/// One validated `#[gpui_form(serde(...))]` segment: its key plus the
-/// verbatim tokens, kept in declaration order so the holder can splice
-/// them back and the patch can filter to wire-key segments.
 #[derive(Clone, Debug, Default)]
 pub struct SerdeFieldAttrs {
     pub segments: Vec<(String, TokenStream)>,
 }
 
 impl SerdeFieldAttrs {
-    /// `#[serde(...)]` with every segment, for the generated holder field.
     pub fn holder_tokens(&self) -> TokenStream {
-        if self.segments.is_empty() {
-            return TokenStream::new();
-        }
-        let segments: Vec<TokenStream> = self
-            .segments
-            .iter()
-            .map(|(_, tokens)| tokens.clone())
-            .collect();
-        quote! { #[serde(#(#segments),*)] }
+        serde_attribute(&self.segments)
     }
 
-    /// Only the wire-key segments (`rename`, `alias`) — everything else is
-    /// typed against the holder field type and must never land on the
-    /// patch's outer `Option<holder_type>` slot.
     pub fn patch_segments(&self) -> Vec<TokenStream> {
         self.segments
             .iter()
@@ -203,7 +181,6 @@ impl SerdeFieldAttrs {
         self.has("bound")
     }
 
-    /// Verbatim bound segment tokens, for mirroring onto the patch field.
     pub fn bound_token(&self) -> Option<TokenStream> {
         self.segments
             .iter()
@@ -211,13 +188,10 @@ impl SerdeFieldAttrs {
             .map(|(_, tokens)| tokens.clone())
     }
 
-    /// Bound strings applying to serialize (serialize is true) or
-    /// deserialize (serialize is false); a plain bound applies to both.
     pub fn bound_strings_for(&self, serialize: bool) -> Vec<String> {
         bound_strings_from_segments(&self.segments, serialize)
     }
 
-    /// String-literal value of a `key = "..."` segment, if present.
     pub fn lit_str_value(&self, key: &str) -> Option<String> {
         let (_, tokens) = self
             .segments
@@ -237,8 +211,6 @@ impl SerdeFieldAttrs {
     }
 }
 
-/// Struct-level `#[gpui_form(serde(...))]` segments for the generated
-/// holder (and, mirrored, the patch struct).
 #[derive(Clone, Debug, Default)]
 pub struct SerdeStructAttrs {
     pub segments: Vec<(String, TokenStream)>,
@@ -246,41 +218,28 @@ pub struct SerdeStructAttrs {
 
 impl SerdeStructAttrs {
     pub fn holder_tokens(&self) -> TokenStream {
-        if self.segments.is_empty() {
-            return TokenStream::new();
-        }
-        let segments: Vec<TokenStream> = self
-            .segments
-            .iter()
-            .map(|(_, tokens)| tokens.clone())
-            .collect();
-        quote! { #[serde(#(#segments),*)] }
+        serde_attribute(&self.segments)
     }
 
-    /// Wire-key identity segments (`rename_all`, `deny_unknown_fields`)
-    /// plus any user `bound` mirror onto the patch struct, so the patch
-    /// derive carries the same serde bounds the holder carries.
     pub fn patch_tokens(&self) -> TokenStream {
-        let segments: Vec<TokenStream> = self
-            .segments
-            .iter()
-            .filter(|(key, _)| {
-                key == "rename_all" || key == "deny_unknown_fields" || key == "bound"
-            })
-            .map(|(_, tokens)| tokens.clone())
-            .collect();
-        if segments.is_empty() {
-            TokenStream::new()
-        } else {
-            quote! { #[serde(#(#segments),*)] }
-        }
+        serde_attribute(self.segments.iter().filter(|(key, _)| {
+            key == "rename_all" || key == "deny_unknown_fields" || key == "bound"
+        }))
     }
 
-    /// Bound strings applying to serialize (serialize is true) or
-    /// deserialize (serialize is false); a plain bound applies to both.
     pub fn bound_strings_for(&self, serialize: bool) -> Vec<String> {
         bound_strings_from_segments(&self.segments, serialize)
     }
+}
+
+fn serde_attribute<'a>(
+    segments: impl IntoIterator<Item = &'a (String, TokenStream)>,
+) -> TokenStream {
+    let segments: Vec<&TokenStream> = segments.into_iter().map(|(_, tokens)| tokens).collect();
+    if segments.is_empty() {
+        return TokenStream::new();
+    }
+    quote! { #[serde(#(#segments),*)] }
 }
 
 fn bound_strings_from_segments(segments: &[(String, TokenStream)], serialize: bool) -> Vec<String> {
@@ -573,43 +532,22 @@ fn serde_struct_key_error(path: &syn::Path) -> DarlingError {
 #[derive(Clone, Debug)]
 pub struct RequiredIfRule {
     pub sibling: Ident,
-    /// Emitted validator type: `<Name>FormRequiredIfValidation`, one per
-    /// form serving all of its `required_if` fields.
     pub validator: Ident,
     pub condition: RequiredIfCondition,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RequiredIfCondition {
-    /// Plain `bool` sibling: required when `true`.
     Bool,
-    /// `Option<bool>` sibling: required only on `Some(true)` — an explicit
-    /// `Some(false)` must not require the value.
     SomeTrue,
-    /// Any other `Option<T>` sibling: required when set (`Some(_)`).
     IsSome,
 }
 
 #[derive(Clone, Debug)]
 pub enum FieldComposition {
     Flat,
-    /// `component(nested)`; `holder` is the nested form's resolved
-    /// `<Name>FormValueHolder` type.
-    Nested {
-        holder: Type,
-    },
-    /// `component(list(item = ...))`; the holder stores `Vec<holder_item>`
-    /// (or `Option<Vec<holder_item>>` for originally-optional fields).
-    /// For `item = nested`, `holder_item` is the nested form's holder
-    /// type and conversions map elementwise; otherwise it equals `item`.
-    List {
-        /// Source item type (`Vec<item>`'s element), kept for diagnostics
-        /// and future item-kind-specific emission.
-        #[allow(dead_code)]
-        item: Box<Type>,
-        holder_item: Type,
-        is_nested: bool,
-    },
+    Nested { holder: Type },
+    List { holder_item: Type, is_nested: bool },
 }
 
 impl FieldComposition {
@@ -637,9 +575,6 @@ impl FieldComposition {
 }
 
 impl RequiredIfCondition {
-    /// `when(...)` argument for the mirrored koruma attr; evaluated in
-    /// koruma's `validate(&self)` on the holder, so `self.<sibling>` is the
-    /// sibling's live holder value.
     pub fn when_argument_tokens(
         self,
         sibling: &Ident,
@@ -726,9 +661,6 @@ pub struct AsyncValidate {
     pub debounce: Option<Expr>,
 }
 
-/// A sibling field reference (`depends_on` / `required_if`): a bare or
-/// quoted ident, existence-checked at expansion time and closed over as
-/// `self.<field>`, so a typo is a compile error.
 #[derive(Clone, Debug)]
 pub struct SiblingField(pub Ident);
 

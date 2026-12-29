@@ -20,20 +20,9 @@ pub trait AsyncFieldValidation<H> {
 mod tests {
     use super::*;
     use crate::PathSegment;
-    use std::future::{Future, poll_fn};
+    use crate::test_support::block_on;
+    use std::future::{Future as _, poll_fn};
     use std::task::Poll;
-
-    fn block_on<F: Future>(future: F) -> F::Output {
-        let mut future = std::pin::pin!(future);
-        let waker = std::task::Waker::noop();
-        let mut cx = std::task::Context::from_waker(waker);
-        loop {
-            match future.as_mut().poll(&mut cx) {
-                Poll::Ready(output) => return output,
-                Poll::Pending => continue,
-            }
-        }
-    }
 
     #[derive(Default)]
     struct Holder {
