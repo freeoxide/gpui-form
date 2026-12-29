@@ -8,10 +8,6 @@ mod gpui_form_tests {
         tokens.chars().filter(|c| !c.is_whitespace()).collect()
     }
 
-    fn compact_tokenish(tokens: &str) -> String {
-        tokens.split_whitespace().collect::<String>()
-    }
-
     #[test]
     fn schema_export_reuses_the_inventory_shape_chain() {
         let expand = |tokens: proc_macro2::TokenStream| {
@@ -497,7 +493,7 @@ mod gpui_form_tests {
             },
         );
 
-        let compact = compact_tokenish(&expanded.to_string());
+        let compact = compact_tokens(&expanded.to_string());
 
         assert!(
             compact.contains("::gpui_form::schema::layout::FieldLayout::new()"),
@@ -551,7 +547,7 @@ mod gpui_form_tests {
             },
         );
 
-        let compact = compact_tokenish(&expanded.to_string());
+        let compact = compact_tokens(&expanded.to_string());
 
         assert!(
             compact.contains(".with_width(::gpui_form::schema::layout::LayoutWidth::Third)"),
@@ -1504,7 +1500,7 @@ mod gpui_form_tests {
                 generate_shape: true,
             },
         );
-        let compact = compact_tokenish(&expanded.to_string());
+        let compact = compact_tokens(&expanded.to_string());
         assert!(
             compact.contains(".with_step(Some(\"Account\"))"),
             "step hint not emitted: {compact}"

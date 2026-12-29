@@ -273,12 +273,10 @@ pub(super) fn nested_item_errors_type(holder_item: &Type) -> Type {
     let Some(last) = segments.last_mut() else {
         return holder_item.clone();
     };
-    let item_name = last
-        .ident
-        .to_string()
+    let holder_name = last.ident.to_string();
+    let item_name = holder_name
         .strip_suffix("FormValueHolder")
-        .unwrap_or(&last.ident.to_string())
-        .to_string();
+        .unwrap_or(&holder_name);
     last.ident = format_ident!("{}FormFieldErrors", item_name);
     last.arguments = syn::PathArguments::None;
     syn::Type::Path(syn::TypePath {

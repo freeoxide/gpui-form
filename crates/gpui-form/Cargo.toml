@@ -32,8 +32,6 @@ gpui-form-schema = { workspace = true }
 
 [dev-dependencies]
 koruma = { workspace = true }
-koruma-collection = { workspace = true }
-serde = { workspace = true }
 serde_json = { workspace = true }
 
 [lints]
