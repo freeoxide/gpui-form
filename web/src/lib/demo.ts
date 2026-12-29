@@ -25,12 +25,12 @@ export const viewCode = [
   },
   {
     value: "change",
-    label: "Read a change",
+    label: "Change",
     code: excerpt(main, "fn on_age_change(", "_ => {},\n        }\n    }"),
   },
   {
     value: "draw",
-    label: "Draw the field",
+    label: "Draw",
     code: excerpt(
       main,
       "field()\n                            .label(t!(SignupFormValueHolder::AGE_LABEL_KEY)",

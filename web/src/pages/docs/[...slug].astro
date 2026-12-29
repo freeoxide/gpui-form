@@ -54,7 +54,7 @@ const structuredData = [
   toc={docsTocFromMarkdown(entry.body ?? "", locale)}
   path={path}
   footer={footer}
-  meta={{ title: headTitle(page.title), image, twins: twinsFor(path), structuredData }}
+  meta={{ title: headTitle(Astro.params.slug ? page.title : "Docs"), image, twins: twinsFor(path), structuredData }}
 >
   <Content />
 </DocsLayout>
