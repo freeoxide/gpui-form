@@ -132,7 +132,6 @@ impl Timestamp {
     }
 }
 
-#[allow(dead_code)]
 fn to_form_datetime(value: Timestamp) -> chrono::NaiveDate {
     chrono::DateTime::<chrono::Utc>::from_timestamp_micros(
         value.__timestamp_micros_since_unix_epoch__,

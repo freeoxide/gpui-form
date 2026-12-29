@@ -709,7 +709,7 @@ impl RenderOnce for DatePicker {
                 ),
             )
             .when(state.open && !self.disabled, |this| {
-                let calendar = popup_calendar(
+                let calendar = configured_calendar(
                     &state.calendar,
                     locale.clone(),
                     (state.min_date, state.max_date),
@@ -789,7 +789,7 @@ impl RenderOnce for DateRangePicker {
                 ),
             )
             .when(state.open && !self.disabled, |this| {
-                let calendar = popup_calendar(
+                let calendar = configured_calendar(
                     &state.calendar,
                     locale.clone(),
                     (state.min_date, state.max_date),
@@ -865,7 +865,7 @@ fn calendar_icon(cx: &App) -> Icon {
         .text_color(cx.theme().muted_foreground)
 }
 
-fn popup_calendar(
+fn configured_calendar(
     calendar: &Entity<CalendarState>,
     locale: Locale,
     (min_date, max_date): (Option<JiffDate>, Option<JiffDate>),

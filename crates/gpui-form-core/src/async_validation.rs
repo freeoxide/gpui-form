@@ -27,8 +27,6 @@ mod tests {
     #[derive(Default)]
     struct Holder {
         username: String,
-        #[allow(dead_code)]
-        email: String,
     }
 
     struct TakenUsernames(&'static [&'static str]);
@@ -57,7 +55,6 @@ mod tests {
         let validator = TakenUsernames(&["ada", "grace"]);
         let holder = Holder {
             username: "ada".to_string(),
-            email: String::new(),
         };
 
         assert_eq!(
@@ -71,7 +68,6 @@ mod tests {
 
         let free = Holder {
             username: "linus".to_string(),
-            email: String::new(),
         };
         assert_eq!(
             block_on(validator.validate_field(&free, &FieldPath::new(&["username"]))),
