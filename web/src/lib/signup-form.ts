@@ -14,13 +14,13 @@ import {
   type Signup,
 } from "#src/lib/signup.ts";
 
-export type LocaleCode = "en" | "fr" | "zh";
+type LocaleCode = "en" | "fr" | "zh";
 export type SignupLocales = Readonly<Record<LocaleCode, SignupStrings>>;
 
 const localeCodes: readonly LocaleCode[] = ["en", "fr", "zh"];
 const submitDelay = 700;
 
-export interface FormView {
+interface FormView {
   readonly signup: Signup;
   readonly baseline: Signup;
   readonly touched: ReadonlySet<FieldName>;

@@ -37,6 +37,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-rust
       - run: cargo test --workspace --all-features
+      - run: cargo run -p prototyping && git diff --exit-code examples/prototyping/output
 
   macos:
     runs-on: macos-latest

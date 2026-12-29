@@ -5,7 +5,7 @@ export interface Span {
   readonly tone: Tone;
 }
 
-export interface Diagnostic {
+interface Diagnostic {
   readonly level: string;
   readonly message: string;
   readonly lines: readonly (readonly Span[])[];

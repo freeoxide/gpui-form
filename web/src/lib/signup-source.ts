@@ -7,7 +7,7 @@ interface SourceLine {
   readonly rule?: RuleId;
 }
 
-export interface SourceRow {
+interface SourceRow {
   readonly field?: FieldName;
   readonly folded: readonly string[];
   readonly lines: readonly SourceLine[];

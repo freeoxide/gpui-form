@@ -8,7 +8,7 @@ export async function publishedPosts(): Promise<CollectionEntry<"blog">[]> {
   return all.toSorted((a, b) => new Date(b.data.date).valueOf() - new Date(a.data.date).valueOf());
 }
 
-export async function toPostItem(entry: CollectionEntry<"blog">): Promise<PostItem> {
+async function toPostItem(entry: CollectionEntry<"blog">): Promise<PostItem> {
   const { id, data, body } = entry;
   const { minutes } = await parseMarkdown(body ?? "");
   return {

@@ -24,9 +24,8 @@ export const rules = {
 } as const satisfies Record<string, { field: FieldName; line: string; message: string }>;
 
 export type RuleId = keyof typeof rules;
-export type MessageKey = (typeof rules)[RuleId]["message"];
 
-export const isRuleId = (id: string): id is RuleId => Object.hasOwn(rules, id);
+const isRuleId = (id: string): id is RuleId => Object.hasOwn(rules, id);
 export const ruleIds: readonly RuleId[] = Object.keys(rules).filter(isRuleId);
 
 export const emptySignup: Signup = {
