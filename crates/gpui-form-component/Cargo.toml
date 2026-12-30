@@ -10,6 +10,8 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 readme = "README.md"
+keywords.workspace = true
+categories.workspace = true
 
 [lib]
 name = "gpui_form_component"
