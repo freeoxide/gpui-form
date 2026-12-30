@@ -58,77 +58,29 @@ Useful facade paths:
   validation contract; no `Send` bound)
 - `gpui_form::custom_component_shape!`
 
-## Supported Component Syntax
+## Supported Components and Attributes
 
-Components (`component(...)`):
+Read the linked page for the options, type requirements, and `master`-only
+marks before you use a name from these lists.
 
-- `input`
-- `number_input`, `number_input(as = f64)`
-- `phone_input`, `phone_input(country = <field>)`, `phone_input(region = "US")` (`phone` feature)
-- `checkbox`, `switch`
-- `select`, `select(searchable)`, `select(partial)`
-- `infinite_select`, `infinite_select(searchable, max_depth = 3)`
-- `date_picker`, `date_picker(min = "2026-01-01", max = "2026-12-31")`,
-  `date_picker(min = <expr>, max = <expr>)` (ISO literals or expressions)
-- `file_picker`
-- `textarea`, `textarea(min_rows = 2, max_rows = 6)`
-- `radio`, `radio(horizontal)` (value-only; enum must derive `EnumIter` + `PartialEq` + `SelectItem` (and `Display`); consumer needs a direct `strum` dep)
-- `slider`, `slider(min = 0, max = 100, step = 5)` (primitive numeric field types only; newtype/decimal unsupported)
-- `custom(shape = my::Shape)`
-- `custom(state = my::State)`
-- `custom(shape = my::Shape, component = my::ui::Widget)`
-- `custom(shape = my::Shape, wraps_in_option = false)`
-- `custom(shape = my::Shape, value_binding)`
-- custom introspection: `display_name = "..."`, `clearable`,
-  `import = "..."` (repeatable), `render_hint = default | component_new |
-  placeholder | wrapper`, `wrapper = <path>` (implies the `wrapper` hint
-  when unset), recorded as `CustomComponentBehaviour`
-- `nested`: compose another `#[derive(GpuiForm)]` struct
-- `list(item = input)`, `list(item = <scalar kind>, add_label = "Add")`:
-  editable `Vec<T>` (scalar kinds: `input`, `number_input`, `phone_input`,
+- Components (`component(...)`): `input`, `number_input`, `phone_input`,
   `checkbox`, `switch`, `select`, `infinite_select`, `date_picker`,
-  `file_picker`, `textarea`, `radio`, `slider`)
-- `list(item = nested)`: `Vec<ItemFormValueHolder>` with elementwise
-  conversions; under `#[koruma(nested)]`, per-item errors via
-  `<field>_item_errors(index)` / `<field>_failing_items()` (iterator of
-  `(usize, &<Item>FormFieldErrors)` pairs) / typed-index `error_for`
-- `list(item = custom(shape = my::Shape, component = my::Widget))` for custom items
-
-Field attributes: `default = <expr>`, `skip`, `type = <form_type>`,
-`from = <expr>`, `into = <expr>`, the layout/wizard hints
-`section = "<str>"`, `label = "<str>"`, `description = "<str>"`,
-`placeholder = "<str>"`, `width = full | half | third`, `step = "<str>"`,
-`disabled`, `collapsible`, `columns = N` (`N >= 1`), `validate(async_fn = <path>)`,
-`serde(...)` (whitelisted holder passthrough; `serde` feature required;
-field: rename/split-rename/repeatable alias/default/skip*/skip_serializing_if/
-with/*_with/bound (`getter` rejected); rejected: `flatten`/`transparent`/`crate`,
-on `skip` fields, and without `component(...)`; patch mirrors wire keys
-`rename`/`alias`, `skip*`, and field `bound`, and adapts `with`/`*_with`,
-preserving `Some(None)` through JSON round-trips)
-(metadata-only today: the path is recorded on `FieldVariant`, nothing
-executes it yet; async wiring is a future phase),
-`depends_on = <field>` (sibling dependency metadata), and
-`required_if = <field>` (conditional requiredness, which desugars
-to a generated koruma validator, so violations surface through
-`error_for`/`issue_keys` with the shared `validation.required` key). Both
-dependency attributes name a sibling field of the same struct
-(existence-checked at derive time) and require a `component(...)` on the same
-field.
-
-Struct attributes: `empty`, `koruma`, `koruma(fluent)`, `submit` (bare
-word; emits the `<Name>FormSubmission` tracker alias), and struct-level
-`serde(rename_all = "...", deny_unknown_fields, bound = "...")` (lands on
-the holder; patch mirrors `rename_all`/`deny_unknown_fields`/`bound`).
-
-Layout hints are metadata-only: they attach a `gpui_form::schema::FieldLayout`
-to each field for generators/prototyping to consume and do not change
-generated form rendering. `label` defaults to the field name at consumption
-time; `width` is a hint, not a layout engine (enum re-exported as
-`gpui_form::LayoutWidth`). Wizard steps project without reordering via
-`FormSchema::steps()` / `fields_for_step(step)` (and
-`GpuiFormShape::step_names()` / `fields_for_step(step)`). Details:
-<https://gpui-form.freeoxide.com/docs/components/> and
-<https://gpui-form.freeoxide.com/docs/layout-hints/>.
+  `file_picker`, `textarea`, `radio`, `slider`, `custom`, `nested`, `list`.
+  See <https://gpui-form.freeoxide.com/docs/components/>.
+- Value attributes: `default`, `skip`, `type`, `from`, `into`. See
+  <https://gpui-form.freeoxide.com/docs/components/>.
+- Layout hints: `section`, `label`, `description`, `placeholder`, `width`,
+  `step`, `disabled`, `collapsible`, `columns`. They are metadata and do not
+  change rendering. See <https://gpui-form.freeoxide.com/docs/layout-hints/>.
+- `serde(...)` on a field or struct. See
+  <https://gpui-form.freeoxide.com/docs/persistence/>.
+- `depends_on` and `required_if`. See
+  <https://gpui-form.freeoxide.com/docs/dependencies/>.
+- `validate(async_fn = <path>)` records the path as metadata; nothing runs it.
+  See <https://gpui-form.freeoxide.com/docs/submit/>.
+- Struct attributes: `empty`, `koruma`, `koruma(fluent)`, `submit`. See
+  <https://gpui-form.freeoxide.com/docs/validation/> and
+  <https://gpui-form.freeoxide.com/docs/submit/>.
 
 ## Component Selection
 

@@ -107,8 +107,8 @@ full workspace test suite:
 - **Tags**: every crate that reached the registry this run (published or
   skipped) gets a `<crate>-v<version>` tag created and pushed, unless it
   already exists.
-- **Summary**: per-crate dispositions, anything not attempted, and
-  counts. The job fails if anything has a `failed:*` disposition or was
+- **Summary**: per-crate dispositions, anything not attempted, and the
+  run result. The job fails if anything has a `failed:*` disposition or was
   never attempted.
 
 Re-running after any failure resumes where the run stopped: the plan

@@ -20,7 +20,7 @@ freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
 `component(phone_input)` renders a text input. Pick one of three forms:
 
 - `component(phone_input)` takes any globally valid number.
-- `component(phone_input(country = <field>))` takes a number for a sibling field's country. On master, the number must match that country.
+- `component(phone_input(country = <field>))` takes a number for a sibling field's country. On master, with koruma enabled, the number must match that country.
 - `component(phone_input(region = "US"))` takes a number in national format for one fixed ISO region.
 
 > [!NOTE] On master, not in 0.11

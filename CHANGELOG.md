@@ -83,8 +83,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   cache backend) across every compiling Linux and macOS job.
   `Swatinem/rust-cache` was removed from the publish workflow because its
   multi-GB per-lockfile entries evicted the shared store under the
-  repository's 10 GB cache cap; publish also moved to
-  `actions/checkout@v6`.
+  repository's 10 GB cache cap.
 - CI cancels superseded runs per ref; dev/test builds trim debug info to
   line tables only (faster compiles, smaller cache entries); the
   `SCCACHE_GHA_VERSION` repository variable is now the one-knob
@@ -121,9 +120,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Security
 
-- Every third-party workflow action is pinned by commit SHA:
-  checkout v6.1.0, rust-toolchain (stable), sccache-action v0.0.11,
-  setup-mold v1, upload-artifact v4.6.2, cargo-machete v0.9.2.
+- Every third-party workflow action is pinned by commit SHA.
 
 ## [0.11.0] - 2026-10-23
 

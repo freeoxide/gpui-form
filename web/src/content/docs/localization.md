@@ -63,7 +63,7 @@ assert_eq!(localize_message(cx, "file_picker.browse"), "Parcourir");
 
 Date picker and file picker text comes from the `gpui-form-component` locale files for `en`, `fr-FR`, and `zh-CN`. They follow the same locale as your own keys.
 
-A key with no translation shows a humanized form of the key. For example, `file_picker.browse` becomes "File Picker Browse".
+A key with no translation shows a humanized form of the key. For example, `signup.nickname_label` becomes "Signup Nickname".
 
 ## Use the bridge crate directly
 
