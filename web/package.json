@@ -11,7 +11,7 @@
   },
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && bun scripts/finish-build.ts",
     "preview": "astro preview",
     "typecheck": "astro sync && bun check --no-script --runExternalCode --no-follow-imports $(git ls-files -co --exclude-standard '*.ts' '*.astro')",
     "lint": "astro sync && bun lint --no-script --type-aware --deny-warnings --report-unused-disable-directives-severity=error",
