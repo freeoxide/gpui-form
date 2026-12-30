@@ -5,8 +5,11 @@ import { installSnippet } from "#src/lib/examples.ts";
 import { siteEntries } from "#src/lib/index-entries.ts";
 import site from "#src/site.ts";
 
+const twinsNote =
+  "The home page has Markdown at /index.md and plain text at /index.txt. Each docs page, each blog post and the changelog have both at the same address, with .md or .txt instead of the trailing slash.";
+
 export const GET: APIRoute = async () => {
-  const sections = llmsSectionsFromIndex(await siteEntries(), { locale });
+  const sections = llmsSectionsFromIndex(await siteEntries(), { locale, twinsNote });
   return new Response(
     llmsText({
       name: site.name,

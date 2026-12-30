@@ -3,7 +3,7 @@ import "#src/styles/global.css";
 import { render } from "astro:content";
 import { docsForLocale, docsTocFromMarkdown } from "@hmziqrs/brand-core/docs-reference";
 import { OG_SIZE, ogPathFor } from "@hmziqrs/brand-core/og";
-import { breadcrumbList } from "@hmziqrs/brand-core/structured-data";
+import { breadcrumbList, jsonLdGraph } from "@hmziqrs/brand-core/structured-data";
 import DocsLayout from "#brand/blocks/content/docs-layout.astro";
 import { docsPath, docsSite, locale, publishedDocs } from "#src/lib/docs.ts";
 import { headTitle, twinsFor } from "#src/lib/pages.ts";
@@ -28,9 +28,8 @@ const { Content } = await render(entry);
 const path = docsPath(entry.id);
 const url = new URL(path, site.url).href;
 const image = { src: ogPathFor(path), ...OG_SIZE, alt: page.title };
-const structuredData = [
+const structuredData = jsonLdGraph([
   {
-    "@context": "https://schema.org",
     "@type": "TechArticle",
     headline: page.title,
     description: entry.data.lede,
@@ -45,7 +44,7 @@ const structuredData = [
     { name: "Docs", url: `${site.url}/docs/` },
     { name: page.title, url },
   ]),
-];
+]);
 ---
 
 <DocsLayout

@@ -1,5 +1,5 @@
 ---
-import { softwareSourceCode, webSite } from "@hmziqrs/brand-core/structured-data";
+import { jsonLdGraph, softwareSourceCode, webSite } from "@hmziqrs/brand-core/structured-data";
 import AccentTitle from "#brand/blocks/sections/accent-title.astro";
 import HeroNote from "#brand/blocks/site/hero-note.astro";
 import HeroShell from "#brand/blocks/site/hero-shell.astro";
@@ -20,7 +20,7 @@ import { latestVersion } from "#src/lib/release.ts";
 import site, { installCommand, repository } from "#src/site.ts";
 
 const description = site.description ?? "";
-const structuredData = [
+const structuredData = jsonLdGraph([
   webSite({ name: site.name, url: site.url, description, inLanguage: site.lang }),
   softwareSourceCode({
     name: site.name,
@@ -30,7 +30,7 @@ const structuredData = [
     codeRepository: repository,
     author: { name: "hmziqrs", url: "https://hmziq.rs" },
   }),
-];
+]);
 ---
 
 <Site
