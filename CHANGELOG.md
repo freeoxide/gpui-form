@@ -84,7 +84,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `Swatinem/rust-cache` was removed from the publish workflow because its
   multi-GB per-lockfile entries evicted the shared store under the
   repository's 10 GB cache cap.
-- CI cancels superseded runs per ref; dev/test builds trim debug info to
+- CI cancels superseded runs on branches and pull requests, never on
+  master; dev/test builds trim debug info to
   line tables only (faster compiles, smaller cache entries); the
   `SCCACHE_GHA_VERSION` repository variable is now the one-knob
   full-pool purge lever; sccache-action moved to v0.0.11.
