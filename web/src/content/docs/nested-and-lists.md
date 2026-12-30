@@ -19,7 +19,7 @@ use koruma_collection::collection::NonEmptyValidation;
 #[derive(Clone, Debug, Default, GpuiForm, Koruma)]
 pub struct Address {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub city: String,
 
     #[gpui_form(component(input))]
@@ -29,7 +29,7 @@ pub struct Address {
 #[derive(Clone, Debug, Default, GpuiForm, Koruma)]
 pub struct Resident {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub name: String,
 
     #[gpui_form(component(nested))]
@@ -70,7 +70,7 @@ use koruma_collection::collection::LenValidation;
 #[derive(GpuiForm, Koruma)]
 struct PostEditor {
     #[gpui_form(component(list(item = input)))]
-    #[koruma(each(LenValidation::<_>::builder().min(2).max(32)))]
+    #[koruma(each(LenValidation::<_>.min(2).max(32)))]
     tags: Vec<String>,
 }
 

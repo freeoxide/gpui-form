@@ -8,7 +8,7 @@ the docs pages at `https://gpui-form.freeoxide.com/docs/<page>/` (source:
 
 ## Compatibility
 
-Versions, features, package names, and the koruma 0.9 warning are on
+Versions, features, package names, and the 0.11.0 koruma warning are on
 <https://gpui-form.freeoxide.com/docs/installation/>. The crates.io `gpui-form`
 package is a different project; depend on `freeoxide-gpui-form`.
 

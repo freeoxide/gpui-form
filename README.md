@@ -19,7 +19,7 @@ strum = { version = "0.28", features = ["derive"] }
 ```
 
 > [!WARNING]
-> A new project cannot resolve these dependencies. They need koruma 0.9, and the only 0.9 release, 0.9.0, is yanked from crates.io. A `Cargo.lock` that already pins it still builds. To start a new project on master, copy the repository's [Cargo.lock](Cargo.lock), as [Installation](https://gpui-form.freeoxide.com/docs/installation/) describes.
+> `freeoxide-gpui-form` 0.11.0 does not resolve in a new project, because it needs koruma 0.9 and every 0.9 release is yanked from crates.io. `master` uses koruma 0.16. Until the next release, start new projects from `master`, as [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master) describes.
 
 The packages are published under `freeoxide-` names, and the library keeps the name `gpui_form`.
 
@@ -61,12 +61,12 @@ The derive generates:
 
 ## Compatibility
 
-| `freeoxide-gpui-form` | `gpui-kit` | `gpui`             |
-| :-------------------- | :--------- | :------------------- |
-| `0.11` (crates.io)    | `0.8.1`    | `0.3.9` (`gpui-pre`) |
-| `master` (git)        | `1.0.0`    | `0.3.0`              |
+| `freeoxide-gpui-form` | `gpui-kit` | `gpui`               | `koruma` | Rust    |
+| :-------------------- | :--------- | :------------------- | :------- | :------ |
+| `0.11` (crates.io)    | `0.8.1`    | `0.3.9` (`gpui-pre`) | `0.9`    | `1.95`  |
+| `master` (git)        | `1.0.0`    | `0.3.0`              | `0.16`   | `1.101` |
 
-Both need Rust 1.95 or newer. `master` also moves to `jiff` 1.0.
+`master` also moves to `jiff` 1.0.
 
 ## Feature flags
 

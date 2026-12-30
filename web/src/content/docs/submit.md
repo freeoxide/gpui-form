@@ -17,11 +17,11 @@ use gpui_form::GpuiForm;
 #[derive(GpuiForm, koruma::Koruma)]
 pub struct Signup {
     #[gpui_form(component(input))]
-    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
     pub username: String,
 
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(18).max(120))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(18).max(120))]
     pub age: Option<u32>,
 }
 
@@ -80,11 +80,11 @@ The sample calls `begin()`, checks validity, runs your save, and calls `finish()
 #[gpui_form(submit)]
 pub struct Signup {
     #[gpui_form(component(input))]
-    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
     pub username: String,
 
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(18).max(120))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(18).max(120))]
     pub age: Option<u32>,
 }
 
@@ -118,7 +118,7 @@ if submission.begin() {
 - `set_error` and `clear_error` inject a server error by hand, without changing `is_submit_successful()`. `take_last_error()` returns the error once, for one-shot banners.
 - `abandon()` ends an in-flight attempt with no outcome. A late `finish` for that attempt is ignored. `reset()` clears all submit state, including the count.
 
-On Koruma forms, the error type is `<<Name>FormValueHolder as koruma::ValidateExt>::Error`. A failed validate-then-submit therefore carries the typed field errors. Convert them with `<Name>FormFieldErrors::from_koruma_errors(&error)` and render them with the same `validation.*` keys. Without Koruma, and on generic structs, the error type is `gpui_form::submit::BoxError`.
+On Koruma forms, the error type is `<<Name>FormValueHolder as koruma::ValidateExt>::Error`. A failed validate-then-submit therefore carries the typed field errors. `take_last_error()` hands the error over, and `<Name>FormFieldErrors::from_koruma_errors(error)` converts it for rendering with the same `validation.*` keys. To keep the converted errors on screen, declare the tracker as `SubmitTracker<<Name>FormFieldErrors>` and convert before `finish()`. Without Koruma, and on generic structs, the error type is `gpui_form::submit::BoxError`.
 
 ## Drive the submit
 

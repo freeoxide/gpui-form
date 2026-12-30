@@ -46,7 +46,7 @@ assert!(!state.is_dirty());
 ## Feature Flags
 
 - `phone`: parser-backed phone validation.
-- `koruma` (`master` only): the `SlugValidation` and `UuidValidation` validators. New projects cannot resolve this without an extra step, because koruma 0.9 is yanked. See [Installation](https://gpui-form.freeoxide.com/docs/installation/).
+- `koruma` (`master` only): the `SlugValidation` and `UuidValidation` validators.
 
 ## Documentation
 

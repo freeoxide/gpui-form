@@ -88,5 +88,5 @@ Options and type requirements are in `components`.
 - Call `submission.begin()` before the validity check, or invalid attempts are not counted.
 - Every enum in an `infinite_select` tree needs `Clone`, `Default`, and `PartialEq`, and `#[default]` fits unit variants only.
 - `t!` is crate-local, so each crate that localizes needs its own `i18n!` call and locale files.
-- A new project cannot resolve the koruma 0.9 crates that `gpui-form` depends on. Follow the warning in `installation` before debugging anything else.
+- The 0.11.0 release does not resolve in a new project, because its koruma 0.9 dependency is yanked. Use the master setup in `installation`.
 - Koruma forms need `koruma` as a direct dependency.

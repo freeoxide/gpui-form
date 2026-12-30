@@ -28,7 +28,7 @@ freeoxide-gpui-form-derive = "0.11"
 strum = { version = "0.28", features = ["derive"] }
 ```
 
-New projects cannot resolve this without an extra step, because koruma 0.9 is yanked. See [Installation](https://gpui-form.freeoxide.com/docs/installation/).
+0.11.0 does not resolve in a new project, because it needs koruma 0.9, which is yanked. Use `master` until the next release. See [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master).
 
 ## Example
 

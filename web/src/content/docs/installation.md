@@ -7,15 +7,15 @@ order: 2
 
 gpui-form 0.11 is published on crates.io. Pair it with the matching `gpui` and `gpui-kit` versions. To build against master, depend on the git repository instead.
 
-> [!WARNING] New projects cannot resolve koruma 0.9
-> Both setups below depend on koruma 0.9. Every koruma 0.9 crate has one release, 0.9.0, and it is yanked from crates.io, so a new project cannot resolve it. A `Cargo.lock` that already pins it still builds. To start a new project on master, copy the repository's [Cargo.lock](https://github.com/freeoxide/gpui-form/blob/master/Cargo.lock) next to your `Cargo.toml` before the first build.
+> [!WARNING] 0.11.0 does not resolve in a new project
+> The 0.11.0 derive needs koruma 0.9, and every koruma 0.9 release is yanked from crates.io. A `Cargo.lock` that already pins it still builds. Master uses koruma 0.16, which resolves. Until the next release, start new projects with the [master setup](#tracking-master).
 
 ## Compatibility
 
 - The `0.11` release from crates.io needs `gpui-kit` 0.8.1 and `gpui-pre` 0.3.9, imported as `gpui`.
 - The `master` branch from git needs `gpui-kit` 1.0.0 and `gpui` 0.3.0.
 
-The `master` branch also tracks workspace `jiff` 1.0. Both need Rust 1.95 as their minimum supported Rust version (MSRV).
+The `master` branch also tracks workspace `jiff` 1.0. The minimum supported Rust version (MSRV) is 1.95 for `0.11` and 1.101 for master, because koruma 0.16.1 needs it.
 
 ## Released setup
 
@@ -49,6 +49,13 @@ gpui-kit = "1.0.0"
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
 ```
 
+Forms with `#[koruma(...)]` rules also need the koruma crates that master uses:
+
+```toml title="Cargo.toml"
+koruma = "0.16.1"
+koruma-collection = "0.16.1"
+```
+
 Features work the same way on a git dependency. To enable some, use this line for `freeoxide-gpui-form` instead:
 
 ```toml title="Cargo.toml"
@@ -58,7 +65,7 @@ freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features
 > [!NOTE] On master, not in 0.11
 > `gpui` 0.3.0 and `gpui-kit` 1.0.0 are for master only. The 0.11 release targets `gpui-pre` 0.3.9 and `gpui-kit` 0.8.1.
 
-If you switch from the release to master, change `package = "gpui-pre"` to `gpui = "0.3.0"`.
+If you switch from the release to master, change `package = "gpui-pre"` to `gpui = "0.3.0"`. Then update your `#[koruma(...)]` attributes, as [Moving from koruma 0.9](/docs/validation/#moving-from-koruma-0-9) shows.
 
 ## Feature flags
 

@@ -23,11 +23,11 @@ use koruma_collection::{
 #[gpui_form(koruma(fluent))]
 pub struct Signup {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub username: String,
 
     #[gpui_form(component(number_input))]
-    #[koruma(RangeValidation::<_>::builder().min(18).max(120))]
+    #[koruma(RangeValidation::<_>.min(18).max(120))]
     pub age: Option<u32>,
 }
 ```
@@ -36,11 +36,24 @@ When validation is enabled, the generated holder:
 
 - keeps required-value semantics when it wraps fields in `Option<T>`
 - can validate a `type` override from field attributes alone, without `Koruma` on the source struct
-- mirrors builder-chain Koruma attributes, such as `.min(18).max(120)`
+- mirrors Koruma attributes with their settings, such as `.min(18).max(120)`
 - runs the same validator set as the source struct
 - gains `validate_fields()`, which returns a `<Name>FormFieldErrors` map keyed by `<Name>FormPath`
 
 See [Typed field paths](/docs/field-paths/) for the path types.
+
+## Moving from koruma 0.9
+
+> [!NOTE] On master, not in 0.11
+> Master uses koruma 0.16. The 0.11 release uses koruma 0.9 and its older attribute syntax.
+
+- Remove `::builder()` from every validator. `RangeValidation::<_>::builder().min(18)` becomes `RangeValidation::<_>.min(18)`.
+- Put all rules for a field in one `#[koruma(...)]` attribute, separated by commas.
+- Label a validator that appears twice on one field, such as `short = LenValidation::<_>.max(5)`. The label becomes the getter name on the field's error.
+- Pass `from_koruma_errors` the error itself or an `Arc` of it. Koruma's error types no longer implement `Clone`.
+- Treat `.all()` as an iterator. Koruma used to return a `Vec`.
+- Rename matches on Koruma's validator enums from `...KorumaValidator` to `...KorumaValidatorRef`.
+- In your own validators, make the struct `pub`, replace `#[koruma(value, skip_capture)]` with `#[koruma(skip_capture)]`, and replace `builder().with_value(value)` with `with_value(value)`.
 
 ## Read errors by field
 
@@ -102,10 +115,10 @@ Without Koruma, call these helpers directly. With the `koruma` feature on the fa
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma"] }
 ```
 
-The next sample also uses `EmailValidation` and `UrlValidation` from `koruma-collection`, so your crate needs that too. A new project cannot resolve this version, as the [koruma 0.9 warning](/docs/installation/) explains:
+The next sample also uses `EmailValidation` and `UrlValidation` from `koruma-collection`, so your crate needs that too. Use the version that master uses:
 
 ```toml title="Cargo.toml"
-koruma-collection = { version = "0.9", features = ["email", "url"] }
+koruma-collection = { version = "0.16.1", features = ["email", "url"] }
 ```
 
 ```rust title="The form struct"
@@ -115,19 +128,19 @@ use koruma_collection::format::{EmailValidation, UrlValidation};
 #[derive(Clone, Debug, GpuiForm, koruma::Koruma)]
 pub struct Contact {
     #[gpui_form(component(input))]
-    #[koruma(gpui_form::text::SlugValidation::<_>::builder())]
+    #[koruma(gpui_form::text::SlugValidation::<_>)]
     pub handle: String,
 
     #[gpui_form(component(input))]
-    #[koruma(gpui_form::text::UuidValidation::<_>::builder())]
+    #[koruma(gpui_form::text::UuidValidation::<_>)]
     pub external_id: String,
 
     #[gpui_form(component(input))]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: String,
 
     #[gpui_form(component(input))]
-    #[koruma(UrlValidation::<_>::builder())]
+    #[koruma(UrlValidation::<_>)]
     pub homepage: Option<String>,
 }
 ```
