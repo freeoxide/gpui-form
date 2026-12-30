@@ -95,12 +95,13 @@ full workspace test suite:
   crates.io API): already at this version → **skip**; older only →
   **update**; absent → **new**; a *newer* registry version → refuse and
   abort before the first upload (lockstep regression). New/update crates
-  must pass the changelog-heading gate.
-- **Publish**: package (`cargo publish --dry-run`), upload, then wait
-  until the sparse index resolves the new version before the next crate
-  starts.
-- **Failures**: auth (401/403/credential) aborts the whole run pointing
-  at `CARGO_REGISTRY_TOKEN`; HTTP 429 sleeps past the server's
+  must pass the changelog-heading gate. If the API does not answer, the run
+  stops before the first upload.
+- **Publish**: package and build (`cargo publish --dry-run`, without the
+  registry token), upload with `--no-verify`, then wait until the sparse
+  index resolves the new version before the next crate starts.
+- **Failures**: auth (401/403/credential, or a missing token) aborts the
+  whole run pointing at `CARGO_REGISTRY_TOKEN`; HTTP 429 sleeps past the server's
   "try again after" timestamp (plus margin) and retries the same crate,
   up to five attempts; transient errors (5xx, network, timeouts) get
   up to three attempts with backoff. A crate that still fails stops the run, so no

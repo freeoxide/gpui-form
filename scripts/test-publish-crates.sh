@@ -15,7 +15,7 @@ while (( $# )); do
 done
 case "$url" in
   https://index.crates.io/*) printf '{"vers":"%s"}\n' $INDEXED > "$out" ;;
-  *) printf '{"versions":[{"num":"%s"}]}' "${INDEXED##* }" > "$out" ;;
+  *) printf '{"versions":[{"num":"%s"}]}' "${INDEXED##* }" > "$out"; printf '%s' "${API_STATUS:-200}"; exit ;;
 esac
 printf 200
 SH
@@ -26,7 +26,7 @@ if [[ "$1" == push ]]; then echo "$3" >> pushed.txt; fi
 SH
 cat > "$work/bin/cargo" <<'SH'
 #!/usr/bin/env bash
-echo "$*" >> cargo.txt
+echo "$* token=${CARGO_REGISTRY_TOKEN:-none}" >> cargo.txt
 if [[ "$*" != *--dry-run* && -n "${UPLOAD_ERROR:-}" ]]; then echo "$UPLOAD_ERROR"; exit 1; fi
 SH
 chmod +x "$work/bin/"*
@@ -61,6 +61,8 @@ expect "a newer registry stops the run" 1 env INDEXED=0.3.0 "$crates" plan
 
 printf '## [0.2.0]\n' >> "$work/CHANGELOG.md"
 expect "a new version with a heading passes the preflight" 0 env INDEXED=0.1.0 "$crates" plan
+expect "a registry API failure stops the run" 1 env INDEXED=0.1.0 API_STATUS=503 "$crates" plan
+expect "the plan is rebuilt after the failure" 0 env INDEXED=0.1.0 "$crates" plan
 expect "a new version is work" 0 env TAGGED=1 "$crates" pending
 expect "a dry run packages every crate" 0 env PUBLISH_DRY_RUN=true "$crates" run
 expect "a dry run uploads nothing" 1 grep -qv -- --dry-run cargo.txt
@@ -68,7 +70,11 @@ expect "a dry run passes the summary" 0 "$crates" summary
 expect "a fatal upload error stops the run" 1 env INDEXED=0.1.0 UPLOAD_ERROR=broken "$crates" run
 expect "the summary fails after a failed upload" 1 "$crates" summary
 expect "an auth error stops the run" 1 env INDEXED=0.1.0 UPLOAD_ERROR="status 403 Forbidden" "$crates" run
-expect "uploaded crates are recorded" 0 env INDEXED="0.1.0 0.2.0" "$crates" run
+rm "$work/cargo.txt"
+expect "uploaded crates are recorded" 0 env INDEXED="0.1.0 0.2.0" CARGO_REGISTRY_TOKEN=stub "$crates" run
+expect "packaging runs without the token" 0 test "$(grep -c -- "--dry-run.*token=none" "$work/cargo.txt")" = 2
+expect "the upload does not build with the token" 0 test "$(grep -c -- "--no-verify.*token=stub" "$work/cargo.txt")" = 2
+expect "no other cargo command saw the token" 0 test "$(grep -c "token=stub" "$work/cargo.txt")" = 2
 expect "the summary passes after the uploads" 0 "$crates" summary
 
 exit "$((failures > 0))"

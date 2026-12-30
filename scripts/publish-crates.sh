@@ -44,7 +44,7 @@ classify_crate() {
     api_class="$(publish_state::classify_api "$status" "$version" "$(cat "$body_file" 2>/dev/null || true)")"
     case "$api_class" in
       skip) class="skip" ;;
-      regress:*) class="$api_class" ;;
+      regress:*|unresolved:*) class="$api_class" ;;
       update) if [[ "$class" == "new" ]]; then class="update"; fi ;;
     esac
   fi
@@ -167,13 +167,13 @@ upload_crate() {
   local crate="$1" version="$2" class="$3"
   local log body wait_secs rate_attempts=0 transient_attempts=0
   echo "==> publishing ${crate} ${version} (${class})"
-  if ! cargo publish --dry-run -p "$crate"; then
+  if ! env -u CARGO_REGISTRY_TOKEN cargo publish --dry-run -p "$crate"; then
     fail_upload "$crate" "$version" "dry-run" "packaging ${crate} failed"
     return 1
   fi
   while :; do
     log="$(mktemp)"
-    if cargo publish -p "$crate" 2>&1 | tee "$log"; then
+    if cargo publish --no-verify -p "$crate" 2>&1 | tee "$log"; then
       rm -f "$log"
       record_when_indexed "$crate" "$version" "$class" || fail_upload "$crate" "$version" "index-wait" "${crate} never reached the index"
       return

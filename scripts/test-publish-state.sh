@@ -87,6 +87,8 @@ Caused by:
 
 expect_eq "401 is auth" "auth" "$(publish_state::error_kind "$auth_body")"
 expect_eq "forbidden is auth" "auth" "$(publish_state::error_kind 'the server responded with status 403 Forbidden')"
+expect_eq "a missing token is auth" "auth" "$(publish_state::error_kind 'error: no upload token found, please run `cargo login`')"
+expect_eq "an empty token is auth" "auth" "$(publish_state::error_kind 'error: please provide a non-empty token')"
 expect_eq "429 is rate-limit" "rate-limit" "$(publish_state::error_kind "$rate_body")"
 expect_eq "too many requests is rate-limit" "rate-limit" "$(publish_state::error_kind 'status 429: Too Many Requests')"
 expect_eq "503 is transient" "transient" "$(publish_state::error_kind 'the server responded with status 503 Service Unavailable')"

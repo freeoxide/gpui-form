@@ -109,7 +109,7 @@ publish_state::retry_after_seconds() {
 
 publish_state::error_kind() {
   local output="$1"
-  if printf '%s' "$output" | grep -qiE 'status 40[13]|unauthorized|forbidden|credential provider|invalid token'; then
+  if printf '%s' "$output" | grep -qiE 'status 40[13]|unauthorized|forbidden|credential provider|invalid token|no upload token|non-empty token'; then
     printf 'auth\n'
   elif printf '%s' "$output" | grep -qiE 'status 429|too many requests'; then
     printf 'rate-limit\n'
