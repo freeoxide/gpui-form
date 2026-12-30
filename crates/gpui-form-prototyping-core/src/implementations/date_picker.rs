@@ -72,14 +72,6 @@ impl FieldCodeGenerator for DatePickerCodeGenerator {
         let field_var_name_ident = field.field_ident_with_behaviour();
         let field_name_ident = field.field_ident();
 
-        // Sync the initial/default holder date into the picker state, the
-        // same way the other interactive generators seed their widgets in
-        // `new()` (and therefore also on the `replace_current_data` path,
-        // which rebuilds via `new_with_current_data`). The holder value is
-        // rendered with Display and parsed back as a civil date;
-        // `set_date` takes `impl Into<Option<JiffDate>>`, so the parsed
-        // `Option<_>` infers the date type without naming it. Unparseable
-        // values seed `None` (empty picker) rather than failing.
         if field.value_holder_wraps_in_option() {
             Some(quote! {
                 if let Some(value) = current_data.#field_name_ident.as_ref() {

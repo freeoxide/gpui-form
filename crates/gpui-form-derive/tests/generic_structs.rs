@@ -36,7 +36,6 @@ fn generic_form_holder_default_from_and_into() {
     let back: GenericForm<String> = holder.into();
     assert_eq!(back.value, "ada");
 
-    // A source value equal to the default encodes as None and restores.
     let holder = GenericFormFormValueHolder::from(GenericForm {
         value: String::new(),
     });
@@ -68,8 +67,6 @@ fn generic_form_state_patch_and_path_work() {
     assert_eq!(patch.value, Some(Some("grace".to_string())));
     assert_eq!(state.changed_fields(), vec![GenericFormFormPath::value()]);
 
-    // The component-fields holder type exists without generic parameters
-    // (the input entity does not reference T).
     let _ = std::mem::size_of::<GenericFormFormFields>();
 }
 

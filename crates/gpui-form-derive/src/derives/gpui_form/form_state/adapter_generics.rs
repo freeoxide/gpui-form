@@ -307,7 +307,7 @@ fn surviving_predicates(
     predicates
 }
 
-// why: serde calls the adapter without a turbofish, so every generic must be inferable from its arguments.
+// why: serde calls adapters without a turbofish, so arguments must infer every generic.
 pub(super) fn patch_adapter_generics(
     original_generics: &syn::Generics,
     kind: PatchAdapterKind,

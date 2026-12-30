@@ -280,7 +280,6 @@ struct TwoEachForm {
 
 #[test]
 fn issue_keys_reports_only_the_failing_each_validator() {
-    // "x" fails Len (min 2) but passes NonEmpty.
     let holder = TwoEachFormFormValueHolder {
         tags: vec!["ok".to_string(), "x".to_string()],
     };
@@ -295,7 +294,6 @@ fn issue_keys_reports_only_the_failing_each_validator() {
         "the passing NonEmpty validator must not contribute its key"
     );
 
-    // "" fails both each validators.
     let both = TwoEachFormFormValueHolder {
         tags: vec![String::new()],
     };

@@ -161,9 +161,6 @@ struct OptionalDefaultRegion {
 
 #[test]
 fn required_if_ignores_default_for_genuinely_absent_optional_controller() {
-    // The controller is originally Option<_>: None from the source is a
-    // real absence, not the wrapped default-equal encoding, so the
-    // declared default must not make `name` required.
     let absent = OptionalDefaultRegionFormValueHolder::from(OptionalDefaultRegion {
         country: None,
         name: None,

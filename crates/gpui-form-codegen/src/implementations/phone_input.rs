@@ -20,14 +20,7 @@ impl super::ComponentLayout for PhoneInputComponent {
             pub #field_name_ident: ::gpui::Entity<::gpui_kit::component::input::InputState>,
         };
 
-        // InputState::validate is a per-keystroke edit gate in gpui-base
-        // 1.0, so full phonenumber validation must NOT run here: it
-        // rejects partial prefixes (e.g. "+", "4") and reverts every
-        // keystroke. Use the prefix-safe draft character filter instead;
-        // full validation happens at the value layer. region /
-        // country_field are still recorded in PhoneInputBehaviour
-        // (see Components::behaviour_tokens), they just no longer drive
-        // the entity-layer edit gate.
+        // why: InputState::validate runs per keystroke; a full phone parse blocks typing.
         let validation_logic = quote! {
             .validate(|value, _| ::gpui_form::phone::is_valid_phone_input_draft(value))
         };

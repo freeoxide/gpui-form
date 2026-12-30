@@ -1781,7 +1781,7 @@ fn canonical_tokens(tokens: &TokenStream) -> Vec<CanonicalToken> {
                 text: literal.to_string(),
             }),
             TokenTree::Punct(first) => {
-                // why: proc_macro2 yields operators such as `::` and `->` as separate joint-spaced single-char puncts
+                // why: proc_macro2 splits `::` and `->` into joint single-char puncts.
                 let mut text = String::new();
                 let mut punct = first;
                 loop {

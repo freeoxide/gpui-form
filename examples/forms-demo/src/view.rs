@@ -72,7 +72,7 @@ impl FormsDemo {
         }
         let root_focus = self.focus_handle.clone();
         button.on_click(cx.listener(move |_, _, window, cx| {
-            // why: gpui-kit buttons take focus on mouse-down, so refocus the root to fire the input's blur/touched (github.com/longbridge/gpui-kit/issues/3183).
+            // why: gpui-kit buttons take focus on click; refocus so inputs blur (gpui-kit#3183).
             root_focus.focus(window, cx);
             let lang_id: LanguageIdentifier = lang.parse().expect("valid language id");
             let _ = gpui_form::i18n::change_locale(cx, lang_id);
@@ -80,7 +80,7 @@ impl FormsDemo {
         }))
     }
 
-    // why: gpui-kit's Input padded wrapper tracks a separate frame-focus handle, so border clicks miss the editor (github.com/longbridge/gpui-kit/issues/3183).
+    // why: gpui-kit's Input padding misses clicks on the editor (gpui-kit#3183).
     pub(crate) fn click_to_focus(&self, state: &Entity<InputState>) -> Div {
         let state = state.clone();
         div()

@@ -424,7 +424,6 @@ mod tests {
             );
             assert!(!NumberInputKind::classify(ty).is_unsigned(), "{ty}");
         }
-        // Whitespace / primitive-prefix forms still classify accurately.
         for (ty, expected) in [
             ("core::primitive::u32", NumberInputKind::UnsignedInteger),
             ("::core::primitive::f64", NumberInputKind::Float),

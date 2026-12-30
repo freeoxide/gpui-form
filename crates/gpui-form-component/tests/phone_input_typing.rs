@@ -50,8 +50,6 @@ async fn generated_phone_input_accepts_char_by_char_typing_and_backspace_but_rej
 
     const FULL: &str = "+1 (415) 555-2671";
 
-    // Type the full number one character at a time: every accepted prefix
-    // must land, proving the entity-layer draft gate is prefix-safe.
     let mut prefix = String::new();
     for ch in FULL.chars() {
         cx.simulate_input(&ch.to_string());
@@ -64,7 +62,6 @@ async fn generated_phone_input_accepts_char_by_char_typing_and_backspace_but_rej
     }
     assert_eq!(value(cx), FULL);
 
-    // A letter is rejected by the draft gate without changing the value.
     cx.simulate_input("a");
     assert_eq!(
         value(cx),
@@ -72,7 +69,6 @@ async fn generated_phone_input_accepts_char_by_char_typing_and_backspace_but_rej
         "letter input must be rejected by the phone draft gate"
     );
 
-    // Backspace removes the last character and lands on the valid prefix.
     cx.simulate_keystrokes("backspace");
     assert_eq!(
         value(cx),
@@ -80,7 +76,6 @@ async fn generated_phone_input_accepts_char_by_char_typing_and_backspace_but_rej
         "backspace must succeed through the draft gate"
     );
 
-    // Typing continues from the backspaced prefix.
     cx.simulate_input("1");
     assert_eq!(value(cx), FULL);
 }

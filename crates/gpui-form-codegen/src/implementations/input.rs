@@ -20,12 +20,7 @@ impl super::ComponentLayout for InputComponent {
             pub #field_name_ident: ::gpui::Entity<::gpui_kit::component::input::InputState>,
         };
 
-        // No per-keystroke .validate(...) gate: InputState::validate runs
-        // on every keystroke in gpui-base 1.0, so a full parse check
-        // (value.parse::<T>().is_ok()) would reject partial prefixes
-        // (e.g. "192." for Ipv4Addr) and revert typing. General text
-        // inputs stay ungated; numeric inputs use NumberInputComponent
-        // with prefix-safe validate_unsigned/signed_numeric.
+        // why: InputState::validate runs per keystroke; a full parse rejects partial input.
         let field_base_declaration = quote! {
             pub fn #field_name_ident(
                 window: &mut ::gpui::Window,

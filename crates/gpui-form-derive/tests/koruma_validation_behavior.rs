@@ -112,8 +112,6 @@ struct PlainDefault {
 
 #[test]
 fn wrapped_default_at_default_value_passes_required_validation() {
-    // `From<Source>` encodes `value == default` as `None`; with a declared
-    // default, `None` means "equals default", not missing.
     let holder = PlainDefaultFormValueHolder::from(PlainDefault {
         name: "guest".to_string(),
     });
@@ -160,25 +158,19 @@ struct CfgAttrSkipFalseForm {
 
 #[test]
 fn statically_false_cfg_attrs_do_not_take_effect() {
-    // `any()` is statically false: no number_input wrapping, plain storage.
     let plain = CfgAttrAnyFalseFormFormValueHolder { amount: 3 };
     assert_eq!(plain.amount, 3);
 
     let plain_not_all = CfgAttrNotAllFalseFormFormValueHolder { amount: 3 };
     assert_eq!(plain_not_all.amount, 3);
 
-    // `not(any())` is statically true: number_input wrapping applies.
     let wrapped = CfgAttrNotAnyTrueFormFormValueHolder { amount: Some(3) };
     assert_eq!(wrapped.amount, Some(3));
 
-    // `all(any(), feature = "serde")` is statically false regardless of the
-    // unevaluable feature predicate: the input component must not apply,
-    // so the field keeps plain storage (no Option wrapping).
     let no_component = CfgAttrAllAnyFeatureFormFormValueHolder {
         name: "ada".to_string(),
     };
     assert_eq!(no_component.name, "ada");
-    // `cfg_attr(any(), gpui_form(skip))` must not drop the field.
     let not_skipped = CfgAttrSkipFalseFormFormValueHolder {
         name: Some("ada".to_string()),
     };

@@ -307,7 +307,6 @@ fn named(name: &str) -> NamedFormValueHolder {
 
 #[test]
 fn nested_list_each_only_failure_surfaces_element_error_and_routes() {
-    // "x" passes nested validation (present) but fails the each Len validator.
     let holder = NamedTeamFormValueHolder {
         members: vec![named("ada"), named("x")],
     };

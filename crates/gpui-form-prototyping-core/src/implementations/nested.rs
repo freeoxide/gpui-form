@@ -102,7 +102,7 @@ impl FieldCodeGenerator for NestedCodeGenerator {
             }
         };
 
-        // why: gpui-kit's `v_form().child()` takes `impl Into<Field>`, which other elements do not implement.
+        // why: gpui-kit's `v_form().child()` accepts only `impl Into<Field>`.
         quote! {
             .child(
                 field()

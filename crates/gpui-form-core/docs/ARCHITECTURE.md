@@ -25,8 +25,8 @@ At the moment the crate is intentionally narrow:
   per-field validation contract (M2)
 - `path::FieldPath` + `path::PathSegment` for typed field naming (backlog
   feature #8; milestone M3 extended the segment representation to the typed
-  `PathSegment { Name(&'static str), Index(usize) }` enum — decision [D8] of
-  the feature-parity plan — so list-item paths like `tags.2` are one uniform
+  `PathSegment { Name(&'static str), Index(usize) }` enum — decision D8 in
+  `docs/design-decisions.md` — so list-item paths like `tags.2` are one uniform
   `FieldPath` with a typed index and never a formatted string). `PathSegment`
   and `FieldPath` gained derived/manual `Ord`/`PartialOrd` (Name < Index)
   so paths sort deterministically for touched sets.
@@ -211,7 +211,7 @@ the derive crate; core owns only the generic contract.
 `validation.rs` also defines `required_when(requires, present)` — the pure
 conditional-required predicate (M4, backlog #13) every generated
 `required_if` koruma validator delegates to. Core owns no rule engine and no
-expression language (R19): the predicate is a bool function, and the
+expression language: the predicate is a bool function, and the
 sibling-shape decisions (`bool` / `Option<bool>` / `Option<T>`) happen at
 derive time in generated code. Re-exported at the crate root and through the
 facade as `gpui_form::required_when`.
@@ -219,8 +219,8 @@ facade as `gpui_form::required_when`.
 ## ValidationCache (M2)
 
 `validation.rs` also defines `ValidationCache<H, O>`, the outcome cache behind
-a live `is_valid`. The freshness rule is **snapshot-compare** (feature-parity
-plan [D6]): the cache stores `(validated snapshot, outcome)` and `get` returns
+a live `is_valid`. The freshness rule is **snapshot-compare** (decision
+D6): the cache stores `(validated snapshot, outcome)` and `get` returns
 the outcome iff `current == snapshot`. Consequences:
 
 - Sound under every mutation route — `&mut` escapes included — with zero
@@ -247,7 +247,7 @@ does not invalidate (validity depends only on `current`).
 
 - `SubmitTracker<E>`: `submitting`, `submit_count`, `last_error`, a
   monotonic `generation`, the in-flight attempt's `active_generation`, and
-  the last terminal verdict. The generation/epoch guard ([D7]/R12) is the
+  the last terminal verdict. The generation/epoch guard (D7) is the
   load-bearing piece: `begin()` bumps the generation and pins the attempt as
   active; `reset()` bumps the generation and clears everything; `finish()`
   is honored only while the in-flight attempt matches — completions arriving

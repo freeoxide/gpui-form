@@ -325,7 +325,6 @@ struct FlatNestedControllerForm {
 
 #[test]
 fn flat_koruma_nested_controller_combined_with_required_if() {
-    // The flat nested field itself validates its inner struct...
     let invalid_inner = FlatNestedControllerFormFormValueHolder {
         address: Some(Address::default()),
         city_note: Some("near the office".to_string()),
@@ -342,8 +341,6 @@ fn flat_koruma_nested_controller_combined_with_required_if() {
         "invalid inner populates validate_fields"
     );
 
-    // ...and as a required_if controller, a present address makes
-    // `city_note` required.
     let absent_note = FlatNestedControllerFormFormValueHolder {
         address: Some(Address {
             city: "Paris".to_string(),

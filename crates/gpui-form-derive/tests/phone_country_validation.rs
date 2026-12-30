@@ -146,9 +146,6 @@ struct RequiredIfPhoneNoKoruma {
 
 #[test]
 fn required_if_without_koruma_attr_does_not_enforce_phone_country() {
-    // No #[gpui_form(koruma)]: required_if forces koruma for conditional
-    // requiredness, but phone-country enforcement must stay off and schema
-    // metadata must agree (no PhoneCountryValidation recorded).
     let schema = RequiredIfPhoneNoKorumaFormSchema::schema();
     let phone = schema.field("phone").expect("phone field");
     assert!(
@@ -169,7 +166,6 @@ fn required_if_without_koruma_attr_does_not_enforce_phone_country() {
         holder.validate_fields()
     );
     assert!(holder.validate_fields().is_empty());
-    // required_if still works:
     let absent = RequiredIfPhoneNoKorumaFormValueHolder {
         subscribe: true,
         phone: None,
@@ -490,8 +486,6 @@ fn optional_phone_still_accepts_absent_and_blank() {
 
 #[test]
 fn dynamic_country_default_sibling_falls_back_when_encoded_as_none() {
-    // `country == default (Id::US)` encodes as `None` in the wrapped holder;
-    // phone validation must fall back to that default, not to global rules.
     let fr_number_under_default_us = DynamicCountryFormValueHolder::from(DynamicCountry {
         country: Id::US,
         phone: "+33 1 42 68 53 00".to_string(),
@@ -516,8 +510,6 @@ fn dynamic_country_default_sibling_falls_back_when_encoded_as_none() {
 
 #[test]
 fn required_if_wrapped_defaulted_controller_falls_back_to_default() {
-    // `flag == true` (the default) encodes as `None` in the wrapped holder;
-    // required_if must still see the controller as true.
     let absent = RequiredIfDefaultFlagFormValueHolder::from(RequiredIfDefaultFlag {
         flag: true,
         name: None,
@@ -562,9 +554,6 @@ struct OptionalDefaultCountryPhone {
 
 #[test]
 fn optional_default_country_none_falls_back_to_global_phone_validation() {
-    // Originally-optional country: holder None is genuine absence (the
-    // source value), not the wrapped default-equal encoding, so phone
-    // validation must fall back to global rules instead of the default US.
     let holder = OptionalDefaultCountryPhoneFormValueHolder::from(OptionalDefaultCountryPhone {
         country: None,
         phone: Some("+33 1 42 68 53 00".to_string()),
@@ -576,7 +565,6 @@ fn optional_default_country_none_falls_back_to_global_phone_validation() {
         holder.validate_fields()
     );
 
-    // A present country still drives phone validation as before.
     let us_with_fr_number =
         OptionalDefaultCountryPhoneFormValueHolder::from(OptionalDefaultCountryPhone {
             country: Some(Id::US),

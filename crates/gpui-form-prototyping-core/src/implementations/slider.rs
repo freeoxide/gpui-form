@@ -76,8 +76,7 @@ impl FieldCodeGenerator for SliderCodeGenerator {
         _field: &ResolvedField<'_>,
         _component: &GpuiFormShape,
     ) -> Option<TokenStream> {
-        // `SliderState` is not `Focusable` in gpui-kit 1.0 (the styled
-        // widget owns its focus handle), so sliders never join the cycle.
+        // why: gpui-kit 1.0 `SliderState` is not `Focusable`, so no focus cycling.
         None
     }
 

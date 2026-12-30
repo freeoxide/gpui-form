@@ -239,13 +239,7 @@ fn validate_for_country(
             classify_parsed_number(&number, selected_country, selected_label)
         },
         Ok(number) => {
-            // phonenumber 0.3.9 applies the hint country's national-prefix
-            // stripping even to explicit international numbers: parsing
-            // '+33 1 42 68 53 00' with a US hint strips the leading '1' of
-            // the French national number (the US national prefix), yielding
-            // a spuriously invalid number. Retry without the hint and with
-            // the parsed country as hint, but only adopt a retry that
-            // yields a valid number.
+            // why: phonenumber 0.3.9 strips the hint's national prefix from +international numbers.
             match valid_retry_parse(trimmed, number.country().id()) {
                 Some(number) => classify_parsed_number(&number, selected_country, selected_label),
                 None => {
@@ -742,9 +736,6 @@ mod tests {
 
     #[test]
     fn invalid_numbers_in_multi_region_countries_are_invalid_for_country_not_wrong_country() {
-        // These parse successfully but are not valid for any region sharing
-        // the calling code, so they must not be misclassified as WrongCountry
-        // (previously the country check ran before the validity check).
         for (raw, selected) in [
             ("123 456 7890", country::US),
             ("123 456 7890", country::CA),
@@ -785,8 +776,6 @@ mod tests {
 
     #[test]
     fn us_only_number_does_not_validate_for_ca() {
-        // 415 is a US area code: valid for US, but not valid against CA
-        // metadata, so it must not be accepted for CA.
         assert!(validate_phone_number_for_country("415 555 2671", country::US).is_valid());
         let result = validate_phone_number_for_country("415 555 2671", country::CA);
         assert!(!result.is_valid(), "{result:?}");

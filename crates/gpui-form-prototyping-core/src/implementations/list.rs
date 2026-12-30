@@ -129,7 +129,7 @@ impl FieldCodeGenerator for ListCodeGenerator {
         _component: &GpuiFormShape,
     ) -> TokenStream {
         let control_ident = format_ident!("{}_list_control", field.field_name());
-        // why: gpui-kit's `v_form().child()` takes `impl Into<Field>`, which other elements do not implement.
+        // why: gpui-kit's `v_form().child()` accepts only `impl Into<Field>`.
         quote! {
             .child(
                 field()

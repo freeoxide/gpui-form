@@ -322,7 +322,7 @@ fn generated_deserialize_bound(
         .is_some_and(|attrs| !attrs.bound_strings_for(false).is_empty());
     let struct_has_deserialize_bound =
         struct_serde.is_some_and(|attrs| !attrs.bound_strings_for(false).is_empty());
-    // why: serde infers no bound for `deserialize_with`, and a struct-wide one disables all inference.
+    // why: serde infers no bound for `deserialize_with`; one struct-wide bound stops all inference.
     if flags.custom_deserialize
         || field_has_deserialize_bound
         || struct_has_deserialize_bound

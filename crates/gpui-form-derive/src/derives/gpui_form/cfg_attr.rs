@@ -102,7 +102,7 @@ fn evaluate_condition(tokens: &TokenStream) -> Option<bool> {
     if tokens.is_empty() {
         return None;
     }
-    // syn::Meta cannot parse the boolean literals `true`/`false`.
+    // why: syn::Meta cannot parse the boolean literals `true`/`false`.
     let rendered = tokens.to_string();
     let compact: String = rendered.chars().filter(|ch| !ch.is_whitespace()).collect();
     if compact == "true" {

@@ -272,7 +272,6 @@ fn struct_split_rename_all_serialize_and_deserialize() {
             .expect("deserialize snake_case");
     assert_eq!(restored.display_name.as_deref(), Some("Grace"));
     assert_eq!(restored.email_address.as_deref(), Some("g@b.c"));
-    // Patch mirrors the split rename_all
     let empty = SplitRenameFormFormValueHolder::default();
     let patch = SplitRenameFormFormPatch::between(&empty, &holder);
     let patch_json = serde_json::to_string(&patch).expect("serialize patch");
@@ -306,7 +305,6 @@ fn field_skip_serializing_omits_the_key_but_deserialize_still_reads_it() {
 
 #[test]
 fn patch_round_trips_cleared_vs_unchanged_vs_changed() {
-    // Cleared: Some(None) survives JSON as an explicit null.
     let cleared: ContactFormFormPatch =
         serde_json::from_str(r#"{"name":null,"nickname":null}"#).expect("cleared patch");
     assert_eq!(cleared.name, Some(None));
@@ -317,12 +315,10 @@ fn patch_round_trips_cleared_vs_unchanged_vs_changed() {
         serde_json::from_str(&json).expect("cleared patch round-trips");
     assert_eq!(restored, cleared);
 
-    // Unchanged: absent keys stay None (outer).
     let unchanged: ContactFormFormPatch = serde_json::from_str("{}").expect("empty patch");
     assert_eq!(unchanged.name, None);
     assert_eq!(unchanged.nickname, None);
 
-    // Changed: a present value is Some(Some(value)).
     let changed: ContactFormFormPatch =
         serde_json::from_str(r#"{"name":"Grace","nickname":"Amazing"}"#).expect("changed patch");
     assert_eq!(changed.name, Some(Some("Grace".to_string())));
@@ -344,7 +340,6 @@ fn patch_skip_serializing_omits_secret_from_patch_json() {
     );
     assert!(json.contains("\"shown\":\"visible\""), "{json}");
 
-    // Deserialization still reads the secret slot on the patch.
     let restored: SkipSerFormFormPatch =
         serde_json::from_str(r#"{"secret":"s3cret","shown":"visible"}"#)
             .expect("patch deserialize reads secret");
@@ -507,7 +502,6 @@ fn serde_with_on_non_serde_type_uses_same_wire_format_on_both_shapes() {
         serde_json::from_str(r#"{"payload":null}"#).expect("deserialize cleared patch");
     assert_eq!(cleared_patch.payload, Some(None));
 
-    // serialize_with / deserialize_with follow the same adapter path.
     let holder2 = SerDeWithNonSerdeFormFormValueHolder {
         payload: Some(WirePayload {
             text: "world".to_string(),
@@ -572,8 +566,6 @@ struct HttpForm {
 
 #[test]
 fn patch_helpers_do_not_collide_for_same_snake_case_struct_names() {
-    // HTTPForm and HttpForm snake-case identically; their generated patch
-    // helpers must use the exact type names so both compile in one module.
     let http_upper: HTTPFormFormPatch =
         serde_json::from_str(r#"{"name":null}"#).expect("HTTPForm cleared patch");
     assert_eq!(http_upper.name, Some(None));

@@ -52,7 +52,7 @@ This crate exists to:
    `<field>_items()` with per-row Remove buttons and one Add button appending
    a typed default item — wired to the holder's `add_<field>` /
    `remove_<field>` operations. Both manage no subscriptions of their own
-   ([D5]/R17: per-item entity churn stays app-authored), and the shared
+   (D5: per-item entity churn stays app-authored), and the shared
    section-heading logic skips them (they carry their own layout). Their
    i18n keys stay index-free (hazard 11): a nested group contributes
    `{form}.{field}_label`; a list contributes `{form}.{field}_label`,
@@ -152,7 +152,7 @@ it emits a reset of the dependent's HOLDER value (`None` for Option-wrapped
 holders, `Default` otherwise). The value-component generators (input,
 number_input, phone_input via input, select, infinite_select, date_picker,
 file_picker, switch, checkbox) splice these statements into their change
-handling, so scaffolds get reset-on-parent-change wiring — [D5]: scaffolds
+handling, so scaffolds get reset-on-parent-change wiring — D5: scaffolds
 may wire events; the derive never does. Re-syncing the dependent's WIDGET
 stays app-authored; the reset statements are empty for fields without
 dependents, so existing shapes emit identical tokens.

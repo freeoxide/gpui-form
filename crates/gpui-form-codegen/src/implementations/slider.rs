@@ -37,8 +37,7 @@ impl super::ComponentLayout for SliderComponent {
             None => quote! {},
         };
 
-        // `SliderState::new()` takes no window/cx in gpui-kit 1.0, unlike
-        // every other input state, so the generated constructor ignores them.
+        // why: gpui-kit's `SliderState::new` takes no window or cx, unlike other input states.
         let field_base_declaration = quote! {
             pub fn #field_name_ident(
                 _window: &mut ::gpui::Window,

@@ -289,7 +289,6 @@ async fn set_min_and_max_date_update_range_picker_bounds(cx: &mut TestAppContext
 #[gpui::test]
 async fn runtime_set_min_max_while_open_disables_previously_enabled_days(cx: &mut TestAppContext) {
     cx.update(gpui_kit::init);
-    // Start unbounded, seeded 2025-01-10, open calendar, then tighten bounds at runtime.
     fn unbounded(window: &mut Window, cx: &mut Context<DatePickerView>) -> DatePickerView {
         let state = cx.new(|cx| DatePickerState::new(window, cx));
         state.update(cx, |state, cx| {
@@ -305,17 +304,14 @@ async fn runtime_set_min_max_while_open_disables_previously_enabled_days(cx: &mu
         .center();
     cx.simulate_click(input, Modifiers::none());
     draw_frame(cx);
-    // Day 2025-01-25 is enabled before bounds are set.
     let past_max_before = day_bounds(cx, "gpfd-day-2025-01-25");
     let _ = past_max_before;
-    // Tighten bounds while picker is open.
     let picker_state = cx.read(|app| view.read(app).state.clone());
     picker_state.update_in(cx, |state, _window, cx| {
         state.set_min_date(date(2025, 1, 5), cx);
         state.set_max_date(date(2025, 1, 20), cx);
     });
     draw_frame(cx);
-    // Previously-enabled 25th must now reject clicks.
     let past_max = day_bounds(cx, "gpfd-day-2025-01-25");
     cx.simulate_click(past_max, Modifiers::none());
     assert_eq!(
@@ -353,7 +349,6 @@ async fn runtime_tightened_min_date_invalidates_pending_range_start(cx: &mut Tes
     cx.simulate_click(input, Modifiers::none());
     draw_frame(cx);
 
-    // Click an in-bounds start: pending only, picker value unchanged.
     let start = day_bounds(cx, "gpfd-day-2025-01-06");
     cx.simulate_click(start, Modifiers::none());
     assert_eq!(
@@ -362,15 +357,12 @@ async fn runtime_tightened_min_date_invalidates_pending_range_start(cx: &mut Tes
         "the range stays uncommitted until complete"
     );
 
-    // Tighten the minimum past the pending start at runtime.
     let picker_state = cx.read(|app| view.read(app).state.clone());
     picker_state.update_in(cx, |state, _window, cx| {
         state.set_min_date(date(2025, 1, 10), cx);
     });
     draw_frame(cx);
 
-    // Completing against the stale pending start must not commit
-    // (2025-01-06, 2025-01-15); the click starts a fresh pending range.
     let end = day_bounds(cx, "gpfd-day-2025-01-15");
     cx.simulate_click(end, Modifiers::none());
     assert_eq!(
@@ -379,7 +371,6 @@ async fn runtime_tightened_min_date_invalidates_pending_range_start(cx: &mut Tes
         "a pending start outside tightened bounds must not complete a range"
     );
 
-    // The next click completes the fresh range cleanly.
     let end = day_bounds(cx, "gpfd-day-2025-01-18");
     cx.simulate_click(end, Modifiers::none());
     assert_eq!(
@@ -420,8 +411,6 @@ async fn min_date_year_is_reachable_in_year_picker(cx: &mut TestAppContext) {
     cx.simulate_click(year_button, Modifiers::none());
     draw_frame(cx);
 
-    // Page backwards until 1900 appears; it is reachable only because the
-    // min bound expanded the calendar year range.
     let mut found = false;
     for _ in 0..30 {
         if cx.debug_bounds("gpfd-year-1900").is_some() {
@@ -435,7 +424,10 @@ async fn min_date_year_is_reachable_in_year_picker(cx: &mut TestAppContext) {
         cx.simulate_click(prev, Modifiers::none());
         draw_frame(cx);
     }
-    assert!(found, "year 1900 must be reachable in the year picker");
+    assert!(
+        found,
+        "the min bound must expand the year range down to 1900"
+    );
 
     let year_1900 = cx
         .debug_bounds("gpfd-year-1900")

@@ -434,7 +434,6 @@ mod tests {
 
     #[test]
     fn on_list_move_forward_matches_remove_then_insert() {
-        // Distinguish by leaf to prove the moved element lands at `to`.
         let mut touched = TouchedFields::new(0);
         touched.touch_path(nested("contacts", 0, "a"));
         touched.touch_path(nested("contacts", 1, "b"));

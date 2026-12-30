@@ -656,7 +656,7 @@ pub fn generate_description_fn_tokens(
     let field_has_validations = !field.validation_rules().is_empty() && component.has_koruma();
     let uses_optional_inner_validation_errors = field.uses_optional_inner_validation_errors();
     let error_tokens = if field_has_validations {
-        // why: koruma derives Debug on every validator enum, but Display only with `KorumaAllDisplay`.
+        // why: koruma validator enums derive Debug, but Display only with `KorumaAllDisplay`.
         let conversion_tokens = quote! { format!("{v:?}") };
 
         if uses_optional_inner_validation_errors {

@@ -28,7 +28,7 @@ power the rest of the ecosystem.
   `LayoutWidthMeta` that accepts a bare ident `full|half|third` or a quoted
   string, modeled on `TypeOverride`, bare-word `disabled`/`collapsible`, and
   `columns` as `Option<u8>`), the bare-word `submit` struct flag
-  (backlog #7), `validate(async_fn = <path>, debounce = <expr>)` via
+  (backlog #7), `validate(async_fn = <path>)` via
   `AsyncValidate`/`AsyncFnPath` (M2 emission sketch; metadata only),
   `serde(...)` via `SerdeFieldAttrs`/`SerdeStructAttrs` (whitelist-validated
   manual `FromMeta::from_list`; segments store `(key, TokenStream)` in
@@ -387,7 +387,7 @@ it emits exactly one item:
 koruma and the struct is non-generic (note `ValidateExt`, which owns the
 associated `Error` type — `Validate<T>` is the validator trait and has no
 associated types), else the core `submit::BoxError`. No holder state, no
-button wiring ([D5]): forms that do not opt in see zero emitted diff.
+button wiring (decision D5): forms that do not opt in see zero emitted diff.
 
 ### Async-Validator Metadata (M2 emission sketch)
 
@@ -401,8 +401,7 @@ emission actually lands.)
 ### Field Dependencies and Conditional Requiredness (backlog #12/#13, M4)
 
 `structs.rs` parses `depends_on = <field>` / `required_if = <field>` as
-`SiblingField` (a bare ident or a quoted ident — never an expression; R19
-rejects a rule DSL). `expansion.rs` existence-checks each sibling against
+`SiblingField` (a bare ident or a quoted ident — never an expression). `expansion.rs` existence-checks each sibling against
 the non-skipped field set and, for `required_if`, validates the shapes
 (target holder field stores `Option<T>`; controlling sibling holds `bool`,
 `Option<bool>`, or another `Option<T>`) before resolving a `RequiredIfRule`
@@ -666,7 +665,7 @@ change.
 - `tests/error_for.rs` exercises the koruma-gated typed error surface
   (field-attr-only koruma forms, struct-level koruma forms, newtype
   wrapper/bare getter shapes, `issue_keys`, the `FormFieldErrors` trait).
-- `tests/field_level_state_without_serde.rs` is the R13 default-features
+- `tests/field_level_state_without_serde.rs` is the default-features
   regression test for the M1 emission (mirrors
   `form_state_dirty_without_serde.rs`): the facade/patch/error surface must
   compile and behave with the `serde` feature OFF.
