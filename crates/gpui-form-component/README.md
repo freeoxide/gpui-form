@@ -15,11 +15,13 @@ Depend on it directly when you want these components without the facade. The `gp
 
 ## Installation
 
+Until the next release, depend on `master` from git. The crates.io release, 0.11.0, does not resolve in a new project, because it needs koruma 0.9, which is yanked. See [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master).
+
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "0.3.9" }
-gpui-kit = "0.8.1"
-freeoxide-gpui-form-component = { version = "0.11", features = ["derive"] }
+gpui = "0.3.0"
+gpui-kit = "1.0.0"
+freeoxide-gpui-form-component = { git = "https://github.com/freeoxide/gpui-form", features = ["derive"] }
 ```
 
 ## Example

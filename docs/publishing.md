@@ -39,6 +39,13 @@ Prerequisites, checked by the workflow before anything uploads:
 The `publish` job runs in the `crates-io` environment and reads
 `CARGO_REGISTRY_TOKEN` from there. Limit that environment to `master`.
 
+While 0.11.0 does not resolve, the install instructions point at git
+`master`. The workflow does not check them. Before the next release, point
+them back at the crates.io version in `README.md`, the crate `README.md`
+files (crates.io shows them), `web/src/site.ts`, `web/src/lib/examples.ts`,
+`web/src/pages/index.astro`, the docs and blog pages in `web/src/content`,
+and `.agents/skills/use-gpui-form`.
+
 ## How dry-run works
 
 `dry_run` is a checkbox **defaulting to true**. In a dry run every crate

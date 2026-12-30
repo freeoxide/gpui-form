@@ -65,4 +65,4 @@ if state.is_dirty() {
 
 ## Compatibility note
 
-Check the [Installation](/docs/installation/) page before adding `freeoxide-gpui-form` to a new workspace: `0.11` targets `gpui-kit 0.8.1` / `gpui-pre 0.3.9`, while `master` tracks `gpui-kit 1.0.0` / `gpui 0.3.0`.
+Until the next release, add `freeoxide-gpui-form` to a new workspace from the `master` branch on git, with `gpui-kit 1.0.0` and `gpui 0.3.0`. The 0.11.0 release does not resolve in a new project. The [Installation](/docs/installation/#tracking-master) page has the setup.

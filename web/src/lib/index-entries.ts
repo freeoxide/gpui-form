@@ -1,13 +1,14 @@
 import type { SiteEntry } from "@hmziqrs/brand-core/site-index";
 import site, { repository } from "#src/site.ts";
 import { locale, publishedDocs } from "#src/lib/docs.ts";
-import { installSnippet, quickStart } from "#src/lib/examples.ts";
+import { installNote, installSnippet, quickStart } from "#src/lib/examples.ts";
 import { publishedPosts } from "#src/lib/posts.ts";
 import { changelog, changelogDescription } from "#src/lib/release.ts";
 
 const homeBody = [
   site.description ?? "",
   "## Install",
+  installNote,
   `\`\`\`toml\n${installSnippet}\n\`\`\``,
   "## Quick start",
   `\`\`\`rust\n${quickStart}\n\`\`\``,

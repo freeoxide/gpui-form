@@ -12,11 +12,13 @@ Depend on it directly only to use this derive with [`gpui-form-component`](https
 
 ## Installation
 
+Until the next release, depend on `master` from git. The crates.io release, 0.11.0, does not resolve in a new project, because it needs koruma 0.9, which is yanked. See [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master).
+
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "0.3.9" }
-freeoxide-gpui-form-component = "0.11"
-freeoxide-gpui-form-component-derive = "0.11"
+gpui = "0.3.0"
+freeoxide-gpui-form-component = { git = "https://github.com/freeoxide/gpui-form" }
+freeoxide-gpui-form-component-derive = { git = "https://github.com/freeoxide/gpui-form" }
 ```
 
 ## Example

@@ -12,7 +12,7 @@ A `phone_input` field checks phone numbers with a parser. Use it in a derived fo
 The phone forms and helpers need the `phone` feature of `freeoxide-gpui-form`.
 
 ```toml title="Cargo.toml"
-freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["phone"] }
 ```
 
 ## Generated form field

@@ -13,8 +13,8 @@ Enable the `inventory` feature on `freeoxide-gpui-form` and add the prototyping 
 
 ```toml title="Cargo.toml"
 [dependencies]
-freeoxide-gpui-form = { version = "0.11", features = ["inventory"] }
-freeoxide-gpui-form-prototyping-core = "0.11"
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["inventory"] }
+freeoxide-gpui-form-prototyping-core = { git = "https://github.com/freeoxide/gpui-form" }
 ```
 
 Shapes register through `inventory`. A crate that is not linked into the generator binary registers no shapes. The example links its input crate with `extern crate some_lib;`.

@@ -15,9 +15,11 @@ Depend on it directly in tooling that reads form metadata. The `gpui-form` facad
 
 ## Installation
 
+Until the next release, depend on `master` from git. The crates.io release, 0.11.0, does not resolve in a new project, because it needs koruma 0.9, which is yanked. See [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master).
+
 ```toml
 [dependencies]
-freeoxide-gpui-form-schema = "0.11"
+freeoxide-gpui-form-schema = { git = "https://github.com/freeoxide/gpui-form" }
 ```
 
 ## Example

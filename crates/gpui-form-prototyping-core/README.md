@@ -14,13 +14,13 @@ Depend on it in a generator binary that scaffolds forms. Application code does n
 
 ## Installation
 
+Until the next release, depend on `master` from git. The crates.io release, 0.11.0, does not resolve in a new project, because it needs koruma 0.9, which is yanked. See [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master).
+
 ```toml
 [dependencies]
-freeoxide-gpui-form = { version = "0.11", features = ["inventory"] }
-freeoxide-gpui-form-prototyping-core = "0.11"
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["inventory"] }
+freeoxide-gpui-form-prototyping-core = { git = "https://github.com/freeoxide/gpui-form" }
 ```
-
-0.11.0 does not resolve in a new project, because it needs koruma 0.9, which is yanked. Use `master` until the next release. See [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master).
 
 ## Example
 

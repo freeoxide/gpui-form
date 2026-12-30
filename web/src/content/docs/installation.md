@@ -1,47 +1,25 @@
 ---
 title: Installation
-lede: "Add the gpui-form crates from crates.io, or track the master branch, and choose the feature flags your forms need."
+lede: "Add gpui-form from the master branch on git until the next release, and choose the feature flags your forms need."
 group: "Getting started"
 order: 2
 ---
 
-gpui-form 0.11 is published on crates.io. Pair it with the matching `gpui` and `gpui-kit` versions. To build against master, depend on the git repository instead.
+Until the next release, depend on the `master` branch from git, as [Tracking master](#tracking-master) shows.
 
 > [!WARNING] 0.11.0 does not resolve in a new project
-> The 0.11.0 derive needs koruma 0.9, and every koruma 0.9 release is yanked from crates.io. A `Cargo.lock` that already pins it still builds. Master uses koruma 0.16, which resolves. Until the next release, start new projects with the [master setup](#tracking-master).
+> The 0.11.0 derive needs koruma 0.9, and every koruma 0.9 release is yanked from crates.io. A `Cargo.lock` that already pins it still builds. Master uses koruma 0.16, which resolves.
 
 ## Compatibility
 
-- The `0.11` release from crates.io needs `gpui-kit` 0.8.1 and `gpui-pre` 0.3.9, imported as `gpui`.
 - The `master` branch from git needs `gpui-kit` 1.0.0 and `gpui` 0.3.0.
+- The `0.11` release from crates.io needs `gpui-kit` 0.8.1 and `gpui-pre` 0.3.9, imported as `gpui`.
 
-The `master` branch also tracks workspace `jiff` 1.0. The minimum supported Rust version (MSRV) is 1.95 for `0.11` and 1.101 for master, because koruma 0.16.1 needs it.
-
-## Released setup
-
-Add the release versions to `Cargo.toml`:
-
-```toml title="Cargo.toml"
-[dependencies]
-gpui = { package = "gpui-pre", version = "0.3.9" }
-gpui-kit = "0.8.1"
-
-freeoxide-gpui-form = "0.11"
-```
-
-The `package = "gpui-pre"` key keeps the dependency name `gpui`, so code imports it as `use gpui::...`.
-
-Inventory registration, saving and restoring, and phone validation are optional [feature flags](#feature-flags).
-
-A crate that calls `t!` for its own locale files also needs `rust-i18n`:
-
-```toml title="Cargo.toml"
-rust-i18n = "4"
-```
+The `master` branch also tracks workspace `jiff` 1.0. The minimum supported Rust version (MSRV) is 1.101 for master, because koruma 0.16.1 needs it, and 1.95 for `0.11`.
 
 ## Tracking master
 
-Use a git dependency to build against master, with the master stack: `gpui` 0.3.0 and `gpui-kit` 1.0.0.
+Depend on the git repository, with `gpui` 0.3.0 and `gpui-kit` 1.0.0.
 
 ```toml title="Cargo.toml"
 gpui = "0.3.0"
@@ -62,10 +40,29 @@ Features work the same way on a git dependency. To enable some, use this line fo
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma", "phone", "serde"] }
 ```
 
-> [!NOTE] On master, not in 0.11
-> `gpui` 0.3.0 and `gpui-kit` 1.0.0 are for master only. The 0.11 release targets `gpui-pre` 0.3.9 and `gpui-kit` 0.8.1.
+Inventory registration, saving and restoring, and phone validation are optional [feature flags](#feature-flags).
+
+A crate that calls `t!` for its own locale files also needs `rust-i18n`:
+
+```toml title="Cargo.toml"
+rust-i18n = "4"
+```
 
 If you switch from the release to master, change `package = "gpui-pre"` to `gpui = "0.3.0"`. Then update your `#[koruma(...)]` attributes, as [Moving from koruma 0.9](/docs/validation/#moving-from-koruma-0-9) shows.
+
+## Released setup
+
+Use this only for a project whose `Cargo.lock` already pins koruma 0.9. A new project cannot resolve it.
+
+```toml title="Cargo.toml"
+[dependencies]
+gpui = { package = "gpui-pre", version = "0.3.9" }
+gpui-kit = "0.8.1"
+
+freeoxide-gpui-form = "0.11"
+```
+
+The `package = "gpui-pre"` key keeps the dependency name `gpui`, so code imports it as `use gpui::...`.
 
 ## Feature flags
 
@@ -83,7 +80,7 @@ If you switch from the release to master, change `package = "gpui-pre"` to `gpui
 Enable a feature with the `features` key:
 
 ```toml title="Cargo.toml"
-freeoxide-gpui-form = { version = "0.11", features = ["phone"] }
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["phone"] }
 ```
 
 ## Package and library names
@@ -92,7 +89,7 @@ The packages publish to crates.io under the `freeoxide-` prefix, such as `freeox
 
 ```toml title="Cargo.toml"
 [dependencies]
-freeoxide-gpui-form = "0.11"
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
 ```
 
 ```rust title="The import"

@@ -2,7 +2,7 @@ import { hmziq } from "@hmziqrs/brand-core/presets/hmziq";
 import { defineSite } from "@hmziqrs/brand-core/site";
 
 export const repository = "https://github.com/freeoxide/gpui-form";
-export const installCommand = "cargo add freeoxide-gpui-form";
+export const installCommand = `cargo add --git ${repository} freeoxide-gpui-form`;
 
 export default defineSite({
   preset: hmziq,

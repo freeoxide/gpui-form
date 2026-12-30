@@ -34,7 +34,7 @@ strum = { version = "0.28", features = ["derive"] }
 ```
 
 > [!WARNING]
-> Use `master` for a new project, as above. The crates.io release, 0.11.0, does not resolve in one, because it needs koruma 0.9 and every 0.9 release is yanked. [Installation](https://gpui-form.freeoxide.com/docs/installation/) has the setup for existing 0.11 projects.
+> Until the next release, use `master` for a new project, as above. The crates.io release, 0.11.0, does not resolve in one, because it needs koruma 0.9 and every 0.9 release is yanked. [Installation](https://gpui-form.freeoxide.com/docs/installation/) has the setup for existing 0.11 projects.
 
 The packages are published under `freeoxide-` names, and the library keeps the name `gpui_form`.
 

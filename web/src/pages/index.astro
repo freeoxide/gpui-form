@@ -48,9 +48,9 @@ const structuredData = jsonLdGraph([
       <ShaderMaterial preset="copper-sweep" rendering="image" opacity={0.4} loading="eager" fetchpriority="high" class="absolute inset-0" />
     </Fragment>
     <AccentTitle slot="heading" title="Typed GPUI forms from your Rust structs" class="font-semibold text-display" />
-    <div slot="actions" class="flex w-full flex-wrap items-center justify-center gap-3">
-      <Glass class="rounded-control shadow-none max-sm:w-full">
-        <CopyRow value={installCommand} size="control" copy="icon" class="max-w-none border-0 max-sm:w-full" />
+    <div slot="actions" class="flex w-full flex-wrap items-center justify-center gap-3 contain-inline-size">
+      <Glass class="max-w-full min-w-0 rounded-control shadow-none max-sm:w-full">
+        <CopyRow value={installCommand} size="control" copy="icon" class="border-0 max-sm:w-full" />
       </Glass>
       <Button href="/docs/quick-start/" variant="foreground" size="lg">Quick start</Button>
       <Button href={repository} target="_blank" rel="noopener" variant="glass-dark" size="lg">GitHub</Button>

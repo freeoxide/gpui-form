@@ -12,7 +12,7 @@ Generated forms can save and restore their data, and they can tell whether the u
 Turn on the feature in your `Cargo.toml`:
 
 ```toml title="Cargo.toml"
-freeoxide-gpui-form = { version = "0.11", features = ["serde"] }
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["serde"] }
 ```
 
 With the feature on, `#[derive(GpuiForm)]` adds `Serialize` and `Deserialize` to the generated `<Name>FormValueHolder`. The holder round-trips through any serde format.

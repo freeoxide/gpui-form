@@ -18,15 +18,7 @@ The package publishes as `freeoxide-gpui-form`, and the lib target is named
 
 ## Installation
 
-```toml
-[dependencies]
-gpui = { package = "gpui-pre", version = "0.3.9" }
-gpui-kit = "0.8.1"
-freeoxide-gpui-form = "0.11"
-```
-
-For `master`, take the library from git and use the matching `gpui` and
-`gpui-kit`:
+Until the next release, depend on `master` from git. The crates.io release, 0.11.0, does not resolve in a new project, because it needs koruma 0.9, which is yanked. See [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master).
 
 ```toml
 [dependencies]

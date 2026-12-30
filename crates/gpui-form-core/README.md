@@ -21,9 +21,11 @@ Depend on it directly when you want these helpers without the GPUI runtime. The 
 
 ## Installation
 
+Until the next release, depend on `master` from git. The crates.io release, 0.11.0, does not resolve in a new project, because it needs koruma 0.9, which is yanked. See [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master).
+
 ```toml
 [dependencies]
-freeoxide-gpui-form-core = "0.11"
+freeoxide-gpui-form-core = { git = "https://github.com/freeoxide/gpui-form" }
 ```
 
 The library imports as `gpui_form_core`.

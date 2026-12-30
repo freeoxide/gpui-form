@@ -1,7 +1,10 @@
+export const installNote =
+  "Until the next release, depend on the master branch from git. The crates.io release, 0.11.0, does not resolve in a new project because its koruma 0.9 dependency is yanked.";
+
 export const installSnippet = `[dependencies]
-gpui = { package = "gpui-pre", version = "0.3.9" }
-gpui-kit = "0.8.1"
-freeoxide-gpui-form = "0.11"
+gpui = "0.3.0"
+gpui-kit = "1.0.0"
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
 strum = { version = "0.28", features = ["derive"] }`;
 
 export const quickStart = `use gpui_form::{GpuiForm, SelectItem};
