@@ -7,6 +7,9 @@ struct Form {
 
     #[gpui_form(validate(), component(input))]
     b: String,
+
+    #[gpui_form(validate(async_fn = check_name, debounce = 300), component(input))]
+    c: String,
 }
 
 fn main() {}

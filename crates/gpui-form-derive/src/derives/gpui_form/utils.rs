@@ -118,21 +118,6 @@ pub fn extract_option_inner_type(ty: &Type) -> (bool, Type) {
     }
 }
 
-/// Extracts `T` from `Vec<T>`; the caller must already have stripped any
-/// `Option<..>` wrapper. `None` for non-`Vec` types.
-pub fn extract_vec_inner_type(ty: &Type) -> Option<Type> {
-    if let Type::Path(type_path) = ty
-        && let Some(last_segment) = type_path.path.segments.last()
-        && last_segment.ident == "Vec"
-        && let PathArguments::AngleBracketed(args) = &last_segment.arguments
-        && let Some(GenericArgument::Type(inner_type)) = args.args.first()
-    {
-        Some(inner_type.clone())
-    } else {
-        None
-    }
-}
-
 /// Resolves a nested form's generated value holder by the shared naming
 /// convention: `some_lib::Address` -> `some_lib::AddressFormValueHolder`
 /// (the module prefix is preserved). `None` for non-path types (the

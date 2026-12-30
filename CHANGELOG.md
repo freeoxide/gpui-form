@@ -69,14 +69,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A project website in `web/`: landing page, docs, and this changelog, with
   `web` (checks) and `deploy-web` (Cloudflare) workflows.
-- A scheduled `cache-sweep` workflow deletes Actions caches unused for 3 days.
+- A scheduled `cache-sweep` workflow deletes Actions caches unused for 5 days.
 
 ### Changed
 
 - The README is a short entry point. The user documentation lives at
   [gpui-form.freeoxide.com/docs](https://gpui-form.freeoxide.com/docs/).
-- The publish workflow checks the registry first and builds only when a crate
-  version or its tag is missing.
+- Crates are published only by a manual run of the publish workflow on
+  `master`. A push to `master` compares the crate versions with the registry and
+  uploads nothing.
 - macOS CI runs on Apple silicon, so the `forms-demo-macos` artifact is an
   arm64 binary. A `ci-retry` workflow reruns jobs that never got a runner.
 - CI and publish now share one sccache build cache (GitHub Actions
@@ -89,6 +90,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line tables only (faster compiles, smaller cache entries); the
   `SCCACHE_GHA_VERSION` repository variable is now the one-knob
   full-pool purge lever; sccache-action moved to v0.0.11.
+- The derive rejects `debounce` in `validate(...)`. It was accepted and ignored.
 - The derive rejects `#[koruma(nested)]` together with `required_if` or
   `phone_input` on the same field, with an error that names the conflict.
 - CI also runs nightly on a schedule so quiet weeks cannot let the

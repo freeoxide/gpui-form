@@ -1,4 +1,4 @@
-use gpui_form_codegen::components::Components;
+use gpui_form_codegen::components::{Components, extract_vec_inner_type};
 use quote::{ToTokens as _, format_ident};
 use std::collections::HashMap;
 
@@ -6,9 +6,7 @@ use crate::derives::gpui_form::koruma::FieldValidation;
 use crate::derives::gpui_form::structs::{
     ComponentField, FieldComposition, FieldOptionality, PhoneCountryRule,
 };
-use crate::derives::gpui_form::utils::{
-    extract_option_inner_type, extract_vec_inner_type, nested_form_holder_type,
-};
+use crate::derives::gpui_form::utils::{extract_option_inner_type, nested_form_holder_type};
 use crate::derives::gpui_form::value_holder::parse_field_default;
 
 pub(super) struct FieldAnalyzer<'a> {
@@ -169,7 +167,7 @@ fn field_composition(
             ),
         ));
     };
-    list_composition(field, field_name_str, item)
+    list_composition(field, field_name_str, item.clone())
 }
 
 fn list_composition(

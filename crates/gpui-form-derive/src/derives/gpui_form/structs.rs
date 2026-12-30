@@ -662,9 +662,6 @@ impl FromMeta for AsyncFnPath {
 #[derive(Clone, Debug, FromMeta)]
 pub struct AsyncValidate {
     pub async_fn: AsyncFnPath,
-    #[allow(dead_code)]
-    #[darling(default)]
-    pub debounce: Option<Expr>,
 }
 
 #[derive(Clone, Debug)]

@@ -3,6 +3,7 @@ mod koruma_attrs;
 mod list_mutations;
 mod reconstruction;
 
+use gpui_form_codegen::components::extract_vec_inner_type;
 use heck::{ToShoutySnakeCase as _, ToSnakeCase as _};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
@@ -12,7 +13,7 @@ use syn::{DeriveInput, Type};
 use crate::derives::gpui_form::structs::{
     ComponentField, FieldComposition, FieldOptionality, PhoneCountryRule, SerdeStructAttrs,
 };
-use crate::derives::gpui_form::utils::{extract_option_inner_type, extract_vec_inner_type};
+use crate::derives::gpui_form::utils::extract_option_inner_type;
 use crate::derives::gpui_form::value_holder::declaration::holder_struct_tokens;
 use crate::derives::gpui_form::value_holder::koruma_attrs::form_validator_definitions;
 use crate::derives::gpui_form::value_holder::list_mutations::list_mutation_impl;
@@ -97,7 +98,7 @@ pub(crate) fn effective_list_item_type(field: &FieldOptionality, fallback: &Type
     if let Some(override_type) = &field.override_type {
         let base = extract_option_inner_type(override_type).1;
         if let Some(inner) = extract_vec_inner_type(&base) {
-            return inner;
+            return inner.clone();
         }
     }
     fallback.clone()
