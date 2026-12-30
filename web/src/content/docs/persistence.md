@@ -80,7 +80,7 @@ Every form also generates a `<Name>FormState` type. It wraps the holder state an
 
 - Only the holder's data is saved. Runtime component state such as open menus, scroll positions, and `InfiniteSelectState` snapshots is not saved.
 - `is_dirty()` and `diff_against()` tell you whether anything changed. Use `<Name>FormState` to find which fields changed.
-- A holder with `#[gpui_form(skip)]` fields round-trips through serde on its own. It cannot rebuild the source struct with `into_original`, because skipped values are not stored on the holder.
+- The holder does not store `#[gpui_form(skip)]` fields, so they are not saved. Pass their values to `into_original` when you rebuild the source struct.
 - There is no undo or redo.
 
 > [!NOTE] On master, not in 0.11

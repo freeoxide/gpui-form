@@ -8,22 +8,9 @@ the docs pages at `https://gpui-form.freeoxide.com/docs/<page>/` (source:
 
 ## Compatibility
 
-| `freeoxide-gpui-form` | `gpui-kit` | `gpui` |
-| :------------------- | :--------- | :-------------------- |
-| `0.11` (crates.io)   | `0.8.1`    | `0.3.9` (`gpui-pre`)  |
-| `master` (git)       | `1.0.0`    | `0.3.0`             |
-
-`master` also moves to `jiff` 1.0. Both need Rust 1.95.
-
-The packages publish under `freeoxide-` names and the library is `gpui_form`.
-The crates.io `gpui-form` package belongs to the original
-`stayhydated/gpui-form` project, not this one. Features: `inventory`,
-`serde`, `phone`, and `koruma` (`master` only). See <https://gpui-form.freeoxide.com/docs/installation/>.
-
-A new project cannot resolve koruma 0.9, which `gpui-form` depends on, because
-its only release, 0.9.0, is yanked. A `Cargo.lock` that already pins it still
-builds. To start a new project on `master`, copy the repository's
-`Cargo.lock`.
+Versions, features, package names, and the koruma 0.9 warning are on
+<https://gpui-form.freeoxide.com/docs/installation/>. The crates.io `gpui-form`
+package is a different project; depend on `freeoxide-gpui-form`.
 
 ## Facade Imports
 

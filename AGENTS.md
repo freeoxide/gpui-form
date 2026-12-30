@@ -92,7 +92,8 @@ The other user-facing surfaces stay short and point at those pages:
   their links must be absolute URLs.
 - `crates/gpui-form/README.md` is a stub: crate identity, compatibility table,
   feature list, install snippet, and links.
-- `examples/README.md` is the index of runnable workspace examples.
+- `examples/README.md` lists the example crates and how to run them. What each
+  one covers belongs in the `examples` docs page.
 
 Prefer Rust snippets over prose when showing behavior.
 
@@ -126,7 +127,8 @@ these in the same change unless there is a documented reason not to:
 
 1. The matching page in `web/src/content/docs`.
 2. The affected crate `README.md` files, for crate-specific scope.
-3. `examples/README.md` and the example crates, when showcased behavior changes.
+3. The example crates and the `examples` docs page, when showcased behavior
+   changes.
 4. `.agents/skills/use-gpui-form`.
 5. The matching crate `docs/ARCHITECTURE.md`, when boundaries or behavior change.
 6. The root `README.md` or the facade stub, only when the quick start,
@@ -191,7 +193,7 @@ it explains; keep the two aligned.
 ### Examples and Shared Surfaces
 
 - `examples/README.md`
-  Canonical index of runnable workspace examples.
+  List of the example crates and how to run them.
 
 - `examples/some-lib`
   Shared example domain types and source structs that derive `GpuiForm`.

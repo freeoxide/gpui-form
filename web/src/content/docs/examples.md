@@ -62,6 +62,7 @@ A standalone GPUI app on the current stack. It has one signup form covering the 
 - A simulated async availability check on the email field, with a guard against stale completions.
 - A nested `Address` form and a tags list with add and remove buttons.
 - Field dependencies. Changing `country` resets the `state` select. The email field is required when the newsletter checkbox is set.
+- A "Save changes" button that prints the patch, filtered to the touched fields.
 - A schema toggle that prints `SignupFormSchema::schema()`.
 - Live EN, FR, and 中文 locale switching through the `gpui-form-i18n` bridge.
 

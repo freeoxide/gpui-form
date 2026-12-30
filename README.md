@@ -111,7 +111,7 @@ cargo run -p forms-demo
 cargo run -p prototyping
 ```
 
-`forms-demo` is a GPUI signup form. `prototyping` writes form files from the inventory. [`examples/README.md`](examples/README.md) lists what each example covers.
+`forms-demo` is a GPUI signup form. `prototyping` writes form files from the inventory. The [Examples](https://gpui-form.freeoxide.com/docs/examples/) page lists what each one covers.
 
 ## Relation to stayhydated/gpui-form
 

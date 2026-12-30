@@ -103,11 +103,9 @@ pub end: Option<chrono::NaiveDate>,
 
 The literal and expression forms follow these rules:
 
-- ISO literals use the form `"YYYY-MM-DD"`. The derive validates them strictly, including leap years. It passes them to `.min_date(...)` and `.max_date(...)` through `gpui_form::runtime::date_picker::civil_date(y, m, d)`.
+- ISO literals use the form `"YYYY-MM-DD"`. The derive validates them strictly, including leap years.
 - When both bounds are literals, a `min` later than `max` is a compile error.
 - Any other expression is passed through unchanged. It must evaluate to a `jiff::civil::Date`, and the builders also accept `Option<Date>`. An expression such as `jiff::civil::date(2026, 12, 31)` needs `jiff` as a direct dependency of your crate.
-
-The bounds are recorded in the schema as `DatePickerBehaviour { min, max }`, using canonical strings.
 
 At runtime, both states keep the `min_date` and `max_date` builder names from 0.11.0. They also have `min_date_bound()` and `max_date_bound()` getters and `set_min_date(date, cx)` and `set_max_date(date, cx)` setters. A setter updates the calendar popover, expands the year range so bound years can be reached, and invalidates a pending range start outside the new bounds. A range that is already complete stays as it is.
 
