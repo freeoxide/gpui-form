@@ -1,10 +1,25 @@
-[![Build Status](https://github.com/freeoxide/gpui-form/actions/workflows/ci.yml/badge.svg)](https://github.com/freeoxide/gpui-form/actions/workflows/ci.yml)
-[![Docs](https://docs.rs/freeoxide-gpui-form/badge.svg)](https://docs.rs/freeoxide-gpui-form/)
-[![Crates.io](https://img.shields.io/crates/v/freeoxide-gpui-form.svg)](https://crates.io/crates/freeoxide-gpui-form)
+<p align="center">
+  <a href="https://gpui-form.freeoxide.com"><img src="./web/icons/icon-192.png" alt="gpui-form" width="72" height="72" /></a>
+</p>
 
-# gpui-form
+<h1 align="center">gpui-form</h1>
 
-`gpui-form` turns a Rust struct annotated with `#[derive(GpuiForm)]` into typed form state, field components and field paths for `gpui` and [`gpui-kit`](https://github.com/longbridge/gpui-kit).
+<p align="center">
+  <a href="https://github.com/freeoxide/gpui-form/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/freeoxide/gpui-form/ci.yml?branch=master&label=ci" alt="CI status" /></a>
+  <a href="https://crates.io/crates/freeoxide-gpui-form"><img src="https://img.shields.io/crates/v/freeoxide-gpui-form?label=crates.io" alt="crates.io version" /></a>
+  <a href="https://docs.rs/freeoxide-gpui-form"><img src="https://img.shields.io/docsrs/freeoxide-gpui-form?label=docs.rs" alt="docs.rs build status" /></a>
+  <a href="https://gpui-form.freeoxide.com"><img src="https://img.shields.io/badge/website-gpui--form.freeoxide.com-f38230" alt="Website: gpui-form.freeoxide.com" /></a>
+  <a href="#license"><img src="https://img.shields.io/badge/license-MIT_or_Apache--2.0-blue" alt="License: MIT or Apache 2.0" /></a>
+</p>
+
+<p align="center">
+  <a href="https://gpui-form.freeoxide.com"><b>Website</b></a> ·
+  <a href="https://gpui-form.freeoxide.com/docs/introduction/"><b>Docs</b></a> ·
+  <a href="https://docs.rs/freeoxide-gpui-form"><b>API reference</b></a> ·
+  <a href="./CHANGELOG.md"><b>Changelog</b></a>
+</p>
+
+A Rust library for desktop apps built with `gpui` and [`gpui-kit`](https://github.com/longbridge/gpui-kit). Put `#[derive(GpuiForm)]` on a struct and it generates typed form state, field components and field paths. You write the view. It is tested on macOS and Linux.
 
 ![The forms-demo example: a signup form with a validation error under the email field](docs/images/forms-demo.png)
 
@@ -12,14 +27,14 @@
 
 ```toml
 [dependencies]
-gpui = { package = "gpui-pre", version = "0.3.9" }
-gpui-kit = "0.8.1"
-freeoxide-gpui-form = "0.11"
+gpui = "0.3.0"
+gpui-kit = "1.0.0"
+freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form" }
 strum = { version = "0.28", features = ["derive"] }
 ```
 
 > [!WARNING]
-> `freeoxide-gpui-form` 0.11.0 does not resolve in a new project, because it needs koruma 0.9 and every 0.9 release is yanked from crates.io. `master` uses koruma 0.16. Until the next release, start new projects from `master`, as [Installation](https://gpui-form.freeoxide.com/docs/installation/#tracking-master) describes.
+> Use `master` for a new project, as above. The crates.io release, 0.11.0, does not resolve in one, because it needs koruma 0.9 and every 0.9 release is yanked. [Installation](https://gpui-form.freeoxide.com/docs/installation/) has the setup for existing 0.11 projects.
 
 The packages are published under `freeoxide-` names, and the library keeps the name `gpui_form`.
 
