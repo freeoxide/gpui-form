@@ -38,21 +38,18 @@ jobs:
       group: deploy-web
       cancel-in-progress: false
     steps:
-      - id: tip
-        name: Check that this commit is still the tip of master
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          tip=$(gh api "repos/$GITHUB_REPOSITORY/commits/master" --jq .sha)
-          if [ "$tip" = "$GITHUB_SHA" ]; then
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "::notice::master moved on to $tip, which deploys instead"
-          fi
-      - if: steps.tip.outputs.current == 'true'
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+      - id: tip
+        name: Check that master still has this version of the site
+        run: |
+          git fetch --depth=1 origin master
+          if git diff --quiet "$GITHUB_SHA" FETCH_HEAD -- web examples/forms-demo crates/gpui-form-derive/tests/ui CHANGELOG.md; then
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::master has a newer site, which deploys instead"
+          fi
       # why: cf does not support Node releases outside 22.23+, 24.22+ and 26.12+.
       - if: steps.tip.outputs.current == 'true'
         uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
