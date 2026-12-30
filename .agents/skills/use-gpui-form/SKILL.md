@@ -34,7 +34,7 @@ Pages: `introduction`, `installation`, `quick-start`, `components`,
 `schema-export`, `prototyping`, `examples`, `crates`.
 
 - `references/api-map.md`: facade import map, component/attribute inventory,
-  generated names, and pattern skeletons.
+  generated names, and the page for each pattern.
 - `examples/README.md`: canonical index of runnable workspace examples.
 
 ## Core Workflow

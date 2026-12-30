@@ -44,7 +44,7 @@ Standalone GPUI app with a `#[derive(GpuiForm)]` signup form that covers:
 - an email field that is optional until the newsletter checkbox makes it
   required (`required_if = newsletter`), and is checked as an email address
   when filled in
-- searchable and plain selects over `SelectItem(fluent)` enums, and a `state`
+- searchable and plain selects over `#[select_item(fluent)]` enums, and a `state`
   select with `depends_on = country` that a country change resets (holder value
   and widget)
 - checkbox and switch fields

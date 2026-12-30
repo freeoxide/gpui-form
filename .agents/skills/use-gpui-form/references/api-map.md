@@ -1,10 +1,10 @@
 # gpui-form User API Map
 
 Use this reference for application code that consumes `gpui-form`. It lists
-facade imports, component and attribute names, generated names, and pattern
-skeletons. Install snippets, rules, and worked examples live in the docs pages
-at `https://gpui-form.freeoxide.com/docs/<page>/` (source: `web/src/content/docs/<page>.md`). Do not
-transcribe them here.
+facade imports, component and attribute names, and generated names, and links
+the page for each pattern. Install snippets, rules, and worked examples live in
+the docs pages at `https://gpui-form.freeoxide.com/docs/<page>/` (source:
+`web/src/content/docs/<page>.md`). Do not transcribe them here.
 
 ## Compatibility
 
@@ -123,158 +123,16 @@ Members, with the page that describes them:
   `<field>_item_errors(index)`, `<field>_failing_items()`.
   <https://gpui-form.freeoxide.com/docs/nested-and-lists/>
 
-## Select Pattern
+## Patterns
 
-```rust
-use gpui_form::SelectItem;
-use strum::{Display, EnumIter};
+Copy the worked example from the page that covers the task.
 
-#[derive(Clone, Debug, Default, Display, EnumIter, PartialEq, SelectItem)]
-pub enum Country {
-    #[default]
-    UnitedStates,
-    France,
-}
-```
-
-## Infinite Select Pattern
-
-```rust
-use gpui_form::{GpuiForm, InfiniteSelect};
-
-#[derive(Clone, Debug, Default, InfiniteSelect, PartialEq)]
-pub enum City {
-    #[default]
-    Paris,
-    Lyon,
-}
-
-#[derive(Clone, Debug, InfiniteSelect, PartialEq)]
-pub enum Country {
-    France(City),
-}
-
-impl Default for Country {
-    fn default() -> Self {
-        Self::France(City::default())
-    }
-}
-
-#[derive(Clone, Debug, Default, GpuiForm)]
-pub struct LocationForm {
-    #[gpui_form(component(infinite_select))]
-    pub location: Country,
-}
-```
-
-<https://gpui-form.freeoxide.com/docs/infinite-select/>
-
-## Type Conversion Pattern
-
-```rust
-#[gpui_form(
-    type = chrono::NaiveDate,
-    from = to_form_date,
-    into = to_model_timestamp,
-    component(date_picker)
-)]
-pub birth_date: Option<Timestamp>,
-```
-
-<https://gpui-form.freeoxide.com/docs/components/> and <https://gpui-form.freeoxide.com/docs/dates-and-files/>
-
-## Custom Component Pattern
-
-```rust
-gpui_form::custom_component_shape!(
-    pub EmailInputShape,
-    state = gpui_kit::component::input::InputState,
-    new = gpui_kit::component::input::InputState::new,
-    component = gpui_kit::component::input::Input,
-);
-```
-
-<https://gpui-form.freeoxide.com/docs/custom-components/>
-
-## Submit Pattern
-
-```rust
-#[derive(GpuiForm, koruma::Koruma)]
-#[gpui_form(submit)]
-pub struct Signup {
-    #[gpui_form(component(input))]
-    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
-    pub username: String,
-}
-
-let mut state = SignupFormState::new(SignupFormValueHolder::default());
-state.validate();
-let valid = state.is_valid();
-
-let mut submission: SignupFormSubmission = gpui_form::SubmitTracker::new();
-if submission.begin() {
-    if !state.is_valid() {
-        submission.finish(state.current().validate());
-    } else {
-        let result = save(&state.current()).await;
-        submission.finish(result.map(|_: ()| ()));
-        if submission.is_submit_successful() {
-            state.sync_baseline();
-        }
-    }
-}
-```
-
-<https://gpui-form.freeoxide.com/docs/submit/>
-
-## Field Dependency Pattern
-
-```rust
-#[derive(GpuiForm)]
-pub struct Signup {
-    #[gpui_form(component(select(searchable)))]
-    pub country: Option<Country>,
-
-    #[gpui_form(component(select), depends_on = country)]
-    pub state: Option<UsState>,
-
-    #[gpui_form(component(switch))]
-    pub subscribe: bool,
-
-    #[gpui_form(component(input), required_if = subscribe)]
-    pub email: Option<String>,
-}
-```
-
-Read the conditional failure by path:
-
-```rust
-let errors = holder.validate_fields();
-let error = errors.error_for(&SignupFormPath::email()).unwrap();
-assert_eq!(error.issue_keys(), vec!["validation.required"]);
-```
-
-Clear the dependent value and its widget when the parent changes:
-
-```rust
-self.form.current_mut().state = None;
-state_select.update(cx, |s, cx| s.set_selected_index(None, window, cx));
-```
-
-<https://gpui-form.freeoxide.com/docs/dependencies/>
-
-## Touched-Only Patch Pattern
-
-```rust
-let touched: HashSet<String> = state
-    .touched_fields()
-    .iter()
-    .map(|path| path.to_string())
-    .collect();
-let mut patch = state.patch();
-if !touched.contains("state") {
-    patch.state = None;
-}
-```
-
-<https://gpui-form.freeoxide.com/docs/form-state/>
+- A form with a select over an enum: <https://gpui-form.freeoxide.com/docs/quick-start/>
+- Cascading selects over nested enums: <https://gpui-form.freeoxide.com/docs/infinite-select/>
+- A form type that differs from the model type:
+  <https://gpui-form.freeoxide.com/docs/dates-and-files/>
+- A reusable custom component shape: <https://gpui-form.freeoxide.com/docs/custom-components/>
+- The submit lifecycle around your own save: <https://gpui-form.freeoxide.com/docs/submit/>
+- Conditional requiredness and resetting a dependent select:
+  <https://gpui-form.freeoxide.com/docs/dependencies/>
+- Sending only touched changes: <https://gpui-form.freeoxide.com/docs/form-state/>

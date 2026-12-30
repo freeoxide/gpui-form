@@ -18,4 +18,6 @@ Before you start to write code, please read the existing code to follow the same
 
 ## Development and Testing
 
-On Linux, [mold](https://github.com/rui314/mold) is used as the linker.
+On x86-64 Linux, install `clang` and [mold](https://github.com/rui314/mold). The build links with them.
+
+Run `just clippy` and `just test` before you open a pull request.

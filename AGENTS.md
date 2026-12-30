@@ -132,7 +132,8 @@ these in the same change unless there is a documented reason not to:
 6. The root `README.md` or the facade stub, only when the quick start,
    compatibility table, feature list, or list of docs pages is stale.
 
-Component syntax is listed in `components.md` only.
+`components.md` lists the full component syntax. A topic page may show the forms
+it explains; keep the two aligned.
 
 ## Workspace Map
 
