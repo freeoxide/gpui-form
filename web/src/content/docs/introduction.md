@@ -26,14 +26,14 @@ pub struct UserProfile {
 - `UserProfileFormComponents`: constructors that build those component states.
 - `UserProfileFormValueHolder`: typed editing values and defaults, with validation and conversion back into `UserProfile`.
 - `UserProfileFormState`: wraps the value holder with touched tracking, validation, and reads of the current value.
-- `UserProfileFormPath`: typed field paths shared by validation, dirty tracking, focus, analytics, and schema export.
+- `UserProfileFormPath`: typed field paths shared by validation, dirty and touched tracking, and resets.
 
 ## When to use it
 
 Use gpui-form when a GPUI window edits a model struct and you want:
 
 - Field types, defaults, and component constructors that follow the struct, not hand-written widget code.
-- One typed path per field for validation, dirty tracking, focus, and schema export, instead of strings.
+- One typed path per field for validation, dirty and touched tracking, and resets, instead of strings.
 - A form type that differs from the model type, using the `type`, `from`, and `into` attributes.
 
 ## Crates

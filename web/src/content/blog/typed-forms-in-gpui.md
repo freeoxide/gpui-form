@@ -41,7 +41,7 @@ For `UserProfile`, the derive emits:
 - `UserProfileFormFields`: holds the live GPUI entities created for each input.
 - `UserProfileFormState`: tracks the baseline snapshot, dirty status, and touched fields. It tracks validation errors only on forms that enable Koruma.
 - `UserProfileFormPatch`: an optional-field diff struct containing only values changed since the last baseline sync.
-- `UserProfileFormPath`: typed field paths, so focus, reset, and error lookup never rely on raw strings.
+- `UserProfileFormPath`: typed field paths, so touched tracking, reset, and error lookup never rely on raw strings.
 
 Because state stays separate from rendering, you can test form transitions, baseline resets, and patch generation without spinning up a window.
 

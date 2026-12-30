@@ -1,6 +1,7 @@
 /// Validate signed numeric input: accepts empty strings, a lone `-`, and
 /// signed numbers with optional decimal points; rejects leading zeros
-/// (`"00"`, `"-01"`) and misplaced `-`. With `require_parse`, must parse as `T`.
+/// (`"00"`, `"-01"`) and misplaced `-`. With `require_parse`, anything
+/// but an empty string or a lone `-` must also parse as `T`.
 pub fn validate_signed_numeric<T: std::str::FromStr>(value: &str, require_parse: bool) -> bool {
     if value.is_empty() {
         return true;

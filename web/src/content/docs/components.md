@@ -128,7 +128,7 @@ Struct-level helpers go on the struct, not on a field:
 - `as` takes a bare numeric identifier, such as `as = f64`.
 - Quoted values (`"f64"`), numeric literals, and paths (`crate::Foo`) are rejected at derive time.
 
-`gpui_form::numeric` has the text checks behind number inputs, for use in your own inputs. Both checks accept empty text and reject leading zeros such as `01`. The signed check also accepts a lone `-` and decimal points. Pass `true` as the second argument to require that the text parses as the type.
+`gpui_form::numeric` has the text checks behind number inputs, for use in your own inputs. Both checks accept empty text and reject leading zeros such as `01`. The signed check also accepts a lone `-` and decimal points. Pass `true` as the second argument to require that the text parses as the type. A lone `-` still passes, so a user can start typing a negative number.
 
 ```rust title="Numeric checks"
 use gpui_form::numeric::{validate_signed_numeric, validate_unsigned_numeric};
