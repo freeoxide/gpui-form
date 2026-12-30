@@ -1,6 +1,6 @@
 # Feature backlog
 
-Status: **living** — candidate and shipped features for `gpui-form` work. Shipped items are marked inline. The decisions behind the state, validation, and submission subset are in [`form-feature-parity-plan.md`](form-feature-parity-plan.md). Everything that still needs a breaking-API decision or human design sign-off is collected in [`remaining-work-plan.md`](remaining-work-plan.md) — items below marked "shipped" link there for their remainders.
+Status: **living** — candidate and shipped features for `gpui-form` work. Shipped items are marked inline. The decisions behind the state, validation, and submission subset are in [`design-decisions.md`](design-decisions.md). Everything that still needs a breaking-API decision or human design sign-off is collected in [`remaining-work-plan.md`](remaining-work-plan.md) — items below marked "shipped" link there for their remainders.
 
 ## Scope boundary
 
@@ -308,7 +308,7 @@ events.
 > `Some(value)`, serialized as absent / `null` / value), and filtering the
 > patch by `touched_fields()` covers "edit screens that only send touched
 > fields". A separate `#[gpui_form(partial_holder)]` type is therefore NOT
-> generated (feature-parity plan decision D10 and rejection 10); the
+> generated ([decision D10](design-decisions.md)); the
 > `t!`-friendly worked example lives in `web/src/content/docs/persistence.md`.
 
 Generate an optional-field holder for partial updates.
@@ -388,7 +388,7 @@ conditional loading, dependent validation, and reset-on-parent-change behavior.
 > **Status: shipped (M4 field dependencies).** `#[gpui_form(required_if =
 > <field>)]` desugars at derive time to a generated koruma validator
 > (`<Name>FormRequiredIfValidation`) whose `Validate` impl delegates to the
-> pure `gpui_form::required_when` — no expression language (the plan's R19).
+> pure `gpui_form::required_when` — no expression language.
 > The sibling reference is existence-checked and typed (bare ident or quoted
 > ident naming a sibling field; `bool` / `Option<bool>` / `Option<T>`
 > controlling shapes), violations surface through `validate_fields()` /

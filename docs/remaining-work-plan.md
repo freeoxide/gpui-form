@@ -56,14 +56,14 @@ records `FieldVariant::async_validator` metadata only; `AsyncFieldValidation<H>`
 is an executor-free contract. What executes it, merges its results, and
 cancels stale runs?
 
-**Open questions (parity plan OQ3/OQ5/OQ10).**
+**Open questions.**
 
-- **OQ3 `Send` bounds:** required for `cx.spawn` futures? GPUI futures are
+- **`Send` bounds:** required for `cx.spawn` futures? GPUI futures are
   typically non-`Send`; requiring `Send` would exclude common app validators.
-- **OQ5 merge semantics:** how do async outcomes merge into
+- **Merge semantics:** how do async outcomes merge into
   `<Name>FormFieldErrors` / `is_valid()`? (Replace sync verdict per field?
   Overlay only while pending? Never block `is_valid()`?)
-- **OQ10 cooperative cancellation + epoch guards:** drop-cancellation is
+- **Cooperative cancellation + epoch guards:** drop-cancellation is
   real in current gpui (dropping a task cancels it), but in-flight
   completions must still epoch-guard (the `SubmitTracker` precedent) so a
   stale result cannot overwrite a fresher one.
@@ -74,20 +74,20 @@ cancels stale runs?
   `gpui-form-core` (generation guard + pending set), still executor-free;
   driving stays app/glue code. Useful but incomplete without merge rules.
 - **B. GPUI driver in `gpui-form-component`** — generated/prototyping glue
-  spawns per-edit validation with debounce + latest-wins. Needs OQ3/OQ5
-  settled first; pulls GPUI types into a currently headless contract.
+  spawns per-edit validation with debounce + latest-wins. Needs the `Send`
+  and merge questions settled first; pulls GPUI types into a currently headless contract.
 
 **Affected crates:** `gpui-form-core` (tracker/merge types),
 `gpui-form-derive` (facade surface), `gpui-form-component` (driver),
 `gpui-form-prototyping-core` (subscription emits).
 
-**Recommended default:** A now, B only after OQ5 merge semantics are
+**Recommended default:** A now, B only after merge semantics are
 signed off; epoch guards modelled on `SubmitTracker` either way.
 
 ## 3. Validation trigger modes and `delayError`
 
 **Question.** `onChange` / `onBlur` / `onSubmit` / `onTouched`,
-`reValidateMode`, and debounced/delayed error display (parity R18).
+`reValidateMode`, and debounced/delayed error display.
 
 **Why it needs sign-off.** Nothing today stores a mode or auto-validates:
 the facade is manual `validate()` / `is_valid()` / `error_for(&mut)` over a
@@ -114,7 +114,7 @@ as part of §2's driver, never as a core timer.
 **Constraints.** No generated focus API exists; `ComponentKind::focusable()`
 flags exist, but entities live on `<Name>FormFields`, not on the headless
 `<Name>FormState` facade — putting `Window`-taking methods on the facade
-would break its GPUI-free posture (parity D1/D2). Per-kind `Focusable`
+would break its GPUI-free posture ([D1 and D2](design-decisions.md)). Per-kind `Focusable`
 parity is verified against gpui-kit 1.0: `InputState`, `TextareaState`
 (`InputBaseState<TextareaMode>`), `SelectState`, `InfiniteSelectState`, and
 `FilePickerState` implement `Focusable`; `SliderState` does not;
@@ -205,7 +205,7 @@ get real per-row widgets instead of app-authored rows.
 **Why it needs sign-off.** Codegen list/nested layouts are deliberate
 no-ops today (holder operations + metadata only). Per-item entities need:
 ownership/sync (rebuild on add/remove/move), per-row subscriptions
-capturing indices that go stale on reorder (parity D5/R5 re-entrancy),
+capturing indices that go stale on reorder (D5 re-entrancy),
 seeding from the holder, and focus retention. Identity is the core
 decision: index-keyed entities (honest for scalar `Vec<String>` items,
 rebuild-on-structural-change) vs caller-supplied stable row IDs (upstream
@@ -270,13 +270,13 @@ ergonomics prove insufficient.
 **Question.** More generated cross-field validators beyond `required_if`
 and phone-country (e.g. matches/other-password, date-range ordering).
 
-**Fact first (OQ11, verified in koruma 0.9 sources):** koruma has **no**
+**Fact first (verified in koruma 0.9 sources):** koruma has **no**
 struct-level validators — the only struct options are `try_new`/`newtype`/
 `try_from`, and generated `validate()` is a fixed per-field aggregate. The
 only cross-field mechanism is builder-arg capture evaluated inside the
 holder's `validate(&self)` (a bare sibling ident becomes `self.<field>`),
 which is exactly how `required_if` and phone-country work. A general rule
-engine is explicitly rejected by the parity plan; each new rule shape is
+engine is explicitly rejected in [`design-decisions.md`](design-decisions.md); each new rule shape is
 one generated validator + attribute grammar + checks + issue-key mapping.
 
 **Affected crates:** `gpui-form-derive` (per-rule desugaring),
