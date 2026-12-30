@@ -59,7 +59,7 @@ jobs:
 
   verify:
     needs: plan
-    if: needs.plan.outputs.pending == 'true'
+    if: github.event_name == 'workflow_dispatch' && needs.plan.outputs.pending == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120
     steps:
@@ -81,9 +81,10 @@ jobs:
 
   publish:
     needs: verify
-    if: github.ref == 'refs/heads/master' && !inputs.dry_run
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/master' && !inputs.dry_run
     runs-on: ubuntu-latest
     timeout-minutes: 360
+    environment: crates-io
     permissions:
       contents: write
     steps:

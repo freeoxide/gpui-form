@@ -7,21 +7,19 @@ are never uploaded.
 
 ## When a publish runs
 
-The workflow runs on pushes to `master` that change a `Cargo.toml`,
-`Cargo.lock`, `CHANGELOG.md`, `scripts/`, or the workflow itself:
-**merging a release PR is the publish**. Its `plan` job has a read-only token
-and no registry secret. It compares every crate with the live registry and its
-release tag. When a crate version is missing from the
-registry or a tag is missing, the `verify` job runs the lints and tests, still
-without secrets, and then the `publish` job uploads and tags. Any other push ends
-after the plan.
+Only a manual run publishes: Actions → **Publish crates** → Run workflow, on
+`master`, with `dry_run` unchecked. The `plan` job has a read-only token and no
+registry secret. It compares every crate with the live registry and its release
+tag. When a crate version or a tag is missing, the `verify` job runs the lints and
+tests, still without secrets, and then the `publish` job uploads and tags. If
+nothing is missing, the run ends after the plan.
 
-A run interrupted mid-set resumes where it stopped on the next matching push
-or on a manual dispatch.
+A run interrupted mid-set resumes where it stopped when you start it again. Dry
+runs work from any ref.
 
-Manual dispatch (Actions → **Publish crates** → Run workflow) is for dry runs
-from any ref, and for re-running after a failure. To re-run a real publish,
-start it from `master` and uncheck `dry_run`.
+Pushes to `master` that change a `Cargo.toml`, `Cargo.lock`, `CHANGELOG.md`,
+`scripts/`, or the workflow itself run the `plan` job only. It shows what a
+release would upload and catches a broken release set early.
 
 Prerequisites, checked by the workflow before anything uploads:
 
@@ -38,7 +36,8 @@ Prerequisites, checked by the workflow before anything uploads:
    release merge. A crate still under `[Unreleased]` fails the preflight
    naming the crate, before anything uploads.
 
-`CARGO_REGISTRY_TOKEN` must exist as a repository secret.
+The `publish` job runs in the `crates-io` environment and reads
+`CARGO_REGISTRY_TOKEN` from there. Limit that environment to `master`.
 
 ## How dry-run works
 
@@ -56,8 +55,7 @@ a failure. Any other dry-run failure fails the run.
 
 A dry run is the right first manual dispatch for a new release shape: it
 exercises the gates, the registry preflight, and the packaging of every new
-crate version without the registry token. Leave `dry_run` checked for that pass; push-triggered
-runs always publish for real.
+crate version without the registry token. Leave `dry_run` checked for that pass.
 
 ## The release set
 
@@ -128,7 +126,7 @@ $ cargo yank freeoxide-gpui-form@<version>
 
 A yanked version keeps working for existing lockfiles but cannot be newly
 resolved, and the number can never be re-uploaded. The fix is always a version
-bump, a changelog entry, and a merge.
+bump, a changelog entry, and a new publish run.
 
 ## Verifying locally
 

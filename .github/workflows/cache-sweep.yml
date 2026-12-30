@@ -8,6 +8,10 @@ on:
       days:
         description: "Delete caches unused for this many days"
         type: string
+        default: "5"
+      keep_bun:
+        description: "Keep newest N bun-install caches"
+        type: string
         default: "3"
 
 permissions: {}
@@ -25,24 +29,41 @@ jobs:
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
-      DAYS: ${{ inputs.days || '3' }}
-      KEEP_BUN: "3"
+      DAYS: ${{ inputs.days || '5' }}
+      KEEP_BUN: ${{ inputs.keep_bun || '3' }}
+      # why: GITHUB_TOKEN gets 1000 API requests an hour, and sccache stores thousands of entries.
+      MAX_DELETES: "800"
     steps:
-      - run: |
-          if [[ ! "$DAYS" =~ ^[0-9]+$ ]]; then
-            echo "Invalid number of days: $DAYS" >&2
-            exit 1
-          fi
-          gh cache list --limit 20000 --json id,key,lastAccessedAt,sizeInBytes |
-            jq -r --argjson days "$DAYS" --argjson keep_bun "$KEEP_BUN" '
+      - shell: bash
+        run: |
+          set -euo pipefail
+          for value in "$DAYS" "$KEEP_BUN"; do
+            if [[ ! "$value" =~ ^[0-9]+$ ]]; then
+              echo "Invalid numeric input: $value" >&2
+              exit 1
+            fi
+          done
+          selected=$(gh cache list --limit 20000 --json id,key,lastAccessedAt,sizeInBytes |
+            jq -r --argjson days "$DAYS" --argjson keep_bun "$KEEP_BUN" --argjson max "$MAX_DELETES" '
               def stale: (.lastAccessedAt | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) < (now - $days * 86400);
-              (map(select(stale))
-                + (sort_by(.lastAccessedAt) | reverse | map(select(.key | startswith("bun-install-"))) | .[$keep_bun:]))
+              (map(select(.key | startswith("bun-install-"))) | sort_by(.lastAccessedAt) | reverse | .[$keep_bun:])
+                + map(select(stale))
               | unique_by(.id)
+              | sort_by(.lastAccessedAt)
+              | .[:$max]
               | .[]
               | [.id, .key, .sizeInBytes]
-              | @tsv' |
-            while IFS=$'\t' read -r id key size; do
-              echo "Deleting $key ($size bytes)"
-              gh cache delete "$id" || echo "::warning::could not delete $key"
-            done
+              | @tsv')
+          failed=0
+          while IFS=$'\t' read -r id key size; do
+            [[ -n "$id" ]] || continue
+            echo "Deleting $key ($size bytes)"
+            if error=$(gh cache delete "$id" 2>&1); then continue; fi
+            if [[ "$error" == *"HTTP 404"* || "$error" == *"Could not find a cache"* ]]; then
+              echo "Already gone: $key"
+            else
+              echo "::error::Could not delete $key: $error"
+              failed=1
+            fi
+          done <<< "$selected"
+          exit "$failed"
