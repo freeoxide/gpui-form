@@ -64,7 +64,7 @@ pub fn validate_required_uuid(value: Option<&str>) -> bool {
 use koruma::validator;
 
 /// Slug validation for koruma: write
-/// `#[koruma(gpui_form::text::SlugValidation::<_>::builder())]` on a
+/// `#[koruma(gpui_form::text::SlugValidation::<_>)]` on a
 /// string field. Empty strings are rejected; pair with a required
 /// validator or use [`validate_optional_slug`] for optional fields.
 #[cfg(feature = "koruma")]
@@ -91,7 +91,7 @@ impl<T: AsRef<str>> std::fmt::Display for SlugValidation<T> {
 }
 
 /// UUID validation for koruma: write
-/// `#[koruma(gpui_form::text::UuidValidation::<_>::builder())]` on a
+/// `#[koruma(gpui_form::text::UuidValidation::<_>)]` on a
 /// string field. Empty strings are rejected; pair with a required
 /// validator or use [`validate_optional_uuid`] for optional fields.
 #[cfg(feature = "koruma")]
@@ -248,18 +248,14 @@ mod tests {
 
         #[test]
         fn slug_validation_builder_builds_a_working_validator() {
-            let validator = SlugValidation::<String>::builder()
-                .with_value("ignored".to_string())
-                .build();
+            let validator = SlugValidation::<String>::with_value("ignored".to_string()).build();
             assert!(validator.validate(&"abc-123".to_string()));
             assert!(!validator.validate(&"ABC".to_string()));
         }
 
         #[test]
         fn uuid_validation_builder_builds_a_working_validator() {
-            let validator = UuidValidation::<String>::builder()
-                .with_value("ignored".to_string())
-                .build();
+            let validator = UuidValidation::<String>::with_value("ignored".to_string()).build();
             let valid = "550e8400-e29b-41d4-a716-446655440000".to_string();
             assert!(validator.validate(&valid));
             assert!(!validator.validate(&"550e8400".to_string()));
@@ -269,13 +265,13 @@ mod tests {
         fn validators_wire_into_a_koruma_derive_struct() {
             #[derive(koruma::Koruma)]
             struct SlugForm {
-                #[koruma(crate::text::SlugValidation::<_>::builder())]
+                #[koruma(crate::text::SlugValidation::<_>)]
                 slug: String,
             }
 
             #[derive(koruma::Koruma)]
             struct UuidForm {
-                #[koruma(crate::text::UuidValidation::<_>::builder())]
+                #[koruma(crate::text::UuidValidation::<_>)]
                 id: String,
             }
 

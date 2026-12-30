@@ -153,6 +153,9 @@ impl FromMeta for NumberInputOptions {
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
                     return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
+                darling::ast::NestedMeta::NameValueInvalidExpr(nv) => {
+                    return Err(nv.error.clone());
+                },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(expected).with_span(lit));
                 },
@@ -296,6 +299,9 @@ impl FromMeta for PhoneInputOptions {
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
                     return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
+                },
+                darling::ast::NestedMeta::NameValueInvalidExpr(nv) => {
+                    return Err(nv.error.clone());
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
@@ -475,6 +481,9 @@ impl FromMeta for DatePickerOptions {
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
                     return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
+                darling::ast::NestedMeta::NameValueInvalidExpr(nv) => {
+                    return Err(nv.error.clone());
+                },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
                         "date_picker(...) expects `min = ...` or `max = ...`",
@@ -562,6 +571,9 @@ impl FromMeta for TextareaOptions {
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
                     return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
                 },
+                darling::ast::NestedMeta::NameValueInvalidExpr(nv) => {
+                    return Err(nv.error.clone());
+                },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
                         "textarea(...) expects `min_rows` / `max_rows` integer options",
@@ -634,6 +646,9 @@ impl FromMeta for RadioOptions {
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
                     return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
+                },
+                darling::ast::NestedMeta::NameValueInvalidExpr(nv) => {
+                    return Err(nv.error.clone());
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(
@@ -773,6 +788,9 @@ impl FromMeta for SliderOptions {
                 },
                 darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
                     return Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path));
+                },
+                darling::ast::NestedMeta::NameValueInvalidExpr(nv) => {
+                    return Err(nv.error.clone());
                 },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
@@ -956,6 +974,7 @@ impl CustomOptionsDraft {
             darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
                 Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path))
             },
+            darling::ast::NestedMeta::NameValueInvalidExpr(nv) => Err(nv.error.clone()),
             darling::ast::NestedMeta::Lit(lit) => {
                 Err(DarlingError::custom("custom(...) expects named options").with_span(lit))
             },
@@ -1197,6 +1216,7 @@ fn reject_list_custom_wraps_in_option(items: &[darling::ast::NestedMeta]) -> dar
             darling::ast::NestedMeta::Meta(syn::Meta::Path(path)) => Some(path),
             darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => Some(&list.path),
             darling::ast::NestedMeta::Lit(_) => None,
+            darling::ast::NestedMeta::NameValueInvalidExpr(nv) => Some(&nv.path),
         };
         if key.is_some_and(|path| path.is_ident("wraps_in_option")) {
             return Err(DarlingError::custom(
@@ -1385,6 +1405,7 @@ impl ListOptionsDraft {
             darling::ast::NestedMeta::Meta(syn::Meta::List(list)) => {
                 Err(DarlingError::unknown_field_path(&list.path).with_span(&list.path))
             },
+            darling::ast::NestedMeta::NameValueInvalidExpr(nv) => Err(nv.error.clone()),
             darling::ast::NestedMeta::Lit(lit) => Err(DarlingError::custom(
                 "list(...) expects `item = ...` or `add_label = ...`",
             )

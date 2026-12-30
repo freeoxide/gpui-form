@@ -3,7 +3,7 @@ use quote::{format_ident, quote};
 use syn::{DeriveInput, Ident};
 
 use crate::derives::gpui_form::structs::{FieldOptionality, SerdeStructAttrs};
-use crate::derives::gpui_form::value_holder::koruma_attrs::field_koruma_attrs;
+use crate::derives::gpui_form::value_holder::koruma_attrs::field_koruma_attr;
 use crate::derives::gpui_form::value_holder::{form_field_type_tokens, has_custom_defaults};
 
 pub(super) fn holder_struct_tokens(
@@ -82,11 +82,9 @@ fn field_definition(
 ) -> TokenStream {
     let field_name = &field.field_name;
     let field_type = form_field_type_tokens(field);
-    let attrs = if enable_koruma {
-        field_koruma_attrs(original_ident, fields, field)
-    } else {
-        Vec::new()
-    };
+    let koruma_attr = enable_koruma
+        .then(|| field_koruma_attr(original_ident, fields, field))
+        .flatten();
     let serde_attr: TokenStream = if cfg!(feature = "serde") {
         field
             .serde
@@ -97,6 +95,6 @@ fn field_definition(
         TokenStream::new()
     };
     quote! {
-        #(#attrs)* #serde_attr pub #field_name: #field_type
+        #koruma_attr #serde_attr pub #field_name: #field_type
     }
 }

@@ -19,7 +19,7 @@ use gpui_kit::*;
 use rust_i18n::t;
 use unic_langid::LanguageIdentifier;
 
-use crate::{EmailCheck, FormsDemo, SignupFormFieldErrors, SignupFormPath, SignupFormValueHolder};
+use crate::{EmailCheck, FormsDemo, SignupFormPath, SignupFormValueHolder};
 
 impl FormsDemo {
     pub(crate) fn header(&self, cx: &mut Context<Self>) -> Div {
@@ -401,7 +401,7 @@ impl FormsDemo {
             .submission
             .last_error()
             .map(|error| {
-                SignupFormFieldErrors::from_koruma_errors(error)
+                error
                     .failing_fields()
                     .flat_map(|(_, field_error)| field_error.issue_keys())
                     .map(|key| t!(key, locale = locale).to_string())

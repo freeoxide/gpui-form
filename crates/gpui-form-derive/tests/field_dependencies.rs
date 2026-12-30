@@ -122,7 +122,7 @@ fn required_if_composes_with_existing_validators() {
         subscribe: bool,
 
         #[gpui_form(component(input), required_if = subscribe)]
-        #[koruma(koruma_collection::string::PrefixValidation::<_>::builder().prefix("a"))]
+        #[koruma(koruma_collection::string::PrefixValidation::<_>.prefix("a"))]
         email: Option<String>,
     }
 

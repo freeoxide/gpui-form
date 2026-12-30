@@ -16,4 +16,6 @@ pub use fields::TouchedFields;
 pub use path::{FieldPath, PathSegment};
 pub use state::FormState;
 pub use submit::{BoxError, SubmitAction, SubmitTracker};
+#[doc(hidden)]
+pub use validation::SharedError;
 pub use validation::{FormFieldErrors, ValidationCache, required_when};

@@ -4,7 +4,7 @@ use gpui_form_derive::GpuiForm;
 #[derive(Clone, Debug, Default, GpuiForm, Eq, PartialEq, koruma::Koruma)]
 pub struct Address {
     #[gpui_form(component(input))]
-    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
     pub city: String,
 
     #[gpui_form(component(input))]
@@ -24,7 +24,7 @@ struct Profile {
         depends_on = subscribe,
         required_if = subscribe
     )]
-    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
     email: Option<String>,
 
     #[gpui_form(component(nested))]
@@ -32,7 +32,7 @@ struct Profile {
     address: Address,
 
     #[gpui_form(component(list(item = input)))]
-    #[koruma(each(koruma_collection::collection::LenValidation::<_>::builder().min(1).max(5)))]
+    #[koruma(each(koruma_collection::collection::LenValidation::<_>.min(1).max(5)))]
     tags: Vec<String>,
 
     #[gpui_form(skip)]

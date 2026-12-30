@@ -7,7 +7,7 @@ rust_i18n::i18n!("locales", fallback = "en");
 #[gpui_form(koruma(fluent))]
 struct SignupForm {
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(12))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(12))]
     seats: u32,
 
     #[gpui_form(component(input))]

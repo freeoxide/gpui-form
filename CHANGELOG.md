@@ -120,6 +120,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   (`{"component":"custom"}` / `{"component":"date_picker"}`) still
   deserializes cleanly and re-serializes minimally, because the export
   variants are all-defaulted.
+- **Breaking (0.x minor): koruma 0.9 → 0.16.1.** Every koruma 0.9 release is
+  yanked, so new projects could not resolve these crates. To migrate, set
+  `koruma` and `koruma-collection` to `0.16.1`, then:
+  - Attributes: remove `::builder()`, so
+    `RangeValidation::<_>::builder().min(1)` becomes
+    `RangeValidation::<_>.min(1)`. Use one `#[koruma(...)]` per field, and
+    label repeated validators (`short = LenValidation::<_>.max(5)`). The label
+    is the getter name.
+  - `<Name>FormFieldErrors::from_koruma_errors` takes the error or an `Arc` of
+    it instead of a reference, because koruma's error types are no longer
+    `Clone`. Replace `from_koruma_errors(&error)` with
+    `from_koruma_errors(error)`, and `tracker.last_error()` with
+    `tracker.take_last_error()` where you convert it. The error map itself is
+    still `Clone`, but `<Name>FormSubmission` on koruma forms is not.
+  - koruma's `all()` returns an iterator, and its enums are named
+    `...KorumaValidatorRef`: drop `.iter()` and rename the matches.
+  - Your own `#[koruma::validator]` structs: make them `pub`, replace
+    `#[koruma(value, skip_capture)]` with `#[koruma(skip_capture)]`, and
+    `builder().with_value(v)` with `with_value(v)`.
+- **Breaking: the minimum Rust version is 1.101** (was 1.95), which koruma
+  0.16.1 requires.
 
 ### Security
 

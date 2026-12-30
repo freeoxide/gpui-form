@@ -137,16 +137,12 @@ fn slug_and_uuid_koruma_validators_re_export_through_the_facade() {
     use gpui_form::text::{SlugValidation, UuidValidation};
     use koruma::Validate as _;
 
-    let slug = SlugValidation::<String>::builder()
-        .with_value("ignored".to_string())
-        .build();
+    let slug = SlugValidation::<String>::with_value("ignored".to_string()).build();
     assert!(slug.validate(&"abc-123".to_string()));
     assert!(!slug.validate(&"ABC".to_string()));
     assert_eq!(slug.to_string(), "Not a valid slug.");
 
-    let uuid = UuidValidation::<String>::builder()
-        .with_value("ignored".to_string())
-        .build();
+    let uuid = UuidValidation::<String>::with_value("ignored".to_string()).build();
     assert!(uuid.validate(&"550e8400-e29b-41d4-a716-446655440000".to_string()));
     assert!(!uuid.validate(&"550e8400".to_string()));
     assert_eq!(uuid.to_string(), "Not a valid UUID.");

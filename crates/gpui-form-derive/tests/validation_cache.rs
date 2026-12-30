@@ -6,7 +6,7 @@ use koruma::validator;
 #[derive(GpuiForm, koruma::Koruma)]
 struct SeatsForm {
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(12))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(12))]
     seats: u32,
 }
 
@@ -225,8 +225,8 @@ fn zero_participating_fields_still_get_the_cached_surface() {
 
 #[validator]
 #[derive(Clone, Debug)]
-struct CallCountValidation<T> {
-    #[koruma(value, skip_capture)]
+pub struct CallCountValidation<T> {
+    #[koruma(skip_capture)]
     #[allow(dead_code)]
     actual: Option<T>,
 }
@@ -243,7 +243,7 @@ static VALIDATION_CALLS: AtomicUsize = AtomicUsize::new(0);
 #[derive(GpuiForm, koruma::Koruma)]
 struct CountedForm {
     #[gpui_form(component(number_input))]
-    #[koruma(CallCountValidation::<_>::builder())]
+    #[koruma(CallCountValidation::<_>)]
     score: u32,
 }
 

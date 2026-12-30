@@ -5,7 +5,7 @@ use gpui_form_derive::GpuiForm;
 #[gpui_form(koruma, submit)]
 struct Signup {
     #[gpui_form(component(input))]
-    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
     username: String,
 }
 

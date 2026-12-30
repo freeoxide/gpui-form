@@ -16,7 +16,7 @@ use koruma_collection::collection::NonEmptyValidation;
 )]
 pub struct Address {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub city: String,
 
     #[gpui_form(component(input))]
@@ -34,7 +34,7 @@ impl std::str::FromStr for Address {
 #[derive(GpuiForm, koruma::Koruma)]
 struct Resident {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     name: String,
 
     #[gpui_form(component(nested))]
@@ -57,13 +57,13 @@ pub mod domain {
     )]
     pub struct Address {
         #[gpui_form(component(input))]
-        #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+        #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
         pub city: String,
     }
     #[derive(GpuiForm, koruma::Koruma)]
     pub struct Resident {
         #[gpui_form(component(input))]
-        #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+        #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
         pub name: String,
         #[gpui_form(component(nested))]
         #[koruma(nested)]

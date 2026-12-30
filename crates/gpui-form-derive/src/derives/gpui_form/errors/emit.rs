@@ -3,7 +3,7 @@ use quote::quote;
 use syn::Generics;
 
 use crate::derives::gpui_form::errors::FormErrorNames;
-use crate::derives::gpui_form::errors::slots::{FieldSlot, SlotRouting};
+use crate::derives::gpui_form::errors::slots::{FieldSlot, SlotLookup, SlotRouting};
 
 pub(super) fn error_map_tokens(
     names: &FormErrorNames,
@@ -35,22 +35,21 @@ pub(super) fn error_map_tokens(
 
 fn error_map_struct(names: &FormErrorNames, slots: &[FieldSlot]) -> TokenStream {
     let errors_ident = &names.errors;
-    let map_fields = slots
-        .iter()
-        .map(|s| {
-            let name = &s.name;
-            let inner = &s.slot_inner;
-            quote! { #name: Option<#inner> }
-        })
-        .collect::<Vec<_>>();
+    let koruma_error_ident = &names.koruma_error;
+    let stored_fields = slots.iter().filter_map(|s| {
+        let name = &s.name;
+        let inner = &s.slot_inner;
+        matches!(s.lookup, SlotLookup::Stored(_)).then(|| quote! { #name: Option<#inner>, })
+    });
 
     quote! {
         /// Per-form field-error map: koruma's typed per-field error structs
-        /// re-keyed by `<Name>FormPath`. One slot per non-skipped field;
+        /// re-keyed by `<Name>FormPath`. One accessor per validated field;
         /// `None` means the field passes all of its validators.
         #[derive(Clone, Debug, Default)]
         pub struct #errors_ident {
-            #(#map_fields),*
+            __koruma: ::core::option::Option<::gpui_form::core::SharedError<#koruma_error_ident>>,
+            #(#stored_fields)*
         }
     }
 }
@@ -58,14 +57,13 @@ fn error_map_struct(names: &FormErrorNames, slots: &[FieldSlot]) -> TokenStream 
 fn error_map_impl(names: &FormErrorNames, slots: &[FieldSlot]) -> TokenStream {
     let errors_ident = &names.errors;
     let koruma_error_ident = &names.koruma_error;
-    let from_koruma_fields = slots
-        .iter()
-        .map(|s| {
+    let stored_fields = slots.iter().filter_map(|s| match &s.lookup {
+        SlotLookup::Stored(populate) => {
             let name = &s.name;
-            let populate = &s.populate;
-            quote! { #name: #populate }
-        })
-        .collect::<Vec<_>>();
+            Some(quote! { #name: #populate, })
+        },
+        SlotLookup::Borrowed(_) => None,
+    });
     let map_is_empty_body = map_is_empty_body(slots);
     let map_accessors = slots.iter().map(typed_accessor).collect::<Vec<_>>();
     let nested_and_list_accessors: Vec<TokenStream> = slots
@@ -77,11 +75,21 @@ fn error_map_impl(names: &FormErrorNames, slots: &[FieldSlot]) -> TokenStream {
 
     quote! {
         impl #errors_ident {
-            /// Re-key a koruma validation error into the path-keyed map,
-            /// cloning only the failing fields' error structs.
-            pub fn from_koruma_errors(errors: &#koruma_error_ident) -> Self {
+            /// Re-key a koruma validation error, or an `Arc` of one, into the
+            /// path-keyed map.
+            pub fn from_koruma_errors(
+                errors: impl ::core::convert::Into<::std::sync::Arc<#koruma_error_ident>>,
+            ) -> Self {
+                Self::__from_shared(::gpui_form::core::SharedError::new(errors))
+            }
+
+            #[doc(hidden)]
+            pub fn __from_shared(
+                source: ::gpui_form::core::SharedError<#koruma_error_ident>,
+            ) -> Self {
                 Self {
-                    #(#from_koruma_fields),*
+                    #(#stored_fields)*
+                    __koruma: ::core::option::Option::Some(source),
                 }
             }
 
@@ -107,11 +115,15 @@ fn error_map_impl(names: &FormErrorNames, slots: &[FieldSlot]) -> TokenStream {
 
 fn map_is_empty_body(slots: &[FieldSlot]) -> TokenStream {
     if slots.is_empty() {
-        return quote! { true };
+        return quote! {
+            self.__koruma
+                .as_ref()
+                .is_none_or(|errors| ::koruma::ValidationError::is_empty(errors.get()))
+        };
     }
     let checks = slots.iter().map(|s| {
         let name = &s.name;
-        quote! { self.#name.is_none() }
+        quote! { self.#name().is_none() }
     });
     quote! { #(#checks)&&* }
 }
@@ -119,11 +131,18 @@ fn map_is_empty_body(slots: &[FieldSlot]) -> TokenStream {
 fn typed_accessor(slot: &FieldSlot) -> TokenStream {
     let name = &slot.name;
     let inner = &slot.slot_inner;
+    let body = match &slot.lookup {
+        SlotLookup::Borrowed(failing) => quote! {
+            let errors = self.__koruma.as_ref()?.get();
+            #failing
+        },
+        SlotLookup::Stored(_) => quote! { self.#name.as_ref() },
+    };
     quote! {
         /// Typed accessor for this field's koruma error struct
         /// (`None` when the field passes all of its validators).
         pub fn #name(&self) -> Option<&#inner> {
-            self.#name.as_ref()
+            #body
         }
     }
 }
@@ -165,13 +184,13 @@ fn error_for_arm(names: &FormErrorNames, slot: &FieldSlot) -> TokenStream {
     let variant = &slot.variant;
     let root_arm = quote! {
         [::gpui_form::core::PathSegment::Name(#name_str)] =>
-            self.#name.as_ref().map(#error_enum_ident::#variant),
+            self.#name().map(#error_enum_ident::#variant),
     };
     match slot.routing {
         SlotRouting::Exact => root_arm,
         SlotRouting::Prefix | SlotRouting::PrefixFlat => quote! {
             [::gpui_form::core::PathSegment::Name(#name_str), ..] =>
-                self.#name.as_ref().map(#error_enum_ident::#variant),
+                self.#name().map(#error_enum_ident::#variant),
         },
         SlotRouting::NestedList {
             has_element_validators,
@@ -183,7 +202,7 @@ fn error_for_arm(names: &FormErrorNames, slot: &FieldSlot) -> TokenStream {
                 ::gpui_form::core::PathSegment::Name(#name_str),
                 ::gpui_form::core::PathSegment::Index(index),
                 ..
-            ] => match self.#name.as_ref() {
+            ] => match self.#name() {
                 ::core::option::Option::Some(wrapper) => wrapper
                     .element_errors()
                     .iter()
@@ -206,7 +225,7 @@ fn nested_list_arm(
     let variant = &slot.variant;
     let element_check = has_element_validators.then(|| {
         quote! {
-            || slot.whole.as_ref().is_some_and(|whole| {
+            || slot.whole().is_some_and(|whole| {
                 whole
                     .element_errors()
                     .iter()
@@ -219,7 +238,7 @@ fn nested_list_arm(
             ::gpui_form::core::PathSegment::Name(#name_str),
             ::gpui_form::core::PathSegment::Index(index),
             ..
-        ] => match self.#name.as_ref() {
+        ] => match self.#name() {
             ::core::option::Option::Some(slot) => (
                 slot.items
                     .iter()
@@ -230,13 +249,9 @@ fn nested_list_arm(
             ::core::option::Option::None => ::core::option::Option::None,
         },
         [::gpui_form::core::PathSegment::Name(#name_str)] =>
-            match self.#name.as_ref() {
-                ::core::option::Option::Some(slot) if slot.whole.is_some() =>
-                    self.#name
-                        .as_ref()
-                        .map(#error_enum_ident::#variant),
-                _ => ::core::option::Option::None,
-            },
+            self.#name()
+                .filter(|slot| slot.whole.is_some())
+                .map(#error_enum_ident::#variant),
     }
 }
 
@@ -278,7 +293,7 @@ fn failing_push(names: &FormErrorNames, slot: &FieldSlot) -> TokenStream {
     let variant = &slot.variant;
     let root_ctor = slot.routing.root_ctor(name);
     quote! {
-        if let Some(field) = &self.#name {
+        if let Some(field) = self.#name() {
             failing.push((#path_ident::#root_ctor(), #error_enum_ident::#variant(field)));
         }
     }
@@ -377,7 +392,7 @@ fn holder_validate_impl(names: &FormErrorNames, generics: &Generics) -> TokenStr
             pub fn validate_fields(&self) -> #errors_ident {
                 match self.validate() {
                     Ok(()) => #errors_ident::default(),
-                    Err(errors) => #errors_ident::from_koruma_errors(&errors),
+                    Err(errors) => #errors_ident::from_koruma_errors(errors),
                 }
             }
         }

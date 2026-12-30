@@ -223,20 +223,14 @@ impl Render for AddressForm {
                                 let error = {
                                     validation_errors
                                         .as_ref()
-                                        .and_then(|e| {
-                                            let errs = e.city().all();
-                                            if errs.is_empty() {
-                                                None
-                                            } else {
-                                                Some(
-                                                    errs
-                                                        .iter()
-                                                        .map(|v| format!("{v:?}"))
-                                                        .collect::<Vec<_>>()
-                                                        .join("\n"),
-                                                )
-                                            }
+                                        .map(|e| {
+                                            e.city()
+                                                .all()
+                                                .map(|v| format!("{v:?}"))
+                                                .collect::<Vec<_>>()
+                                                .join("\n")
                                         })
+                                        .filter(|text| !text.is_empty())
                                 };
                                 let error_color = cx.theme().danger;
                                 move |_, _| {

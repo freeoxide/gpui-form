@@ -1,0 +1,11 @@
+error: fields marked `#[koruma(nested)]` cannot also use validators or `each(...)`
+  --> tests/ui/koruma_nested_with_validator_rejected.rs:13:22
+   |
+13 |     #[koruma(nested, koruma_collection::collection::NonEmptyValidation::<_>)]
+   |                      ^^^^^^^^^^^^^^^^^
+
+error: duplicate `nested`
+  --> tests/ui/koruma_nested_with_validator_rejected.rs:20:22
+   |
+20 |     #[koruma(nested, nested, koruma_collection::collection::NonEmptyValidation::<_>)]
+   |                      ^^^^^^

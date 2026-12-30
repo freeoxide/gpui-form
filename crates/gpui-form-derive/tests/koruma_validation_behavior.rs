@@ -3,14 +3,14 @@ use gpui_form_derive::GpuiForm;
 #[derive(GpuiForm, koruma::Koruma)]
 struct SeatsForm {
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(12))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(12))]
     seats: u32,
 }
 
 #[derive(GpuiForm, koruma::Koruma)]
 struct QuantityForm {
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::PositiveValidation::<_>::builder())]
+    #[koruma(koruma_collection::numeric::PositiveValidation::<_>)]
     quantity: u32,
 }
 
@@ -24,7 +24,7 @@ struct NameForm {
 #[derive(GpuiForm, koruma::Koruma)]
 struct CfgAttrForm {
     #[cfg_attr(all(), gpui_form(component(number_input)))]
-    #[cfg_attr(all(), koruma(koruma_collection::numeric::PositiveValidation::<_>::builder()))]
+    #[cfg_attr(all(), koruma(koruma_collection::numeric::PositiveValidation::<_>))]
     amount: u32,
 }
 

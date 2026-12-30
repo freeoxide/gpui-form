@@ -5,11 +5,11 @@ use koruma_collection::collection::NonEmptyValidation;
 #[derive(Clone, Debug, Default, GpuiForm, Eq, PartialEq, koruma::Koruma)]
 pub struct Contact {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub name: String,
 
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub email: String,
 }
 
@@ -38,8 +38,7 @@ struct OptionalTeam {
 #[gpui_form(koruma)]
 struct CappedTeam {
     #[gpui_form(component(list(item = nested)))]
-    #[koruma(nested)]
-    #[koruma(koruma_collection::collection::LenValidation::<_>::builder().min(2).max(10))]
+    #[koruma(nested, koruma_collection::collection::LenValidation::<_>.min(2).max(10))]
     contacts: Vec<Contact>,
 }
 
@@ -296,9 +295,7 @@ impl koruma_collection::collection::HasLen for NamedFormValueHolder {
 #[derive(GpuiForm)]
 struct NamedTeam {
     #[gpui_form(component(list(item = nested)))]
-    #[koruma(nested)]
-    #[koruma(each(koruma_collection::collection::LenValidation::<_>::builder().min(2).max(20)))]
-    #[koruma(each(koruma_collection::collection::NonEmptyValidation::<_>::builder()))]
+    #[koruma(nested, each(koruma_collection::collection::LenValidation::<_>.min(2).max(20)), each(koruma_collection::collection::NonEmptyValidation::<_>))]
     members: Vec<Named>,
 }
 

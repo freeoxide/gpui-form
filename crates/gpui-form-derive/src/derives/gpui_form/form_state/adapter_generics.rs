@@ -228,7 +228,6 @@ fn kept_param(
             });
             type_param.bounds = filtered;
             // why: Rust rejects generic parameter defaults on functions.
-            type_param.eq_token = None;
             type_param.default = None;
             inline_bounds.insert(
                 type_param.ident.to_string(),
@@ -340,7 +339,6 @@ pub(super) fn patch_adapter_generics(
             ident: param_ident.clone(),
             colon_token: None,
             bounds: syn::punctuated::Punctuated::new(),
-            eq_token: None,
             default: None,
         }));
 

@@ -85,7 +85,7 @@ pub enum UsState {
 #[display("{value}")]
 #[koruma(try_new, newtype)]
 pub struct RequestCode {
-    #[koruma(LenValidation::<_>::builder().min(2).max(8))]
+    #[koruma(LenValidation::<_>.min(2).max(8))]
     pub value: String,
 }
 
@@ -99,7 +99,7 @@ impl std::fmt::Display for RequestCodeKorumaValidationError {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct Address {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub city: String,
 
     #[gpui_form(component(input))]
@@ -111,7 +111,7 @@ pub struct Address {
 #[gpui_form(koruma(fluent), submit)]
 pub struct Signup {
     #[gpui_form(label = "Username", placeholder = "ada", component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub username: String,
 
     #[gpui_form(
@@ -120,11 +120,11 @@ pub struct Signup {
         component(input),
         required_if = newsletter
     )]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: Option<String>,
 
     #[gpui_form(label = "Age", component(number_input))]
-    #[koruma(RangeValidation::<_>::builder().min(1).max(130))]
+    #[koruma(RangeValidation::<_>.min(1).max(130))]
     pub age: Option<u32>,
 
     #[gpui_form(component(select(searchable)), default = Country::France)]
@@ -154,7 +154,7 @@ pub struct Signup {
     pub address: Address,
 
     #[gpui_form(component(list(item = input)))]
-    #[koruma(each(LenValidation::<_>::builder().min(2).max(32)))]
+    #[koruma(each(LenValidation::<_>.min(2).max(32)))]
     pub tags: Vec<String>,
 
     #[gpui_form(skip)]
@@ -208,7 +208,7 @@ impl SubmitAction<SignupFormValueHolder> for SignupSubmit {
 struct FormsDemo {
     form: SignupFormState,
     errors_shown: bool,
-    submission: SignupFormSubmission,
+    submission: SubmitTracker<SignupFormFieldErrors>,
     email_check: EmailCheck,
     email_check_generation: u64,
     fields: SignupFormFields,
@@ -609,7 +609,8 @@ impl FormsDemo {
             return;
         }
         if !self.form.is_valid() {
-            self.submission.finish(self.form.current().validate());
+            self.submission
+                .finish(submit_outcome(self.form.current().validate()));
             self.status = Some(t!("app.invalid").to_string().into());
             cx.notify();
             return;
@@ -621,7 +622,7 @@ impl FormsDemo {
                 .await;
             let result = SignupSubmit.submit(&holder).await;
             _ = this.update(cx, |this, cx| {
-                this.submission.finish(result.map(|_| ()));
+                this.submission.finish(submit_outcome(result));
                 if this.submission.is_submit_successful() {
                     this.form.sync_baseline();
                     this.status = Some(t!("app.saved").to_string().into());
@@ -732,11 +733,11 @@ impl FormsDemo {
         let errors = self.form.validation()?;
         let field_error = errors.error_for(field)?;
         if let SignupFormFieldError::Code(wrapper) = &field_error {
-            return localized_field_error(&wrapper.all(), locale, |v| match v {
-                SignupFormValueHolderCodeKorumaValidator::RequiredValidation(_) => {
+            return localized_field_error(wrapper.all(), locale, |v| match v {
+                SignupFormValueHolderCodeKorumaValidatorRef::RequiredValidation(_) => {
                     "validation.required"
                 },
-                SignupFormValueHolderCodeKorumaValidator::Inner(inner) => {
+                SignupFormValueHolderCodeKorumaValidatorRef::Inner(inner) => {
                     if inner.value().len_validation().is_some() {
                         "validation.len"
                     } else {
@@ -791,16 +792,14 @@ fn clearable_value<T: std::fmt::Debug>(slot: &Option<Option<T>>) -> Option<Strin
 }
 
 fn localized_field_error<E>(
-    errs: &[E],
+    errs: impl Iterator<Item = E>,
     locale: &str,
-    key_of: impl Fn(&E) -> &'static str,
+    key_of: impl Fn(E) -> &'static str,
 ) -> Option<String> {
-    (!errs.is_empty()).then(|| {
-        errs.iter()
-            .map(|v| t!(key_of(v), locale = locale).to_string())
-            .collect::<Vec<_>>()
-            .join("\n")
-    })
+    let messages: Vec<String> = errs
+        .map(|v| t!(key_of(v), locale = locale).to_string())
+        .collect();
+    (!messages.is_empty()).then(|| messages.join("\n"))
 }
 
 fn localized_issue_keys(keys: &[&'static str], locale: &str) -> String {
@@ -808,6 +807,14 @@ fn localized_issue_keys(keys: &[&'static str], locale: &str) -> String {
         .map(|key| t!(*key, locale = locale).to_string())
         .collect::<Vec<_>>()
         .join("\n")
+}
+
+fn submit_outcome<T>(
+    result: Result<T, SignupFormValueHolderKorumaValidationError>,
+) -> Result<(), SignupFormFieldErrors> {
+    result
+        .map(|_| ())
+        .map_err(SignupFormFieldErrors::from_koruma_errors)
 }
 
 impl Focusable for FormsDemo {
@@ -1005,29 +1012,29 @@ mod tests {
 #[cfg(test)]
 mod validation_locale_tests {
     use crate::SignupFormValueHolder;
-    use crate::SignupFormValueHolderUsernameKorumaValidator;
+    use crate::SignupFormValueHolderUsernameKorumaValidatorRef;
     use crate::localized_field_error;
 
     #[test]
     fn field_errors_render_in_french() {
         let err = SignupFormValueHolder::default().validate().err().unwrap();
-        let errs = err.username().all();
-        let rendered = localized_field_error(&errs, "fr-FR", |v| match v {
-            SignupFormValueHolderUsernameKorumaValidator::RequiredValidation(_) => {
+        let errs = err.username();
+        let rendered = localized_field_error(errs.all(), "fr-FR", |v| match v {
+            SignupFormValueHolderUsernameKorumaValidatorRef::RequiredValidation(_) => {
                 "validation.required"
             },
-            SignupFormValueHolderUsernameKorumaValidator::NonEmptyValidation(_) => {
+            SignupFormValueHolderUsernameKorumaValidatorRef::NonEmptyValidation(_) => {
                 "validation.non_empty"
             },
         })
         .unwrap();
         assert_eq!(rendered, "Ce champ est obligatoire.");
 
-        let rendered = localized_field_error(&errs, "zh-CN", |v| match v {
-            SignupFormValueHolderUsernameKorumaValidator::RequiredValidation(_) => {
+        let rendered = localized_field_error(errs.all(), "zh-CN", |v| match v {
+            SignupFormValueHolderUsernameKorumaValidatorRef::RequiredValidation(_) => {
                 "validation.required"
             },
-            SignupFormValueHolderUsernameKorumaValidator::NonEmptyValidation(_) => {
+            SignupFormValueHolderUsernameKorumaValidatorRef::NonEmptyValidation(_) => {
                 "validation.non_empty"
             },
         })
@@ -1040,7 +1047,7 @@ mod validation_locale_tests {
 mod newtype_locale_tests {
     use crate::RequestCode;
     use crate::SignupFormValueHolder;
-    use crate::SignupFormValueHolderCodeKorumaValidator;
+    use crate::SignupFormValueHolderCodeKorumaValidatorRef;
     use crate::localized_field_error;
 
     fn rendered_code_error(locale: &str) -> String {
@@ -1050,11 +1057,11 @@ mod newtype_locale_tests {
             ..Default::default()
         };
         let err = holder.validate().expect_err("short invite code must fail");
-        localized_field_error(&err.code().all(), locale, |v| match v {
-            SignupFormValueHolderCodeKorumaValidator::RequiredValidation(_) => {
+        localized_field_error(err.code().all(), locale, |v| match v {
+            SignupFormValueHolderCodeKorumaValidatorRef::RequiredValidation(_) => {
                 "validation.required"
             },
-            SignupFormValueHolderCodeKorumaValidator::Inner(inner) => {
+            SignupFormValueHolderCodeKorumaValidatorRef::Inner(inner) => {
                 if inner.value().len_validation().is_some() {
                     "validation.len"
                 } else {
@@ -1408,7 +1415,7 @@ mod submit_lifecycle_tests {
         tracker.finish(Err(failure));
         assert!(!tracker.is_submit_successful());
 
-        let last = tracker.last_error().expect("recorded failure");
+        let last = tracker.take_last_error().expect("recorded failure");
         let errors = SignupFormFieldErrors::from_koruma_errors(last);
         let paths = errors
             .failing_paths()

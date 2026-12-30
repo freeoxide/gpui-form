@@ -4,7 +4,7 @@ use quote::{format_ident, quote};
 use syn::Ident;
 
 use crate::derives::gpui_form::errors::FormErrorNames;
-use crate::derives::gpui_form::errors::slots::{FieldSlot, SlotRouting, non_empty_error_clone};
+use crate::derives::gpui_form::errors::slots::{FieldSlot, SlotRouting, failing_wrapper};
 use crate::derives::gpui_form::errors::validators::{
     element_key_checks, field_key_checks, mirrored_element_validators, mirrored_field_validators,
 };
@@ -27,7 +27,7 @@ pub(super) fn list_slot(
     let mut slot = FieldSlot::new(
         name,
         quote! { #wrapper_ident },
-        non_empty_error_clone(name),
+        failing_wrapper(name),
         list_issue_keys(field),
         SlotRouting::List {
             indexed: has_element_validators,
@@ -64,7 +64,7 @@ fn list_element_accessor(name: &Ident, element_error: &Ident) -> TokenStream {
         /// item failed its `each(...)` validators.
         pub fn #element_error_accessor(&self, index: usize)
             -> Option<&#element_error> {
-            self.#name.as_ref()?.element_errors().iter()
+            self.#name()?.element_errors().iter()
                 .find(|(failed_at, _)| *failed_at == index)
                 .map(|(_, error)| error)
         }
@@ -76,7 +76,7 @@ fn list_failing_push(names: &FormErrorNames, name: &Ident, variant: &Ident) -> T
     let error_enum_ident = &names.error_enum;
     let name_root_ctor = format_ident!("{}_root", name);
     quote! {
-        if let Some(field) = &self.#name {
+        if let Some(field) = self.#name() {
             for (failed_at, _) in field.element_errors() {
                 failing.push((
                     #path_ident::#name(*failed_at),

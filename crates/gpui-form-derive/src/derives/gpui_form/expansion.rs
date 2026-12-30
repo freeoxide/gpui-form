@@ -5,7 +5,6 @@ mod siblings;
 
 use darling::FromDeriveInput as _;
 use itertools::Itertools as _;
-use koruma_derive_core::{FieldInfo as KorumaFieldInfo, ParseFieldResult};
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use std::collections::HashMap;
@@ -21,6 +20,7 @@ use crate::derives::gpui_form::expansion::schema::{
 use crate::derives::gpui_form::expansion::siblings::resolve_sibling_references;
 use crate::derives::gpui_form::field_path::generate_field_path;
 use crate::derives::gpui_form::form_state::generate_form_state;
+use crate::derives::gpui_form::koruma::{FieldValidation, parse_field_validation};
 use crate::derives::gpui_form::schema_export::generate_schema_export;
 use crate::derives::gpui_form::structs::{
     ComponentField, ComponentFieldContent, ComponentStruct, FieldOptionality, GpuiFormOptions,
@@ -107,7 +107,7 @@ fn expand_field_form(
     };
     let has_skipped_fields = fields.iter().any(|field| field.skip());
 
-    let parsed_koruma_fields = parse_koruma_fields(derive_input)?;
+    let parsed_koruma_fields = parse_koruma_fields(derive_input, fields)?;
     let koruma_explicitly_enabled = parsed.koruma.is_some() || !parsed_koruma_fields.is_empty();
     let has_required_if_fields = fields
         .iter()
@@ -281,7 +281,8 @@ fn component_tokens(fields: &[ComponentField]) -> ComponentTokens {
 
 fn parse_koruma_fields(
     derive_input: &DeriveInput,
-) -> syn::Result<HashMap<String, KorumaFieldInfo>> {
+    form_fields: &[ComponentField],
+) -> syn::Result<HashMap<String, FieldValidation>> {
     let syn::Data::Struct(data_struct) = &derive_input.data else {
         return Ok(HashMap::new());
     };
@@ -291,10 +292,12 @@ fn parse_koruma_fields(
         .iter()
         .filter_map(|field| {
             let ident = field.ident.as_ref()?.to_string();
-            match koruma_derive_core::parse_field(field, 0) {
-                ParseFieldResult::Valid(info) => Some((ident, *info)),
-                ParseFieldResult::Skip => None,
-                ParseFieldResult::Error(err) => {
+            let is_nested_list = form_fields
+                .iter()
+                .any(|form_field| form_field.ident == field.ident && form_field.is_nested_list());
+            match parse_field_validation(field, is_nested_list) {
+                Ok(validation) => Some((ident, validation?)),
+                Err(err) => {
                     errors.push(err);
                     None
                 },
@@ -316,23 +319,22 @@ fn combine_errors(errors: Vec<syn::Error>) -> syn::Result<()> {
 }
 
 fn koruma_validator_names(
-    parsed_koruma_fields: &HashMap<String, KorumaFieldInfo>,
+    parsed_koruma_fields: &HashMap<String, FieldValidation>,
 ) -> HashMap<String, Vec<String>> {
     parsed_koruma_fields
         .iter()
         .map(|(name, info)| {
             let mut validator_names: Vec<String> = info
-                .validation
                 .field_validators
                 .iter()
-                .map(|v| v.name().to_string())
+                .map(|v| v.validator().name().to_string())
                 .collect();
 
-            if info.is_newtype() {
+            if info.is_newtype {
                 validator_names.push("NewtypeValidation".to_string());
             }
 
-            if info.is_nested() {
+            if info.is_nested {
                 validator_names.push("NestedValidation".to_string());
             }
 

@@ -735,7 +735,7 @@ mod gpui_form_tests {
             #[derive(GpuiForm)]
             struct FieldAttr {
                 #[gpui_form(component(number_input))]
-                #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(9))]
+                #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(9))]
                 seats: u32,
             }
         });
@@ -825,7 +825,7 @@ mod gpui_form_tests {
             #[gpui_form(submit)]
             struct F {
                 #[gpui_form(component(number_input))]
-                #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(9))]
+                #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(9))]
                 seats: u32,
             }
         });
@@ -884,7 +884,7 @@ mod gpui_form_tests {
             #[derive(GpuiForm)]
             struct FieldAttr {
                 #[gpui_form(component(number_input))]
-                #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(9))]
+                #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(9))]
                 seats: u32,
             }
         });
@@ -904,7 +904,7 @@ mod gpui_form_tests {
             #[derive(GpuiForm)]
             struct G<T> {
                 #[gpui_form(component(number_input))]
-                #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(9))]
+                #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(9))]
                 seats: Option<T>,
             }
         });
@@ -1030,7 +1030,7 @@ mod gpui_form_tests {
         );
         assert!(
             compact.contains(
-                "FormFormRequiredIfValidation::<Option<_>>::builder()\
+                "FormFormRequiredIfValidation::<Option<_>>\
                  .when(::core::clone::Clone::clone(&self.subscribe))"
             ),
             "the holder attr desugars to the validator builder closing over \
@@ -1285,7 +1285,7 @@ mod gpui_form_tests {
             #[derive(GpuiForm, koruma::Koruma)]
             struct Tags {
                 #[gpui_form(component(list(item = input)))]
-                #[koruma(each(koruma_collection::collection::LenValidation::<_>::builder().min(2).max(20)))]
+                #[koruma(each(koruma_collection::collection::LenValidation::<_>.min(2).max(20)))]
                 tags: Vec<String>,
             }
         };
@@ -1299,7 +1299,9 @@ mod gpui_form_tests {
         let compact = compact_tokens(&expanded.to_string());
 
         assert!(
-            compact.contains("#[koruma(each(koruma_collection::collection::LenValidation::<_>::builder().min(2).max(20)))]"),
+            compact.contains(
+                "#[koruma(each(koruma_collection::collection::LenValidation::<_>.min(2).max(20)))]"
+            ),
             "element validators mirror onto list holder fields inside each(..): {compact}"
         );
         assert!(

@@ -5,6 +5,12 @@ fn malformed_koruma_attr_is_rejected() {
 }
 
 #[test]
+fn koruma_nested_marker_conflicts_are_rejected() {
+    let tests = trybuild::TestCases::new();
+    tests.compile_fail("tests/ui/koruma_nested_with_validator_rejected.rs");
+}
+
+#[test]
 fn gpui_form_reports_invalid_custom_component_arguments() {
     let tests = trybuild::TestCases::new();
     tests.compile_fail("tests/ui/custom_component_*.rs");

@@ -5,7 +5,7 @@ use koruma_collection::collection::{LenValidation, NonEmptyValidation};
 #[derive(Clone, Debug, Default, GpuiForm, koruma::Koruma)]
 pub struct Address {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub city: String,
 
     #[gpui_form(component(input))]
@@ -15,11 +15,11 @@ pub struct Address {
 #[derive(Clone, Debug, Default, GpuiForm, koruma::Koruma)]
 pub struct PostEditor {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub title: String,
 
     #[gpui_form(component(list(item = input)))]
-    #[koruma(each(LenValidation::<_>::builder().min(2).max(32)))]
+    #[koruma(each(LenValidation::<_>.min(2).max(32)))]
     pub tags: Vec<String>,
 
     #[gpui_form(component(nested))]

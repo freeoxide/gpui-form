@@ -2,6 +2,9 @@
 //! error-map trait, the snapshot-compared [`ValidationCache`] outcome cache,
 //! and the [`required_when`] conditional-required predicate.
 
+use std::fmt;
+use std::sync::Arc;
+
 use crate::FieldPath;
 
 /// Form-agnostic view of a per-form field-error map, implemented by the
@@ -67,10 +70,100 @@ impl<H, O> Default for ValidationCache<H, O> {
     }
 }
 
+/// Cheaply cloned handle to a validation error or to one part of it. Generated
+/// error maps hold one, because koruma's error types are not `Clone`.
+#[doc(hidden)]
+pub struct SharedError<E>(ErrorSource<E>);
+
+enum ErrorSource<E> {
+    Whole(Arc<E>),
+    Part(Arc<dyn ErrorPart<E> + Send + Sync>),
+}
+
+trait ErrorPart<E> {
+    fn part(&self) -> &E;
+}
+
+struct SelectedPart<W, E> {
+    whole: SharedError<W>,
+    select: fn(&W) -> Option<&E>,
+}
+
+impl<W, E> ErrorPart<E> for SelectedPart<W, E> {
+    fn part(&self) -> &E {
+        (self.select)(self.whole.get()).expect("the part was present when it was selected")
+    }
+}
+
+impl<E> SharedError<E> {
+    pub fn new(error: impl Into<Arc<E>>) -> Self {
+        Self(ErrorSource::Whole(error.into()))
+    }
+
+    pub fn get(&self) -> &E {
+        match &self.0 {
+            ErrorSource::Whole(error) => error,
+            ErrorSource::Part(part) => part.part(),
+        }
+    }
+
+    /// Handle to the part `select` returns, which must depend only on its
+    /// argument.
+    pub fn select<P>(&self, select: fn(&E) -> Option<&P>) -> Option<SharedError<P>>
+    where
+        E: Send + Sync + 'static,
+        P: 'static,
+    {
+        select(self.get())?;
+        Some(SharedError(ErrorSource::Part(Arc::new(SelectedPart {
+            whole: self.clone(),
+            select,
+        }))))
+    }
+}
+
+impl<E> Clone for SharedError<E> {
+    fn clone(&self) -> Self {
+        Self(match &self.0 {
+            ErrorSource::Whole(error) => ErrorSource::Whole(Arc::clone(error)),
+            ErrorSource::Part(part) => ErrorSource::Part(Arc::clone(part)),
+        })
+    }
+}
+
+impl<E: fmt::Debug> fmt::Debug for SharedError<E> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.get().fmt(f)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::PathSegment;
+
+    #[derive(Debug)]
+    struct Whole {
+        part: Option<String>,
+    }
+
+    #[test]
+    fn shared_error_selects_parts_that_outlive_the_whole_handle() {
+        let whole = SharedError::new(Whole {
+            part: Some("city".to_string()),
+        });
+        let part = whole
+            .select(|whole| whole.part.as_ref())
+            .expect("the part is present");
+        drop(whole);
+        let copy = part.clone();
+        drop(part);
+        assert_eq!(copy.get(), "city");
+        assert_eq!(format!("{copy:?}"), "\"city\"");
+
+        let empty = SharedError::new(Whole { part: None });
+        assert!(empty.select(|whole| whole.part.as_ref()).is_none());
+    }
 
     #[test]
     fn required_when_truth_table_passes_everything_but_required_and_absent() {

@@ -542,20 +542,14 @@ impl Render for UserForm {
                                 let error = {
                                     validation_errors
                                         .as_ref()
-                                        .and_then(|e| {
-                                            let errs = e.username().all();
-                                            if errs.is_empty() {
-                                                None
-                                            } else {
-                                                Some(
-                                                    errs
-                                                        .iter()
-                                                        .map(|v| format!("{v:?}"))
-                                                        .collect::<Vec<_>>()
-                                                        .join("\n"),
-                                                )
-                                            }
+                                        .map(|e| {
+                                            e.username()
+                                                .all()
+                                                .map(|v| format!("{v:?}"))
+                                                .collect::<Vec<_>>()
+                                                .join("\n")
                                         })
+                                        .filter(|text| !text.is_empty())
                                 };
                                 let error_color = cx.theme().danger;
                                 move |_, _| {
@@ -594,20 +588,14 @@ impl Render for UserForm {
                                 let error = {
                                     validation_errors
                                         .as_ref()
-                                        .and_then(|e| {
-                                            let errs = e.email().all();
-                                            if errs.is_empty() {
-                                                None
-                                            } else {
-                                                Some(
-                                                    errs
-                                                        .iter()
-                                                        .map(|v| format!("{v:?}"))
-                                                        .collect::<Vec<_>>()
-                                                        .join("\n"),
-                                                )
-                                            }
+                                        .map(|e| {
+                                            e.email()
+                                                .all()
+                                                .map(|v| format!("{v:?}"))
+                                                .collect::<Vec<_>>()
+                                                .join("\n")
                                         })
+                                        .filter(|text| !text.is_empty())
                                 };
                                 let error_color = cx.theme().danger;
                                 move |_, _| {
@@ -655,20 +643,14 @@ impl Render for UserForm {
                                 let error = {
                                     validation_errors
                                         .as_ref()
-                                        .and_then(|e| {
-                                            let errs = e.age().all();
-                                            if errs.is_empty() {
-                                                None
-                                            } else {
-                                                Some(
-                                                    errs
-                                                        .iter()
-                                                        .map(|v| format!("{v:?}"))
-                                                        .collect::<Vec<_>>()
-                                                        .join("\n"),
-                                                )
-                                            }
+                                        .map(|e| {
+                                            e.age()
+                                                .all()
+                                                .map(|v| format!("{v:?}"))
+                                                .collect::<Vec<_>>()
+                                                .join("\n")
                                         })
+                                        .filter(|text| !text.is_empty())
                                 };
                                 let error_color = cx.theme().danger;
                                 move |_, _| {
@@ -715,20 +697,14 @@ impl Render for UserForm {
                                 let error = {
                                     validation_errors
                                         .as_ref()
-                                        .and_then(|e| {
-                                            let errs = e.balance().all();
-                                            if errs.is_empty() {
-                                                None
-                                            } else {
-                                                Some(
-                                                    errs
-                                                        .iter()
-                                                        .map(|v| format!("{v:?}"))
-                                                        .collect::<Vec<_>>()
-                                                        .join("\n"),
-                                                )
-                                            }
+                                        .map(|e| {
+                                            e.balance()
+                                                .all()
+                                                .map(|v| format!("{v:?}"))
+                                                .collect::<Vec<_>>()
+                                                .join("\n")
                                         })
+                                        .filter(|text| !text.is_empty())
                                 };
                                 let error_color = cx.theme().danger;
                                 move |_, _| {
@@ -775,20 +751,14 @@ impl Render for UserForm {
                                 let error = {
                                     validation_errors
                                         .as_ref()
-                                        .and_then(|e| {
-                                            let errs = e.debt().all();
-                                            if errs.is_empty() {
-                                                None
-                                            } else {
-                                                Some(
-                                                    errs
-                                                        .iter()
-                                                        .map(|v| format!("{v:?}"))
-                                                        .collect::<Vec<_>>()
-                                                        .join("\n"),
-                                                )
-                                            }
+                                        .map(|e| {
+                                            e.debt()
+                                                .all()
+                                                .map(|v| format!("{v:?}"))
+                                                .collect::<Vec<_>>()
+                                                .join("\n")
                                         })
+                                        .filter(|text| !text.is_empty())
                                 };
                                 let error_color = cx.theme().danger;
                                 move |_, _| {

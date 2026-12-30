@@ -413,7 +413,7 @@ fields).
 
 `value_holder.rs` emits the validator once per form — a `#[koruma::validator]`
 struct shaped like `RequiredValidation` plus a captured `when: bool` — and
-mirrors `#validator::<Option<_>>::builder().when(<sibling expr>)` onto the
+mirrors `#validator::<Option<_>>.when(<sibling expr>)` onto the
 holder field, where koruma's own generated `validate()` constructs it with
 the sibling's live value. The `Validate` impl delegates to
 `::gpui_form::core::required_when` (single source of truth in core), the
@@ -454,7 +454,7 @@ koruma is already enabled on the struct (struct-level or field attrs,
 mirroring how `required_if` forces its path — except phone does *not* force
 enablement, so koruma-less forms gain no validator and keep metadata/entity
 behaviour). `value_holder.rs` then emits ONE
-`<Name>FormPhoneCountryValidation<T>` per form (bon `maybe_country` setter,
+`<Name>FormPhoneCountryValidation<T>` per form (`maybe_country` setter,
 dual `Validate<T>` / `Validate<Option<T>>` impls delegating to
 `::gpui_form::phone::validate_phone_number_for_optional_country`, so the
 `validate_fields().is_empty() == validate().is_ok()` invariant survives —
@@ -479,11 +479,13 @@ instead of emitting an uncompilable mirror.
 
 ### Nested-list validation (`list(item = nested)`, backlog #3 follow-up)
 
-Koruma 0.9 has no `each(nested)`: `nested` is a standalone modifier, an
+Koruma has no `each(nested)`: `nested` is a standalone modifier, an
 `is_nested` field short-circuits to `self.<field>.validate()` (a compile
 error on `Vec<Holder>`), and `each(...)` cannot recurse. So the derive
 **synthesises** validation instead of mirroring: raw `#[koruma(nested)]` is
-stripped from Vec list holder fields, and `value_holder.rs` emits (once per
+stripped from Vec list holder fields (`koruma.rs` also splits it off before
+parsing, because koruma rejects `nested` next to validators), and
+`value_holder.rs` emits (once per
 form with such a field) `<Name>FormNestedListValidation` — a
 `#[koruma::validator]` generic over the whole `Vec<H>` (koruma's `::<_>`
 substitution binds `_` to the full field type) whose `Validate` impl is
@@ -511,17 +513,19 @@ validators on the same field keep the existing element-error accessor.
 `#[derive(Koruma)]` on the holder (NOT `koruma_options.is_some()`, which
 would silently drop field-attr-only koruma forms). It emits:
 
-- `<Name>FormFieldErrors`: one private `Option<..>` slot per koruma-
-  participating non-skipped field. Koruma only generates a top-level error
+- `<Name>FormFieldErrors`: one accessor per koruma-participating non-skipped
+  field. Koruma only generates a top-level error
   getter for holder fields that carry koruma attrs, so the emitter filters on
   the exact predicate `value_holder.rs` uses to mirror attrs
   (synthetic-required OR field validators OR element validators OR newtype).
-  Slots hold owned clones of koruma error structs.
+  Koruma's error structs are not `Clone`, so the map holds one
+  `gpui_form::core::SharedError` handle (an `Arc`) and the accessors borrow
+  from it. Only nested-list slots store their own per-item maps.
 - `<Name>FormFieldError<'a>`: a borrowing enum, one variant per participating
   field, with `path()` and `issue_keys()` (the failed field-level validators'
   `validation.*` keys, mirrored from the holder's koruma attr list — the same
-  getter-name computation koruma uses, snake of the last path segment with a
-  full-path fallback on collisions). A single uniform `all()` method is NOT
+  getter-name computation koruma uses, the validator's label or the snake case
+  of its last path segment). A single uniform `all()` method is NOT
   emitted: the per-field koruma validator enums are distinct types, so a
   per-variant return type cannot exist on one method; koruma's `all()`
   stays reachable through the variant payloads.
@@ -559,12 +563,12 @@ The derive layer:
 
 - reads normalized validator metadata from `koruma-derive-core`
 - propagates malformed `#[koruma(...)]` failures as compile errors:
-  `ParseFieldResult::Error` values are collected in `expansion.rs`, combined
+  `parse_field` errors are collected in `expansion.rs`, combined
   into one `syn::Error`, and emitted via `to_compile_error()` before any
   holder is generated (a malformed attr must never silently drop the field's
   validators)
 - mirrors validators into the holder type
-- preserves shorthand and builder-chain validator forms
+- preserves labels, `full(...)`/`unwrapped(...)` targets and setter chains
 - injects required-value behavior where holder optionality would otherwise lose
   source-model required semantics
 - gates the exported metadata on the same flag: `expansion.rs` records

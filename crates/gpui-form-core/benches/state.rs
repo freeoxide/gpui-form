@@ -11,23 +11,23 @@ use gpui_form_derive::GpuiForm;
 #[gpui_form(koruma)]
 struct StateBenchForm {
     #[gpui_form(component(input))]
-    #[koruma(koruma_collection::collection::LenValidation::<_>::builder().min(2).max(64))]
+    #[koruma(koruma_collection::collection::LenValidation::<_>.min(2).max(64))]
     username: String,
 
     #[gpui_form(component(input))]
-    #[koruma(koruma_collection::format::EmailValidation::<_>::builder())]
+    #[koruma(koruma_collection::format::EmailValidation::<_>)]
     email: Option<String>,
 
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(130))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(130))]
     age: u32,
 
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(0.0).max(1_000_000.0))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(0.0).max(1_000_000.0))]
     balance: f64,
 
     #[gpui_form(component(input))]
-    #[koruma(koruma_collection::collection::LenValidation::<_>::builder().min(8).max(128))]
+    #[koruma(koruma_collection::collection::LenValidation::<_>.min(8).max(128))]
     passphrase: String,
 
     #[gpui_form(component(input))]
@@ -40,11 +40,11 @@ struct StateBenchForm {
     notifications: bool,
 
     #[gpui_form(component(input))]
-    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
     backup_contact: String,
 
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(10_000).max(99_999))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(10_000).max(99_999))]
     postal_code: u32,
 }
 

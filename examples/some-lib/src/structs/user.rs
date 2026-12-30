@@ -49,9 +49,9 @@ pub struct User {
         component(input)
     )]
     #[koruma(
-        NonEmptyValidation::<_>::builder(),
-        PrefixValidation::<_>::builder().prefix("Xx"),
-        SuffixValidation::<_>::builder().suffix("xX")
+        NonEmptyValidation::<_>,
+        PrefixValidation::<_>.prefix("Xx"),
+        SuffixValidation::<_>.suffix("xX")
     )]
     pub username: String,
 
@@ -64,19 +64,19 @@ pub struct User {
         default = "test@example.com",
         required_if = subscribe_newsletter
     )]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     pub email: String,
 
     #[gpui_form(section = "Financial", component(number_input))]
-    #[koruma(RangeValidation::<_>::builder().min(18).max(167))]
+    #[koruma(RangeValidation::<_>.min(18).max(167))]
     pub age: Option<u32>,
 
     #[gpui_form(section = "Financial", component(number_input(as = f64)), default = 67)]
-    #[koruma(PositiveValidation::<_>::builder())]
+    #[koruma(PositiveValidation::<_>)]
     pub balance: ::rust_decimal::Decimal,
 
     #[gpui_form(section = "Financial", component(number_input(as = f64)))]
-    #[koruma(NegativeValidation::<_>::builder())]
+    #[koruma(NegativeValidation::<_>)]
     pub debt: ::rust_decimal::Decimal,
 
     #[gpui_form(component(checkbox))]

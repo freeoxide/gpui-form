@@ -16,8 +16,8 @@ export interface Signup {
 export const rules = {
   "username.required": { field: "username", line: "pub username: String,", message: "required" },
   "email.required": { field: "email", line: "required_if = newsletter", message: "required" },
-  "email.email": { field: "email", line: "EmailValidation::<_>::builder()", message: "email" },
-  "age.range": { field: "age", line: "RangeValidation::<_>::builder().min(1).max(130)", message: "range" },
+  "email.email": { field: "email", line: "EmailValidation::<_>", message: "email" },
+  "age.range": { field: "age", line: "RangeValidation::<_>.min(1).max(130)", message: "range" },
   "code.required": { field: "code", line: "pub code: RequestCode,", message: "required" },
   "code.len": { field: "code", line: "#[koruma(newtype)]", message: "len" },
   "address.required": { field: "address", line: "#[koruma(nested)]", message: "required" },

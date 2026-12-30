@@ -724,7 +724,7 @@ fn phone_validator_builder_tokens(
             if let Some(default) = sibling_default {
                 let default_country = default.clone();
                 quote! {
-                    #validator::<_>::builder()
+                    #validator::<_>
                         .reject_blank(#reject_blank)
                         .maybe_country({
                             match self.#field.as_ref() {
@@ -747,7 +747,7 @@ fn phone_validator_builder_tokens(
                 }
             } else {
                 quote! {
-                    #validator::<_>::builder()
+                    #validator::<_>
                         .reject_blank(#reject_blank)
                         .maybe_country(
                             self.#field
@@ -768,7 +768,7 @@ fn phone_validator_builder_tokens(
             sibling_wrapped: false,
             ..
         } => quote! {
-            #validator::<_>::builder()
+            #validator::<_>
                 .reject_blank(#reject_blank)
                 .maybe_country(::core::option::Option::Some(
                     ::gpui_form::phone::PhoneCountry::phone_country_id(&self.#field)
@@ -776,13 +776,13 @@ fn phone_validator_builder_tokens(
                 .label(::gpui_form::phone::PhoneCountry::phone_country_label(&self.#field))
         },
         PhoneCountryRule::StaticRegion { region, .. } => quote! {
-            #validator::<_>::builder()
+            #validator::<_>
                 .reject_blank(#reject_blank)
                 .maybe_country(::gpui_form::phone::parse_phone_country_code(#region))
                 .label(::std::string::String::from(#region))
         },
         PhoneCountryRule::Global { .. } => quote! {
-            #validator::<_>::builder()
+            #validator::<_>
                 .reject_blank(#reject_blank)
                 .maybe_country(::core::option::Option::None)
                 .label(::std::string::String::new())
@@ -808,7 +808,7 @@ fn generate_phone_country_validator(validator: &syn::Ident) -> TokenStream {
             reject_blank: bool,
             /// Presence-only slot; never captured — the validated value
             /// arrives as `validate`'s argument.
-            #[koruma(value, skip_capture)]
+            #[koruma(skip_capture)]
             actual: ::core::option::Option<T>,
         }
 
@@ -902,7 +902,7 @@ fn generate_required_if_validator(validator: &syn::Ident) -> TokenStream {
             /// Whether the controlling sibling field makes the value required (captured per validation run).
             when: bool,
             /// Presence-only slot; never captured — the validated value arrives as `validate`'s argument.
-            #[koruma(value, skip_capture)]
+            #[koruma(skip_capture)]
             actual: ::core::option::Option<T>,
         }
 
@@ -949,7 +949,7 @@ fn generate_koruma_i18n_impl(
                 .field_validators
                 .iter()
                 .chain(f.validation.element_validators.iter())
-                .map(|v| v.name().to_string())
+                .map(|v| v.validator().name().to_string())
         })
         .collect();
     if fields.iter().any(|f| f.needs_required_validation()) {

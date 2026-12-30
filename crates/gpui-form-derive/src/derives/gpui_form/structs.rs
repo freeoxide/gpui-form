@@ -1,9 +1,10 @@
 use darling::{Error as DarlingError, FromField, FromMeta};
-use gpui_form_codegen::components::Components;
-use koruma_derive_core::ValidationInfo;
+use gpui_form_codegen::components::{Components, ListItemSpec};
 use proc_macro2::TokenStream;
 use quote::{ToTokens as _, quote};
 use syn::{Expr, Ident, Lit, Type, TypePath};
+
+use crate::derives::gpui_form::koruma::FieldValidation;
 
 #[derive(Clone, Debug)]
 pub struct TypeOverride(pub Type);
@@ -12,6 +13,7 @@ impl FromMeta for TypeOverride {
     fn from_expr(expr: &Expr) -> darling::Result<Self> {
         match expr {
             Expr::Path(expr_path) => Ok(TypeOverride(Type::Path(TypePath {
+                attrs: expr_path.attrs.clone(),
                 qself: expr_path.qself.clone(),
                 path: expr_path.path.clone(),
             }))),
@@ -109,7 +111,7 @@ pub struct FieldOptionality {
     pub inner_type: Type,
     pub was_optional: bool,
     pub wrap_in_option: bool,
-    pub validation: ValidationInfo,
+    pub validation: FieldValidation,
     pub default_expr: Option<Expr>,
     pub override_type: Option<Type>,
     pub into_expr: Option<Expr>,
@@ -416,6 +418,9 @@ impl FromMeta for SerdeFieldAttrs {
                     }
                     return Err(serde_rejected_key_error(&key));
                 },
+                darling::ast::NestedMeta::NameValueInvalidExpr(nv) => {
+                    return Err(nv.error.clone());
+                },
                 darling::ast::NestedMeta::Lit(lit) => {
                     return Err(DarlingError::custom(
                         "`#[gpui_form(serde(...))]` expects named serde keys",
@@ -465,6 +470,7 @@ fn serde_struct_segment(
             serde_struct_directional_segment(list, "bound", "bound", seen)
         },
         darling::ast::NestedMeta::Meta(meta) => Err(serde_struct_key_error(meta.path())),
+        darling::ast::NestedMeta::NameValueInvalidExpr(nv) => Err(nv.error.clone()),
         darling::ast::NestedMeta::Lit(lit) => Err(DarlingError::custom(
             "struct-level `#[gpui_form(serde(...))]` expects `rename_all`, `deny_unknown_fields` or `bound`",
         )
@@ -763,6 +769,10 @@ impl ComponentField {
 
     pub fn is_list(&self) -> bool {
         matches!(self.component, Some(Components::List(_)))
+    }
+
+    pub fn is_nested_list(&self) -> bool {
+        matches!(&self.component, Some(Components::List(opts)) if opts.item == ListItemSpec::Nested)
     }
 }
 

@@ -37,7 +37,7 @@ test("every rule points at one line", () => {
 });
 
 test("the invite code keeps the bounds the page checks", () => {
-  expect(main).toContain("#[koruma(LenValidation::<_>::builder().min(2).max(8))]\n    pub value: String,");
+  expect(main).toContain("#[koruma(LenValidation::<_>.min(2).max(8))]\n    pub value: String,");
 });
 
 test("the strings come from all three locale files", async () => {

@@ -4,7 +4,7 @@ use gpui_form_derive::GpuiForm;
 #[derive(GpuiForm, koruma::Koruma)]
 struct SeatsForm {
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(12))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(12))]
     seats: u32,
 }
 
@@ -20,7 +20,7 @@ struct NameForm {
 )]
 #[koruma(newtype)]
 pub struct RequestCode {
-    #[koruma(koruma_collection::collection::LenValidation::<_>::builder().min(2).max(8))]
+    #[koruma(koruma_collection::collection::LenValidation::<_>.min(2).max(8))]
     pub value: String,
 }
 
@@ -45,7 +45,7 @@ struct CodeForm {
 )]
 #[koruma(newtype)]
 pub struct Ticket {
-    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
     pub id: String,
 }
 
@@ -269,7 +269,7 @@ fn newtype_with_required_if_validates_both_layers() {
 )]
 #[koruma(newtype)]
 pub struct PhoneCode {
-    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>::builder())]
+    #[koruma(koruma_collection::collection::NonEmptyValidation::<_>)]
     pub value: String,
 }
 
@@ -324,5 +324,89 @@ fn newtype_with_phone_input_validates_both_layers() {
     assert!(
         absent.validate().is_ok(),
         "optional newtype phone may be absent"
+    );
+}
+
+#[derive(GpuiForm, koruma::Koruma)]
+struct LabeledForm {
+    #[gpui_form(component(input))]
+    #[koruma(
+        at_least = koruma_collection::collection::LenValidation::<_>.min(2).max(100),
+        at_most = koruma_collection::collection::LenValidation::<_>.min(0).max(5)
+    )]
+    code: String,
+
+    #[gpui_form(component(input))]
+    #[koruma(full(koruma_collection::general::RequiredValidation::<_>))]
+    nickname: Option<String>,
+}
+
+fn labeled(code: &str, nickname: Option<&str>) -> LabeledFormFormValueHolder {
+    LabeledFormFormValueHolder {
+        code: Some(code.to_string()),
+        nickname: nickname.map(str::to_string),
+    }
+}
+
+#[test]
+fn labeled_validators_of_the_same_kind_fail_independently() {
+    let short = labeled("a", Some("ada")).validate_fields();
+    let code = short.code().expect("the short code fails");
+    assert!(code.at_least().is_some());
+    assert!(code.at_most().is_none());
+    assert_eq!(
+        short
+            .error_for(&LabeledFormFormPath::code())
+            .expect("the short code routes")
+            .issue_keys(),
+        vec!["validation.len"]
+    );
+
+    let long = labeled("abcdefg", Some("ada")).validate_fields();
+    let code = long.code().expect("the long code fails");
+    assert!(code.at_least().is_none());
+    assert!(code.at_most().is_some());
+
+    assert!(labeled("abc", Some("ada")).validate_fields().is_empty());
+}
+
+#[test]
+fn full_target_reaches_the_mirrored_optional_field() {
+    let errors = labeled("abc", None).validate_fields();
+    assert_eq!(
+        errors
+            .error_for(&LabeledFormFormPath::nickname())
+            .expect("the missing nickname fails")
+            .issue_keys(),
+        vec!["validation.required"]
+    );
+}
+
+#[test]
+fn error_map_is_cloneable_and_crosses_threads() {
+    let errors = labeled("a", None).validate_fields();
+    let copy = errors.clone();
+    let paths = std::thread::spawn(move || copy.failing_paths().len())
+        .join()
+        .expect("the thread reads the map");
+    assert_eq!(paths, errors.failing_paths().len());
+}
+
+#[test]
+fn from_koruma_errors_accepts_owned_and_shared_errors() {
+    let error = labeled("a", None)
+        .validate()
+        .expect_err("both fields are invalid");
+    let shared = std::sync::Arc::new(error);
+    let errors = LabeledFormFormFieldErrors::from_koruma_errors(shared.clone());
+    assert_eq!(errors.failing_paths().len(), 2);
+    drop(errors);
+
+    let owned = std::sync::Arc::into_inner(shared).expect("the map released its handle");
+    assert_eq!(
+        LabeledFormFormFieldErrors::from_koruma_errors(owned)
+            .failing_paths()
+            .len(),
+        2
     );
 }

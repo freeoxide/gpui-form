@@ -664,30 +664,27 @@ pub fn generate_description_fn_tokens(
                 validation_errors
                     .as_ref()
                     .and_then(|e| e.#field_name_ident())
-                    .map(|inner_error| inner_error.all())
-                    .filter(|errs| !errs.is_empty())
-                    .map(|errs| {
-                        errs.iter()
+                    .map(|inner_error| {
+                        inner_error
+                            .all()
                             .map(|v| #conversion_tokens)
                             .collect::<Vec<_>>()
                             .join("\n")
                     })
+                    .filter(|text| !text.is_empty())
             }
         } else {
             quote! {{
-                validation_errors.as_ref().and_then(|e| {
-                    let errs = e.#field_name_ident().all();
-                    if errs.is_empty() {
-                        None
-                    } else {
-                        Some(
-                            errs.iter()
-                                .map(|v| #conversion_tokens)
-                                .collect::<Vec<_>>()
-                            .join("\n"),
-                        )
-                    }
-                })
+                validation_errors
+                    .as_ref()
+                    .map(|e| {
+                        e.#field_name_ident()
+                            .all()
+                            .map(|v| #conversion_tokens)
+                            .collect::<Vec<_>>()
+                            .join("\n")
+                    })
+                    .filter(|text| !text.is_empty())
             }}
         }
     } else {
@@ -1037,7 +1034,7 @@ mod tests {
         let compact = compact(&generate_description_fn_tokens(&field, &SHAPE).to_string());
 
         assert!(
-            compact.contains("leterrs=e.index().all();"),
+            compact.contains("validation_errors.as_ref().map(|e|{e.index().all().map(|v|"),
             "non-optional newtype errors should keep direct .all() access: {compact}"
         );
         assert!(
@@ -1061,7 +1058,7 @@ mod tests {
 
         assert!(
             compact.contains(
-                "validation_errors.as_ref().and_then(|e|e.age()).map(|inner_error|inner_error.all()).filter(|errs|!errs.is_empty()).map(|errs|{"
+                "validation_errors.as_ref().and_then(|e|e.age()).map(|inner_error|{inner_error.all().map(|v|"
             ),
             "optional newtype errors should map/filter the inner errors before rendering: {compact}"
         );
@@ -1082,7 +1079,7 @@ mod tests {
 
         assert!(
             compact.contains(
-                "validation_errors.as_ref().and_then(|e|e.address()).map(|inner_error|inner_error.all()).filter(|errs|!errs.is_empty()).map(|errs|{"
+                "validation_errors.as_ref().and_then(|e|e.address()).map(|inner_error|{inner_error.all().map(|v|"
             ),
             "optional nested errors should map/filter the inner errors before rendering: {compact}"
         );
@@ -1138,7 +1135,7 @@ mod tests {
         let wrapper_compact =
             compact(&generate_description_fn_tokens(&resolved[1], &SHAPE).to_string());
         assert!(
-            wrapper_compact.contains("leterrs=e.score().all();"),
+            wrapper_compact.contains("validation_errors.as_ref().map(|e|{e.score().all().map(|v|"),
             "wrapper-struct errors are read via direct .all(): {wrapper_compact}"
         );
         assert!(

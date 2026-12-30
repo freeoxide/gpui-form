@@ -5,7 +5,7 @@ use koruma_collection::collection::NonEmptyValidation;
 #[derive(Clone, Debug, Default, GpuiForm, Eq, PartialEq, koruma::Koruma)]
 pub struct Contact {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     pub email: String,
 }
 

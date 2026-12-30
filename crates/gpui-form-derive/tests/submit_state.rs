@@ -8,7 +8,7 @@ use std::task::Poll;
 #[gpui_form(submit)]
 struct SeatsForm {
     #[gpui_form(component(number_input))]
-    #[koruma(koruma_collection::numeric::RangeValidation::<_>::builder().min(1).max(12))]
+    #[koruma(koruma_collection::numeric::RangeValidation::<_>.min(1).max(12))]
     seats: u32,
 }
 

@@ -145,6 +145,7 @@ pub fn nested_form_holder_type(base: &Type) -> Option<Type> {
     let last_segment = segments.last_mut()?;
     last_segment.ident = quote::format_ident!("{}FormValueHolder", last_segment.ident);
     Some(syn::Type::Path(syn::TypePath {
+        attrs: Vec::new(),
         qself: type_path.qself.clone(),
         path: syn::Path {
             leading_colon: type_path.path.leading_colon,

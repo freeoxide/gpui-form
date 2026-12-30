@@ -1,4 +1,5 @@
 use heck::ToSnakeCase as _;
+use koruma_derive_core::ParsedValidatorUse;
 use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::Ident;
@@ -11,109 +12,61 @@ pub(super) struct MirroredValidator {
     key: String,
 }
 
-fn snake_path(path: &syn::Path) -> String {
-    path.segments
-        .iter()
-        .map(|segment| segment.ident.to_string().to_snake_case())
-        .collect::<Vec<_>>()
-        .join("_")
-}
-
-#[derive(Default)]
-struct ValidatorNames {
-    names: Vec<String>,
-    fallbacks: Vec<String>,
-}
-
-impl ValidatorNames {
-    fn push_required(&mut self, field: &FieldOptionality) {
-        if field.needs_required_validation() {
-            self.names.push("RequiredValidation".to_string());
-            self.fallbacks
-                .push("koruma_collection_general_required_validation".to_string());
+impl MirroredValidator {
+    fn generated(kind: &str) -> Self {
+        Self {
+            getter: format_ident!("{}", kind.to_snake_case()),
+            key: validation_issue_key_for_kind(kind),
         }
     }
 
-    fn push_synthetic(&mut self, field: &FieldOptionality) {
-        if let Some(rule) = &field.required_if {
-            let name = rule.validator.to_string();
-            self.fallbacks.push(name.to_snake_case());
-            self.names.push(name);
+    fn mirrored(validator: &ParsedValidatorUse) -> Self {
+        let kind = validator.validator().name().to_string();
+        let generated = Self::generated(&kind);
+        match validator.label() {
+            Some(label) => Self {
+                getter: label.ident().clone(),
+                ..generated
+            },
+            None => generated,
         }
-        if let Some(rule) = &field.phone_country {
-            let name = rule.validator().to_string();
-            self.fallbacks.push(name.to_snake_case());
-            self.names.push(name);
-        }
-    }
-
-    fn disambiguate(self) -> Vec<MirroredValidator> {
-        let Self { names, fallbacks } = self;
-        let snake_names: Vec<String> = names.iter().map(|n| n.to_snake_case()).collect();
-        let mut mirrored = Vec::with_capacity(names.len());
-        for (index, name) in names.iter().enumerate() {
-            let simple = &snake_names[index];
-            let getter = if snake_names.iter().filter(|n| *n == simple).count() > 1 {
-                &fallbacks[index]
-            } else {
-                simple
-            };
-            mirrored.push(MirroredValidator {
-                getter: format_ident!("{getter}"),
-                key: validation_issue_key_for_kind(name),
-            });
-        }
-        mirrored
     }
 }
 
 pub(super) fn mirrored_validators(field: &FieldOptionality) -> Vec<MirroredValidator> {
-    let mut validator_names = ValidatorNames::default();
-    validator_names.push_required(field);
-    for validator in field
-        .validation
-        .field_validators
-        .iter()
-        .chain(field.validation.element_validators.iter())
-    {
-        validator_names.names.push(validator.name().to_string());
-        validator_names
-            .fallbacks
-            .push(snake_path(&validator.validator));
-    }
-    validator_names.push_synthetic(field);
-    validator_names.disambiguate()
+    let mut validators = mirrored_field_validators(field);
+    validators.extend(mirrored_element_validators(field));
+    validators
 }
 
 pub(super) fn mirrored_field_validators(field: &FieldOptionality) -> Vec<MirroredValidator> {
-    let mut validator_names = ValidatorNames::default();
-    validator_names.push_required(field);
-    for validator in field.validation.field_validators.iter() {
-        validator_names.names.push(validator.name().to_string());
-        validator_names
-            .fallbacks
-            .push(snake_path(&validator.validator));
+    let mut validators = Vec::new();
+    if field.needs_required_validation() {
+        validators.push(MirroredValidator::generated("RequiredValidation"));
     }
-    validator_names.push_synthetic(field);
-    validator_names.disambiguate()
+    validators.extend(
+        field
+            .validation
+            .field_validators
+            .iter()
+            .map(MirroredValidator::mirrored),
+    );
+    if let Some(rule) = &field.required_if {
+        validators.push(MirroredValidator::generated(&rule.validator.to_string()));
+    }
+    if let Some(rule) = &field.phone_country {
+        validators.push(MirroredValidator::generated(&rule.validator().to_string()));
+    }
+    validators
 }
 
 pub(super) fn mirrored_element_validators(field: &FieldOptionality) -> Vec<MirroredValidator> {
-    ValidatorNames {
-        names: field
-            .validation
-            .element_validators
-            .iter()
-            .map(|validator| validator.name().to_string())
-            .collect(),
-        fallbacks: field
-            .validation
-            .element_validators
-            .iter()
-            .map(|validator| snake_path(&validator.validator))
-            .collect(),
-    }
-    .disambiguate()
+    field
+        .validation
+        .element_validators
+        .iter()
+        .map(MirroredValidator::mirrored)
+        .collect()
 }
 
 pub(super) fn field_key_checks(

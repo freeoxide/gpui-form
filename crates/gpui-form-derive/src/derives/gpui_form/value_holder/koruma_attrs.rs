@@ -2,7 +2,7 @@ use proc_macro2::TokenStream;
 use quote::{format_ident, quote};
 use syn::Ident;
 
-use crate::derives::gpui_form::koruma::validator_attr_to_tokens;
+use crate::derives::gpui_form::koruma::validator_use_to_tokens;
 use crate::derives::gpui_form::structs::{FieldOptionality, RequiredIfRule};
 use crate::derives::gpui_form::value_holder::{
     default_elided_as_holder_none, generate_nested_list_validator,
@@ -44,29 +44,24 @@ pub(super) fn form_validator_definitions(
     }
 }
 
-pub(super) fn field_koruma_attrs(
+pub(super) fn field_koruma_attr(
     original_ident: &Ident,
     fields: &[FieldOptionality],
     field: &FieldOptionality,
-) -> Vec<TokenStream> {
-    let koruma_items = koruma_items(original_ident, fields, field);
-    let mut attrs: Vec<TokenStream> = Vec::new();
-
-    if !koruma_items.is_empty() {
-        attrs.push(quote! { #[koruma(#(#koruma_items),*)] });
-    }
-
-    if field.validation.is_newtype {
-        attrs.insert(0, quote! { #[koruma(newtype)] });
-    }
+) -> Option<TokenStream> {
+    let mut items: Vec<TokenStream> = Vec::new();
     if field.validation.is_nested && !validates_nested_list(field) {
-        attrs.insert(0, quote! { #[koruma(nested)] });
+        items.push(quote! { nested });
     }
+    if field.validation.is_newtype {
+        items.push(quote! { newtype });
+    }
+    items.extend(validator_items(original_ident, fields, field));
 
-    attrs
+    (!items.is_empty()).then(|| quote! { #[koruma(#(#items),*)] })
 }
 
-fn koruma_items(
+fn validator_items(
     original_ident: &Ident,
     fields: &[FieldOptionality],
     field: &FieldOptionality,
@@ -75,7 +70,7 @@ fn koruma_items(
 
     if field.needs_required_validation() {
         koruma_items.push(quote! {
-            koruma_collection::general::RequiredValidation::<Option<_>>::builder()
+            koruma_collection::general::RequiredValidation::<Option<_>>
         });
     }
 
@@ -96,14 +91,14 @@ fn koruma_items(
             .validation
             .field_validators
             .iter()
-            .map(validator_attr_to_tokens),
+            .map(|validator| validator_use_to_tokens(validator, !field.was_optional)),
     );
     koruma_items.extend(element_validator_items(field));
 
     if validates_nested_list(field) {
         let nested_list_validator = nested_list_validator_ident(original_ident);
         koruma_items.push(quote! {
-            #nested_list_validator::<_>::builder()
+            #nested_list_validator::<_>
         });
     }
 
@@ -120,13 +115,13 @@ fn required_if_item(rule: &RequiredIfRule, fields: &[FieldOptionality]) -> Token
         .condition
         .when_argument_tokens(&rule.sibling, sibling_default);
     quote! {
-        #validator::<Option<_>>::builder().when(#when)
+        #validator::<Option<_>>.when(#when)
     }
 }
 
 fn element_validator_items(field: &FieldOptionality) -> impl Iterator<Item = TokenStream> {
     field.validation.element_validators.iter().map(|validator| {
-        let tokens = validator_attr_to_tokens(validator);
+        let tokens = validator_use_to_tokens(validator, false);
         if field.composition.is_list() {
             quote! { each(#tokens) }
         } else {

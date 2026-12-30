@@ -9,18 +9,18 @@ use koruma_collection::{
 #[derive(GpuiForm, koruma::Koruma)]
 struct TagsForm {
     #[gpui_form(component(list(item = input)))]
-    #[koruma(each(LenValidation::<_>::builder().min(2).max(20)))]
+    #[koruma(each(LenValidation::<_>.min(2).max(20)))]
     tags: Vec<String>,
 }
 
 #[derive(GpuiForm, koruma::Koruma)]
 struct ScoresForm {
     #[gpui_form(component(input))]
-    #[koruma(NonEmptyValidation::<_>::builder())]
+    #[koruma(NonEmptyValidation::<_>)]
     label: String,
 
     #[gpui_form(component(list(item = number_input)))]
-    #[koruma(each(RangeValidation::<_>::builder().min(0).max(10)))]
+    #[koruma(each(RangeValidation::<_>.min(0).max(10)))]
     scores: Vec<u32>,
 }
 
@@ -28,8 +28,8 @@ struct ScoresForm {
 struct InventoryForm {
     #[gpui_form(component(list(item = input)))]
     #[koruma(
-        koruma_collection::collection::LenValidation::<_>::builder().min(2).max(10),
-        each(koruma_collection::collection::NonEmptyValidation::<_>::builder())
+        koruma_collection::collection::LenValidation::<_>.min(2).max(10),
+        each(koruma_collection::collection::NonEmptyValidation::<_>)
     )]
     skus: Vec<String>,
 }
@@ -274,8 +274,7 @@ fn path_segments_carry_typed_indices() {
 #[derive(GpuiForm, koruma::Koruma)]
 struct TwoEachForm {
     #[gpui_form(component(list(item = input)))]
-    #[koruma(each(LenValidation::<_>::builder().min(2).max(20)))]
-    #[koruma(each(NonEmptyValidation::<_>::builder()))]
+    #[koruma(each(LenValidation::<_>.min(2).max(20)), each(NonEmptyValidation::<_>))]
     tags: Vec<String>,
 }
 

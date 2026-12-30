@@ -52,11 +52,20 @@ impl SlotRouting {
     }
 }
 
+pub(super) enum SlotLookup {
+    /// Expression over `errors`, the whole koruma error, giving
+    /// `Option<&slot_inner>` for a failing field.
+    Borrowed(TokenStream),
+    /// Expression over `source`, the shared koruma error, giving the
+    /// `Option<slot_inner>` the map stores.
+    Stored(TokenStream),
+}
+
 pub(super) struct FieldSlot {
     pub(super) name: Ident,
     pub(super) variant: Ident,
     pub(super) slot_inner: TokenStream,
-    pub(super) populate: TokenStream,
+    pub(super) lookup: SlotLookup,
     pub(super) issue_keys_body: TokenStream,
     pub(super) routing: SlotRouting,
     pub(super) accessors: Vec<TokenStream>,
@@ -68,7 +77,7 @@ impl FieldSlot {
     pub(super) fn new(
         name: &Ident,
         slot_inner: TokenStream,
-        populate: TokenStream,
+        lookup: SlotLookup,
         issue_keys_body: TokenStream,
         routing: SlotRouting,
     ) -> Self {
@@ -76,7 +85,7 @@ impl FieldSlot {
             name: name.clone(),
             variant: variant_ident(name),
             slot_inner,
-            populate,
+            lookup,
             issue_keys_body,
             routing,
             accessors: Vec::new(),
@@ -169,16 +178,16 @@ fn wrapper_slot(names: &FormErrorNames, field: &FieldOptionality) -> FieldSlot {
     FieldSlot::new(
         name,
         quote! { #wrapper_ident },
-        non_empty_error_clone(name),
+        failing_wrapper(name),
         wrapper_issue_keys(field),
         SlotRouting::Exact,
     )
 }
 
-pub(super) fn non_empty_error_clone(name: &Ident) -> TokenStream {
-    quote! {
-        (!errors.#name().is_empty()).then(|| errors.#name().clone())
-    }
+pub(super) fn failing_wrapper(name: &Ident) -> SlotLookup {
+    SlotLookup::Borrowed(quote! {
+        ::core::option::Option::Some(errors.#name()).filter(|field| !field.is_empty())
+    })
 }
 
 fn wrapper_issue_keys(field: &FieldOptionality) -> TokenStream {
@@ -218,12 +227,11 @@ fn newtype_inner_check(field: &FieldOptionality) -> TokenStream {
     }
 }
 
-fn present_and_non_empty_clone(name: &Ident) -> TokenStream {
+fn failing_inner(name: &Ident) -> TokenStream {
     quote! {
         errors
             .#name()
             .filter(|inner| !::koruma::ValidationError::is_empty(*inner))
-            .cloned()
     }
 }
 
@@ -237,7 +245,7 @@ fn nested_slot(field: &FieldOptionality, inner: &Type) -> FieldSlot {
     let mut slot = FieldSlot::new(
         name,
         quote! { <#inner as ::koruma::ValidateExt>::Error },
-        present_and_non_empty_clone(name),
+        SlotLookup::Borrowed(failing_inner(name)),
         quote! { vec!["validation.invalid"] },
         routing,
     );
@@ -248,18 +256,18 @@ fn nested_slot(field: &FieldOptionality, inner: &Type) -> FieldSlot {
 
 fn bare_newtype_slot(field: &FieldOptionality, inner: &Type, optional_getter: bool) -> FieldSlot {
     let name = &field.field_name;
-    let populate = if optional_getter {
-        present_and_non_empty_clone(name)
+    let lookup = if optional_getter {
+        failing_inner(name)
     } else {
         quote! {
-            (!::koruma::ValidationError::is_empty(errors.#name()))
-                .then(|| errors.#name().clone())
+            ::core::option::Option::Some(errors.#name())
+                .filter(|inner| !::koruma::ValidationError::is_empty(*inner))
         }
     };
     FieldSlot::new(
         name,
         quote! { <#inner as ::koruma::ValidateExt>::Error },
-        populate,
+        SlotLookup::Borrowed(lookup),
         quote! { vec!["validation.invalid"] },
         SlotRouting::Exact,
     )
@@ -280,6 +288,7 @@ pub(super) fn nested_item_errors_type(holder_item: &Type) -> Type {
     last.ident = format_ident!("{}FormFieldErrors", item_name);
     last.arguments = syn::PathArguments::None;
     syn::Type::Path(syn::TypePath {
+        attrs: Vec::new(),
         qself: type_path.qself.clone(),
         path: syn::Path {
             leading_colon: type_path.path.leading_colon,
@@ -301,14 +310,16 @@ fn nested_form_accessor(
     };
     let nested_errors_type = nested_item_errors_type(inner);
     let accessor_ident = format_ident!("{name}_errors");
+    let failing = failing_inner(name);
 
     Some(quote! {
         /// Re-key this field's nested validation error into the nested form's
         /// own path-keyed map: `errors.#accessor_ident()?.error_for(&..FormPath::city())`.
         pub fn #accessor_ident(&self) -> ::core::option::Option<#nested_errors_type> {
-            self.#name
-                .as_ref()
-                .map(#nested_errors_type::from_koruma_errors)
+            self.__koruma
+                .as_ref()?
+                .select(|errors| #failing)
+                .map(#nested_errors_type::__from_shared)
         }
     })
 }

@@ -1,8 +1,8 @@
-use gpui_form_codegen::components::{Components, ListItemSpec};
-use koruma_derive_core::{FieldInfo as KorumaFieldInfo, ValidationInfo};
+use gpui_form_codegen::components::Components;
 use quote::{ToTokens as _, format_ident};
 use std::collections::HashMap;
 
+use crate::derives::gpui_form::koruma::FieldValidation;
 use crate::derives::gpui_form::structs::{
     ComponentField, FieldComposition, FieldOptionality, PhoneCountryRule,
 };
@@ -13,7 +13,7 @@ use crate::derives::gpui_form::value_holder::parse_field_default;
 
 pub(super) struct FieldAnalyzer<'a> {
     pub(super) struct_name: &'a syn::Ident,
-    pub(super) parsed_koruma_fields: &'a HashMap<String, KorumaFieldInfo>,
+    pub(super) parsed_koruma_fields: &'a HashMap<String, FieldValidation>,
     pub(super) wrap_in_option: &'a HashMap<String, bool>,
 }
 
@@ -36,7 +36,7 @@ impl FieldAnalyzer<'_> {
         let validation = self
             .parsed_koruma_fields
             .get(&field_name_str)
-            .map(|info| info.validation.clone())
+            .cloned()
             .unwrap_or_default();
         let default_expr = parse_field_default(field);
 
@@ -177,8 +177,7 @@ fn list_composition(
     field_name_str: &str,
     item: syn::Type,
 ) -> syn::Result<FieldComposition> {
-    let is_nested_item = matches!(&field.component, Some(Components::List(opts)) if opts.item == ListItemSpec::Nested);
-    if !is_nested_item {
+    if !field.is_nested_list() {
         return Ok(FieldComposition::List {
             holder_item: item,
             is_nested: false,
@@ -219,7 +218,7 @@ fn is_plain_named_type(item: &syn::Type) -> bool {
 fn check_nested_validation_conflict(
     field: &ComponentField,
     field_name: &syn::Ident,
-    validation: &ValidationInfo,
+    validation: &FieldValidation,
     has_phone_rule: bool,
     errors: &mut Vec<syn::Error>,
 ) {

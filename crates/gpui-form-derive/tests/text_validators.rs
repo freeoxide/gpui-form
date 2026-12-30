@@ -5,7 +5,7 @@ use koruma_collection::format::{EmailValidation, UrlValidation};
 #[gpui_form(koruma)]
 struct SlugForm {
     #[gpui_form(component(input))]
-    #[koruma(gpui_form::text::SlugValidation::<_>::builder())]
+    #[koruma(gpui_form::text::SlugValidation::<_>)]
     slug: String,
 }
 
@@ -13,7 +13,7 @@ struct SlugForm {
 #[gpui_form(koruma)]
 struct UuidForm {
     #[gpui_form(component(input))]
-    #[koruma(gpui_form::text::UuidValidation::<_>::builder())]
+    #[koruma(gpui_form::text::UuidValidation::<_>)]
     id: String,
 }
 
@@ -21,7 +21,7 @@ struct UuidForm {
 #[gpui_form(koruma)]
 struct EmailForm {
     #[gpui_form(component(input))]
-    #[koruma(EmailValidation::<_>::builder())]
+    #[koruma(EmailValidation::<_>)]
     email: String,
 }
 
@@ -29,7 +29,7 @@ struct EmailForm {
 #[gpui_form(koruma)]
 struct UrlForm {
     #[gpui_form(component(input))]
-    #[koruma(UrlValidation::<_>::builder())]
+    #[koruma(UrlValidation::<_>)]
     url: String,
 }
 
