@@ -22,7 +22,7 @@ Packages on crates.io use the `freeoxide-` prefix. The import name drops it and 
 
 ## Proc macros
 
-- [freeoxide-gpui-form-derive](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-derive/README.md) has `#[derive(GpuiForm)]`, `#[derive(SelectItem)]`, and `#[derive(CustomComponentState)]`, for users who want the macros without the facade.
+- [freeoxide-gpui-form-derive](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-derive/README.md) has `#[derive(GpuiForm)]`, `#[derive(SelectItem)]`, and `#[derive(CustomComponentState)]`. The code that `GpuiForm` and `CustomComponentState` generate names `gpui_form`, so use them through the facade.
 - [freeoxide-gpui-form-component-derive](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-component-derive/README.md) has `#[derive(InfiniteSelect)]` for cascading enum selects.
 
 ## Runtime and state

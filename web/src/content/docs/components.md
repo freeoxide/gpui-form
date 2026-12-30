@@ -92,7 +92,7 @@ Each line is one form of the attribute. Angle brackets mark a value you supply.
 These attributes work on most fields.
 
 - `default = <expr>` seeds the generated value holder and the initial choices of select-like components.
-- `skip` leaves the field off both the generated widgets and the value holder. Pass its value to `into_original` when you rebuild the source struct.
+- `skip` leaves the field off both the generated widgets and the value holder. Pass its value to `into_original` when you rebuild the source struct. A form with a skipped field has no `From` conversion back to the source struct, and its value holder derives a `bon` builder.
 - `type = <form_type>`, `from = <expr>`, and `into = <expr>` let the form edit a type that differs from the field type. In prototyping output, `component(input)` parses non-`String` form types with `FromStr`, so value objects work while the model keeps its storage type.
 - Field-level `#[koruma(...)]` attributes are copied onto the generated value holder. This includes fields that use `type`, `from`, and `into`. See [Validation](/docs/validation/).
 - `section = "..."`, `label = "..."`, `description = "..."`, `placeholder = "..."`, and `width = full`, `half`, or `third` are layout hints. `step = "..."`, `disabled`, `collapsible`, and `columns = N` are wizard and grid hints. See [Layout hints](/docs/layout-hints/).
@@ -127,3 +127,16 @@ Struct-level helpers go on the struct, not on a field:
 
 - `as` takes a bare numeric identifier, such as `as = f64`.
 - Quoted values (`"f64"`), numeric literals, and paths (`crate::Foo`) are rejected at derive time.
+
+`gpui_form::numeric` has the text checks behind number inputs, for use in your own inputs. Both checks accept empty text and reject leading zeros such as `01`. The signed check also accepts a lone `-` and decimal points. Pass `true` as the second argument to require that the text parses as the type.
+
+```rust title="Numeric checks"
+use gpui_form::numeric::{validate_signed_numeric, validate_unsigned_numeric};
+
+assert!(validate_signed_numeric::<i32>("-42", true));
+assert!(validate_unsigned_numeric::<u32>("42", true));
+assert!(validate_signed_numeric::<i32>("-", true));
+
+assert!(!validate_signed_numeric::<i32>("01", true));
+assert!(!validate_unsigned_numeric::<u32>("-1", true));
+```

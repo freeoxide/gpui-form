@@ -48,7 +48,26 @@ let field_error = state.error_for(&SignupFormPath::age());
 - `is_valid()` returns the cached verdict when it is fresh. Otherwise it recomputes without caching, so it is safe to call from render code.
 - `error_for()` validates and caches on a cache miss.
 - The cache methods exist only on Koruma forms with non-generic structs. The `<Name>FormFieldErrors` map that the cache stores has the same limit.
-- `ValidationCache<H, O>` is the standalone type behind the cache. Use it for holders that do not derive `GpuiForm`, with any outcome type.
+
+### Cache without the derive
+
+`ValidationCache<H, O>` is the standalone type behind the cache. Use it for holders that do not derive `GpuiForm`, with any outcome type. `H` must implement `PartialEq`.
+
+```rust title="Cache an outcome"
+use gpui_form::ValidationCache;
+
+let mut cache: ValidationCache<String, bool> = ValidationCache::new();
+cache.store("ada".to_string(), true);
+
+assert_eq!(cache.get(&"ada".to_string()), Some(&true));
+assert_eq!(cache.get(&"grace".to_string()), None);
+assert_eq!(cache.stored(), Some(&true));
+
+cache.invalidate();
+assert_eq!(cache.stored(), None);
+```
+
+`get` returns the outcome only when the value equals the stored snapshot. `stored()` returns the last outcome without comparing, which matters for a holder with a NaN, because it never equals its own clone.
 
 ## Submit tracker
 
@@ -96,12 +115,14 @@ if submission.begin() {
 - `finish(Err(e))` stores the error in `last_error()`.
 - `finish(Ok(()))` clears the error and sets `is_submit_successful()`.
 - A `finish` that arrives after `reset()`, or when no attempt is in flight, changes nothing. A slow save cannot write its result into a tracker that has moved on.
-- `set_error` and `clear_error` inject a server error by hand. `take_last_error()` returns the error once, for one-shot banners.
+- `set_error` and `clear_error` inject a server error by hand, without changing `is_submit_successful()`. `take_last_error()` returns the error once, for one-shot banners.
 - `abandon()` ends an in-flight attempt with no outcome. A late `finish` for that attempt is ignored. `reset()` clears all submit state, including the count.
 
 On Koruma forms, the error type is `<<Name>FormValueHolder as koruma::ValidateExt>::Error`. A failed validate-then-submit therefore carries the typed field errors. Convert them with `<Name>FormFieldErrors::from_koruma_errors(&error)` and render them with the same `validation.*` keys. Without Koruma, and on generic structs, the error type is `gpui_form::submit::BoxError`.
 
 ## Drive the submit
+
+`SubmitTracker::new()` and `SubmitAction<H>` also work with holders that do not derive `GpuiForm`.
 
 The derive emits no subscriptions, so your app starts the save. Wrap `begin()`, your future, and `finish()` in `cx.spawn` or your own runtime.
 

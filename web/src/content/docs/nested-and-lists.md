@@ -181,4 +181,6 @@ Holder list methods follow `Vec` semantics and panic on out-of-bounds indices:
 
 - Only `Vec<T>` is supported. `Vec<Option<T>>` with `list(item = nested)` is rejected at derive time. The item type must be a named struct.
 - Per-item `Entity` values are not supported for list or nested items. The app or the prototyping scaffold writes the rows. The scaffold emits list rows with Add, Remove, Move Up, and Move Down buttons.
+- A nested field's type must derive `GpuiForm`. Otherwise your crate fails to compile, because the generated holder type does not exist.
+- `#[koruma(nested)]` and the `<field>_errors()` accessor need the nested form to be a Koruma form without generics.
 - Fallible element conversion is not supported. The `index` field of `<Name>FormValueHolderConversionError` is always `None`.

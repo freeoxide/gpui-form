@@ -21,8 +21,9 @@ This derive emits an implementation of the runtime crate's
 Responsibilities:
 
 - parse unit, single-field tuple, and single-field struct variants
-- support `#[tuple_enum(skip)]` for variants that should not appear in the
-  select tree
+- parse `#[tuple_enum(skip)]` for variants that should not appear in the
+  select tree. An enum that uses it does not compile yet, because the
+  generated matches leave the skipped variant out
 - support `#[tuple_enum(key = "...")]` for persisted key overrides
 - emit recursive child traversal methods that match the runtime contract in
   `gpui-form-component`

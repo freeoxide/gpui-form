@@ -174,7 +174,6 @@ Fields marked `#[gpui_form(skip)]` have no constructor. See [Typed field paths](
 
 ## Next steps
 
-- [Component reference](/docs/components/) lists every component form and its options.
+- [Component reference](/docs/components/) lists every component form, its options, and the field attributes.
 - [Form state](/docs/form-state/) covers touched tracking, dirty checks, and patches.
 - [Examples](/docs/examples/) points to the runnable `forms-demo` app.
-- The [gpui-form-derive README](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-derive/README.md) lists every field attribute.

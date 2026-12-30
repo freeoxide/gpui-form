@@ -38,7 +38,11 @@ rust_i18n::i18n!("locales", fallback = "en");
 
 `t!` is crate-local. Every crate that calls `t!` needs its own `i18n!` line and its own locale files. This includes apps that use `koruma(fluent)`, `#[select_item(fluent)]`, or prototyping output.
 
-`t!` returns the key itself when a translation is missing. If you need a fallback, check whether the result equals the key.
+`t!` returns a `Cow<str>`, and returns the key itself when a translation is missing. If you need a fallback, check whether the result equals the key.
+
+## Select option titles
+
+`#[derive(SelectItem)]` titles each option with `Display`. With `#[select_item(fluent)]`, the enum needs no `Display`. The title comes from the `<enum>.<variant>` key in snake case, such as `preferred_language.english` for `PreferredLanguage::English`, and falls back to the variant name.
 
 ## Switch the locale
 

@@ -158,6 +158,19 @@ assert_eq!(valid.e164(), Some("+14155552671"));
 
 For example, `+1 415 550 2222` is a valid US number. Strict mode rejects it when the selected country is France.
 
+### Country errors
+
+> [!NOTE] On master, not in 0.11
+> The rules in this section for invalid numbers and shared calling codes ship in the next release. Track master to use them today.
+
+The country check tests whether the number is valid first, and which country it belongs to second. A failure is a `PhoneNumberValidationError`:
+
+- `InvalidForCountry`: the number is not valid in any country. This also applies to the calling codes that several countries share, such as `+1` (US, CA), `+44` (GB, GG, IM, JE), `+61` (AU, CX), and `+7` (RU, KZ). For example, `123456` for Russia is invalid for the country, not the wrong country.
+- `WrongCountry`: the number is valid for another country. `415 555 2671` is a US number, so it fails for Canada.
+- `ParseForCountry`: the input cannot be parsed as a phone number.
+
+A valid number passes when it belongs to the selected country, or when it shares that country's calling code and is valid under that country's own rules. A toll-free number such as `800 723 3456` passes for both the US and Canada.
+
 `validate_phone_number` and `validate_phone_number_for_country_label` return a `PhoneNumberValidation`. Call `is_valid()` to check it, `is_valid_or_empty()` for optional fields, `country()` for the parsed `country::Id`, and `e164()` for the E.164 string.
 
 ### Empty input

@@ -71,4 +71,6 @@ A path is a list of segments. Each segment is a `PathSegment`, which is either `
 ## Shared with the core crates
 
 - `FieldPath` is a headless type. It has no GPUI dependency, no `serde` dependency, and no feature flag.
+- You can use it without a derived form. `FieldPath::new(&["address", "city"])` builds a names-only path, and `from_segments`, `push_name`, `push_index`, and `join` build longer ones.
+- `Display` joins segments with `.`. Equality and hashing compare the segments, and paths sort with names before indices.
 - Field-level validation, field-level diffs on `<Name>FormState`, and `error_for` all accept it.

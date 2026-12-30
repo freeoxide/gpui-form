@@ -1,68 +1,30 @@
 # gpui-form-schema
 
-Shared schema and inventory metadata for the `gpui-form` ecosystem.
-
-Most applications should use [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) instead.
-Use this crate directly when you are building tooling, runtime integrations, or
-prototyping flows around generated form metadata.
+The metadata types that describe a `gpui-form` form.
 
 ## What It Provides
 
-- `components::ComponentKind` (incl. `Textarea`, `Radio`, `Slider`)
-- `components::ComponentsBehaviour` (incl. `Textarea(TextareaBehaviour)`,
-  `Radio(RadioBehaviour)`, `Slider(SliderBehaviour)`,
-  `DatePicker(DatePickerBehaviour)`, `Custom(CustomComponentBehaviour)`,
-  `PhoneInput(PhoneInputBehaviour { country_field, region })`)
-- `components::SelectBehaviour`
-- `components::InfiniteSelectBehaviour`
-- `components::NumberInputBehaviour`
-- `components::TextareaBehaviour` (`min_rows`/`max_rows`),
-  `components::RadioBehaviour` (`horizontal`),
-  `components::SliderBehaviour` (`min`/`max`/`step` canonical strings plus
-  `min_f32()`/`max_f32()`/`step_f32()` helpers),
-  `components::DatePickerBehaviour` (`min`/`max`),
-  `components::CustomComponentBehaviour` (`display_name`, `clearable`,
-  `suggested_imports`, `render_hint`, `wrapper`) with
-  `components::CustomRenderHint` (`Default`/`ComponentNew`/`Placeholder`/`Wrapper`)
-- `layout::FieldLayout`
-- `layout::LayoutWidth`
-- `registry::GpuiFormShape`
-- `registry::FieldVariant`
-- `registry::inventory`
-- `registry::FormSchema` (+ `FormSchemaField`, `FormSchemaComponent`,
-  `FormSchemaLayout`): the owned, serializable schema-export document
-  `<Name>FormSchema::schema()` returns
+- `GpuiFormShape`, `FieldVariant`, and the `inventory` registry: [Prototyping](https://gpui-form.freeoxide.com/docs/prototyping/).
+- `FormSchema`, the serializable export of a form: [Schema export](https://gpui-form.freeoxide.com/docs/schema-export/).
+- `FieldLayout` and `LayoutWidth`: [Layout hints](https://gpui-form.freeoxide.com/docs/layout-hints/).
+- `ComponentKind`, `ComponentsBehaviour`, and the settings of each component: [Component reference](https://gpui-form.freeoxide.com/docs/components/).
 
-`FieldVariant` records both source-model and form-side value types, generated
-value-holder wrapping, conversion expressions, custom component shape paths,
-opt-in custom value-binding metadata, and a `FieldLayout` carrying non-rendering
-layout hints (`section`, `label`, `description`, `placeholder`, `width`,
-`step`, `disabled`, `collapsible`, `columns`) for generators. `FieldLayout`
-is metadata-first: it describes intent and leaves rendering to the consumer.
-All string hints are `&'static str` and both `FieldLayout` and `LayoutWidth`
-are `const`-constructible (const builders include `with_step` /
-`with_disabled` / `with_collapsible` / `with_columns`). Wizard grouping is a
-projection, never a reorder: `GpuiFormShape::step_names()` /
-`fields_for_step(step)` on the inventory shape and `FormSchema::steps()` /
-`fields_for_step(step)` on the export both return first-appearance step names
-with fields in declaration order.
+## Who Should Depend on It
 
-The schema-export view types are a read-only projection of that model into
-owned data: `FormSchema::from(&shape)` converts an inventory shape into a
-document that derives `Serialize`/`Deserialize` unconditionally (this crate
-depends on `serde` directly; export does not need the facade's `serde`
-feature, which is about holder persistence). The export mirrors the component
-payloads as `FormSchemaComponent::{Textarea, Radio, Slider}`,
-`DatePicker { min, max }`, `PhoneInput { country_field, region }`, and a
-struct-variant `Custom { display_name, clearable, suggested_imports,
-render_hint, wrapper }` (all fields defaulted/skipped when absent, so older
-`{"component":"date_picker"}` / `{"component":"custom"}` documents still
-deserialize cleanly). `FormSchemaLayout` likewise mirrors
-`step`/`disabled`/`collapsible`/`columns`.
+Depend on it directly in tooling that reads form metadata. The `gpui-form` facade re-exports it as `gpui_form::schema`.
+
+## Installation
+
+```toml
+[dependencies]
+freeoxide-gpui-form-schema = "0.11"
+```
 
 ## Example
 
-```rs
+Forms register themselves when `gpui-form` has the `inventory` feature and their crate is linked in.
+
+```rust
 use gpui_form_schema::registry::{GpuiFormShape, inventory};
 
 for shape in inventory::iter::<GpuiFormShape>() {
@@ -70,26 +32,16 @@ for shape in inventory::iter::<GpuiFormShape>() {
 
     for field in shape.components {
         println!("  {} -> {}", field.field_name, field.behaviour.component_name());
-
-        if !field.layout.is_empty() {
-            println!("    section: {:?}", field.layout.section);
-            println!("    label:   {:?}", field.layout.label);
-            println!("    width:   {}", field.layout.width);
-        }
     }
 }
 ```
 
-Layout hints are metadata only, so your code decides how to render them.
+## Documentation
 
-## When To Use This Crate Directly
-
-- You are writing a generator that consumes `GpuiFormShape`
-- You need runtime metadata about supported component behavior
-- You want inventory access without depending on the facade crate
+- [Schema export](https://gpui-form.freeoxide.com/docs/schema-export/)
+- [Architecture](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-schema/docs/ARCHITECTURE.md)
 
 ## Most Users Should Use Instead
 
-- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for normal application development
-- [`gpui-form-prototyping-core`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-prototyping-core/README.md) for
-  scaffold generation over this metadata
+- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for application development
+- [`gpui-form-prototyping-core`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-prototyping-core/README.md) for scaffold generation

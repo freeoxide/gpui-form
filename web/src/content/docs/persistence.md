@@ -55,7 +55,7 @@ assert!(!state.is_dirty());
 
 ## Dirty tracking
 
-`FormState` is available as `gpui_form::FormState`, or from `gpui-form-core` directly, with or without the `serde` feature. It has no GPUI dependency. It keeps a baseline and a current holder. `FormState::new` copies the holder you pass in to both.
+`FormState` is available as `gpui_form::FormState`, or from `gpui-form-core` directly, with or without the `serde` feature. It has no GPUI dependency. It keeps a baseline and a current holder. `FormState::new` copies the holder you pass in to both. The holder can be any type that implements `Clone`, and the dirty checks also need `PartialEq`.
 
 - `is_dirty()` is true when the current holder differs from the baseline.
 - `reset_to_baseline()` replaces the current holder with a copy of the baseline.
@@ -86,7 +86,7 @@ Every form also generates a `<Name>FormState` type. It wraps the holder state an
 > [!NOTE] On master, not in 0.11
 > The lint allowance on `into_original` ships in the next release. Track master to use it today.
 
-The generated `into_original` takes one argument for each skipped field, and carries an allowance for `clippy::too_many_arguments`. A form with seven or more skipped fields does not warn in your crate.
+The generated `into_original` takes one argument for each skipped field, and does not trigger `clippy::too_many_arguments` in your crate.
 
 ## Serde attributes
 

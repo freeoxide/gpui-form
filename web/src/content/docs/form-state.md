@@ -57,7 +57,7 @@ assert!(!state.is_dirty() && !state.is_any_touched());
 | `Some(None)`        | Cleared. Only option-backed fields can be cleared this way. |
 | `Some(Some(value))` | Set to `value`.                                             |
 
-`apply_to` replays a patch onto another holder, as in the sample above.
+`apply_to` replays a patch onto another holder, as in the sample above. `<Name>FormPatch::between(&from, &to)` builds a patch from two holders, and `is_empty()` and `changed_fields()` report what a patch holds.
 
 With the `serde` feature on, the patch derives `Serialize` and `Deserialize`. Each field uses `skip_serializing_if = "Option::is_none"`. On the wire, an absent key means unchanged, `null` means cleared, and a value means set. The tri-state survives a JSON round trip.
 
@@ -81,7 +81,34 @@ Touched state tracks whether the user has engaged with a field. It is independen
 
 Blur and change wiring stays in your app. Call `state.touch(&path)` from your component event handlers. The derive does not attach handlers.
 
-`TouchedFields` is the headless bitset behind the facade. Use `gpui_form::TouchedFields` for holders that do not derive `GpuiForm`.
+### Without the derive
+
+`TouchedFields` is the headless bitset behind the facade. Use `gpui_form::TouchedFields` for holders that do not derive `GpuiForm`. `new` takes the number of fields, and you pick an index for each one.
+
+```rust title="Touched fields by index"
+use gpui_form::TouchedFields;
+
+let mut touched = TouchedFields::new(3);
+touched.touch_index(1);
+assert!(touched.is_touched_index(1));
+assert_eq!(touched.touched_indices().collect::<Vec<_>>(), vec![1]);
+
+touched.touch_index(99);
+assert!(!touched.is_touched_index(99));
+```
+
+An index out of range does nothing. It also has `clear_index`, `clear_all`, `is_any_touched`, and `touched_count`.
+
+> [!NOTE] On master, not in 0.11
+> The path methods below ship in the next release. Track master to use them today.
+
+Nested and list items have no index, so they are tracked by `FieldPath`, such as `contacts.1.email`:
+
+- `touch_path(path)`, `is_touched_path(&path)`, `clear_path(&path)`, and `touched_paths()`, which iterates in sorted order.
+- `clear_paths_with_prefix(field)` drops every path under one field.
+- `on_list_insert(field, index)`, `on_list_remove(field, index)`, `on_list_move(field, from, to)`, and `on_list_swap(field, a, b)` move the item indices after you change a list yourself.
+
+`is_any_touched()` and `clear_all()` cover both indices and paths.
 
 ## Reset behavior
 

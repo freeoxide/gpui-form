@@ -94,7 +94,7 @@ The adapter reads the `section`, `label`, and `description` hints from `FieldLay
 With those hints set:
 
 - `ResolvedField::step()` returns the wizard step. Steps never reorder the scaffold.
-- Nested groups honor `disabled` (a dimmed container) and `collapsible` (a `Collapsible` wrapper, imported only when used).
+- Nested groups show the `description`, and honor `disabled` (a dimmed container) and `collapsible` (a `Collapsible` wrapper, imported only when used).
 
 ## Field types
 
@@ -141,7 +141,7 @@ The generated list helper is named `<field>_list_control`. These keys do not inc
 - Adding a row appends `Default::default()`. The item type is inferred, so no import is needed.
 - A custom item renders a `format!("Custom item ...")` row using its Debug output.
 - Every row has Move Up and Move Down buttons. They call the holder's `move_<field>(index, index -/+ 1)` method, which is guarded, then call `cx.notify()`.
-- A nested form (`component(nested)`) becomes an `Entity<<Nested>Form>` field inside its parent. The adapter returns `composed_struct_fields`, `composed_struct_inits`, and `composed_impl_members` in `FormParts`. A custom layout must splice these into its output.
+- A nested form (`component(nested)`) uses the `{form}.{field}_label` key for its group, and becomes an `Entity<<Nested>Form>` field inside its parent. The adapter returns `composed_struct_fields`, `composed_struct_inits`, and `composed_impl_members` in `FormParts`. A custom layout must splice these into its output.
 
 ## Related
 

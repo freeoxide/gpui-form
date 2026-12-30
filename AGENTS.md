@@ -132,8 +132,7 @@ these in the same change unless there is a documented reason not to:
 6. The root `README.md` or the facade stub, only when the quick start,
    compatibility table, feature list, or list of docs pages is stale.
 
-Component syntax is listed in `components.md` and in
-`crates/gpui-form-derive/README.md`; keep the two aligned.
+Component syntax is listed in `components.md` only.
 
 ## Workspace Map
 

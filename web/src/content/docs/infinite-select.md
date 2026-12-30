@@ -9,16 +9,42 @@ Use `component(infinite_select)` for a value that is picked one level at a time,
 
 ## Declare the field
 
-The field type implements `gpui_form::InfiniteSelect`, usually through a derive on the enum tree. The tree must also implement `PartialEq`, because the `gpui-kit` select compares selected values.
+The field type implements `gpui_form::InfiniteSelect`, usually through a derive on the enum tree. A derived variant is a unit variant or holds one value, in a tuple or a named field.
+
+Every enum in the tree implements `Clone`, `Default`, and `PartialEq`. The derive builds a variant's inner value with `Default::default()`, and the `gpui-kit` select compares selected values. `#[default]` works on unit variants only, so write `impl Default` when the default variant holds a value.
+
+```rust title="The enum tree"
+use gpui_form::InfiniteSelect;
+
+#[derive(Clone, Debug, Default, InfiniteSelect, PartialEq)]
+pub enum City {
+    #[default]
+    Paris,
+    Lyon,
+}
+
+#[derive(Clone, Debug, InfiniteSelect, PartialEq)]
+pub enum Country {
+    France(City),
+    #[tuple_enum(key = "uk")]
+    UnitedKingdom,
+}
+
+impl Default for Country {
+    fn default() -> Self {
+        Self::France(City::default())
+    }
+}
+```
 
 ```rust title="On the field"
 #[gpui_form(component(infinite_select(searchable, max_depth = 3)))]
 ```
 
-Lower-level users can derive the same runtime contract from `gpui-form-component` or `gpui-form-component-derive`. The macro resolves whichever runtime crate your project depends on, including a renamed dependency.
+Without the facade, derive the same contract from `gpui-form-component` with its `derive` feature, or from `gpui-form-component-derive`. The macro uses `gpui_form` when your project depends on it, and the component crate otherwise, including a renamed dependency.
 
 - `searchable` lets the user filter the options at each level.
-- `max_depth = N` sets the maximum depth of the tree.
+- `max_depth = N` limits how many levels render. The value keeps the deeper default selections.
 - `default = <expr>` seeds the initial value and the initial choices.
 
 ## Create the runtime state
@@ -68,9 +94,21 @@ for field in location.read(cx).form_fields() {
 ## Labels, keys, and path errors
 
 - Root option titles come from `variant_label()`, not the raw `variant_name()`.
-- Generated labels fall back to variant names. Localize labels through your `rust-i18n` locales. See [Localization](/docs/localization/).
-- `#[tuple_enum(key = "...")]` overrides the persisted key. Enum names can change without changing stored values.
+- The derive uses the variant name as each option label and the enum name as each level label. It does no locale lookup.
+- `variant_key()` is the variant name unless `#[tuple_enum(key = "...")]` overrides it, so a variant can be renamed without changing stored values. Keys must be unique within one enum.
 - `selection_key_path()` and `build_from_key_path(...)` round-trip nested values without depending on enum order.
 - `InfiniteSelectKeyPath` implements `Display`, `FromStr`, and serde string round trips. Use it for URLs and persisted config.
 - `build_from_path(...)`, `build_from_key_path(...)`, `set_path(...)`, and `set_key_path(...)` return `InfiniteSelectPathError`. The error gives the failing depth and the invalid key or index segment.
 - `set_selected_index_at_depth(...)` and `set_selected_key_at_depth(...)` update one level at a time. Use them for programmatic changes.
+
+## Runtime helpers
+
+These are in `gpui_form::infinite_select`, for forms you write by hand.
+
+- `InfiniteSelectState::new(value, window, cx)`, or `new_with_options` with `InfiniteSelectStateOptions::default().searchable(true).max_depth(2)`. `SearchableInfiniteSelectState<T>` is the state type for a searchable tree.
+- `value()`, `path()`, `key_path()`, and `set_value(...)` read and replace the selection.
+- `levels()` returns one `InfiniteSelectLevel` per rendered level, with its depth, label, select entity, and selected index and key.
+- `InfiniteSelectItem<T>` is the select item. `to_select_items::<T>()` builds the root items.
+- `path_from_value(&value)` and `key_path_from_value(&value)` turn a value into paths, and the `build_from_*` functions turn them back.
+- Parsing a key path from text fails with `InfiniteSelectKeyPathParseError`.
+- The event also has `previous_value()`, `previous_path()`, and `into_value()`.

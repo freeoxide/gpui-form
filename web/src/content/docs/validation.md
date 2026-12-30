@@ -35,6 +35,7 @@ pub struct Signup {
 When validation is enabled, the generated holder:
 
 - keeps required-value semantics when it wraps fields in `Option<T>`
+- can validate a `type` override from field attributes alone, without `Koruma` on the source struct
 - mirrors builder-chain Koruma attributes, such as `.min(18).max(120)`
 - runs the same validator set as the source struct
 - gains `validate_fields()`, which returns a `<Name>FormFieldErrors` map keyed by `<Name>FormPath`
@@ -66,6 +67,7 @@ let failing: Vec<String> = errors
 - `issue_keys()` lists the field-level validators the derive can see, such as `validation.required`.
 - A failure nested inside a `#[koruma(newtype)]` or `#[koruma(nested)]` inner type reports `validation.invalid`. Read those failures through the typed accessors.
 - `failing_paths()` comes from the `FormFieldErrors` trait, so import the trait as shown. It returns failing paths in declaration order.
+- Every generated map implements `FormFieldErrors`, with `is_empty()` and `failing_paths()`, so a function bounded on the trait accepts the errors of any form.
 
 ## Localized messages
 
@@ -79,7 +81,8 @@ The derive generates these items:
 
 - a `<FORM>_I18N_KEY_PREFIX` const
 - a `<FIELD>_LABEL_KEY` const for each field that is not skipped, set to `"<form>.<field>_label"`
-- a `localized_validation_issue(kind)` helper that looks up the `validation.<kind>` key
+- a `validation_issue_key(kind)` helper that maps a validator name, such as `RequiredValidation`, to its `validation.*` key, or to `validation.invalid` for an unknown name
+- a `localized_validation_issue(kind)` helper that looks up that key
 
 ## Text validators
 
@@ -89,7 +92,7 @@ The derive generates these items:
 `gpui_form::text` has pure slug and UUID helpers with no extra dependencies. `gpui-form-core` exposes the same `text` module, with its own `koruma` feature for the validators.
 
 - `is_valid_slug(value)` checks `[a-z0-9]+(-[a-z0-9]+)*`. It rejects empty strings, leading or trailing `-`, `--`, uppercase, spaces, underscores, and non-ASCII characters.
-- `is_valid_uuid(value)` checks a canonical hyphenated UUID in the 8-4-4-4-12 form.
+- `is_valid_uuid(value)` checks a canonical hyphenated UUID in the 8-4-4-4-12 form. Braces and the `urn:uuid:` prefix are rejected.
 - The four `validate_*` helpers take `Option<&str>`.
 - `validate_optional_slug` and `validate_optional_uuid` accept `None` and an empty string. `validate_required_slug` and `validate_required_uuid` reject both.
 
@@ -99,7 +102,7 @@ Without Koruma, call these helpers directly. With the `koruma` feature on the fa
 freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma"] }
 ```
 
-The next sample also uses `EmailValidation` and `UrlValidation` from `koruma-collection`, so your crate needs that too:
+The next sample also uses `EmailValidation` and `UrlValidation` from `koruma-collection`, so your crate needs that too. A new project cannot resolve this version, as the [koruma 0.9 warning](/docs/installation/) explains:
 
 ```toml title="Cargo.toml"
 koruma-collection = { version = "0.9", features = ["email", "url"] }

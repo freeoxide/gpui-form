@@ -1,416 +1,58 @@
 # gpui-form-core
 
-UI-neutral helper logic for the `gpui-form` ecosystem.
+UI-neutral helpers for `gpui-form`, with no `gpui` or `gpui-kit` dependency.
 
 This README describes `master`. The Unreleased section of the [changelog](https://github.com/freeoxide/gpui-form/blob/master/CHANGELOG.md) lists what 0.11 does not have.
 
-Most application code should use [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) instead.
-Reach for this crate directly only when you want the helper logic without the
-GPUI runtime layer.
-
 ## What It Provides
 
-- `numeric::validate_signed_numeric`
-- `numeric::validate_unsigned_numeric`
-- `phone::validate_phone_number` and
-  `phone::validate_phone_number_for_country_label` behind the optional `phone`
-  feature, plus `validate_optional_phone_number` / `validate_required_phone_number`
-  (and `_for_country_label` variants) for explicit empty-handling, the
-  `validate_phone_number_for` helper, the `PhoneCountry` mapping trait
-  (implemented for `country::Id` itself), `parse_phone_country_code`, and
-  `validate_phone_number_for_optional_country`
-- `text::is_valid_slug` / `validate_optional_slug` / `validate_required_slug`
-  and `text::is_valid_uuid` / `validate_optional_uuid` / `validate_required_uuid`
-  pure helpers, plus `text::SlugValidation` / `text::UuidValidation` koruma
-  validators behind the optional `koruma` feature (facade: `gpui_form::text`)
-- `FormState<H>` for dirty tracking, reset, and diffing of form holder values
-- `TouchedFields` for touched-field tracking (a dense, form-agnostic bitset
-  the generated `<Name>FormState` facade sizes from `<Name>FormPath::FIELD_COUNT`,
-  plus nested/list `FieldPath` tracking with insert/remove/move/swap remapping)
-- `FormFieldErrors`, the generic contract the generated
-  `<Name>FormFieldErrors` maps implement for path-keyed error access
-- `ValidationCache<H, O>` for snapshot-compare validation-outcome caching
-  (the live `is_valid` primitive the koruma-gated facade composes)
-- `required_when(requires, present)`, the pure conditional-required
-  predicate every generated `required_if` koruma validator delegates to
-- `SubmitTracker<E>` + `SubmitAction<H>` for the headless submit lifecycle
-  (in-flight guard, attempt count, last error, generation-guarded completions)
-- `AsyncFieldValidation<H>`, the executor-free async per-field validation
-  contract (`async fn` in a trait, path-keyed, no `Send` bound)
-- `path::FieldPath` for typed field naming (a headless, GPUI-free, serde-free
-  primitive)
+- Numeric text-entry checks in `numeric`: [Components](https://gpui-form.freeoxide.com/docs/components/).
+- Phone validation in `phone` and the `PhoneCountry` trait: [Phone input](https://gpui-form.freeoxide.com/docs/phone-input/).
+- Slug and UUID checks in `text`, and `required_when`: [Validation](https://gpui-form.freeoxide.com/docs/validation/) and [Field dependencies](https://gpui-form.freeoxide.com/docs/dependencies/).
+- `FormState` for dirty tracking and reset: [Save and restore](https://gpui-form.freeoxide.com/docs/persistence/).
+- `TouchedFields` for touched tracking: [Form state](https://gpui-form.freeoxide.com/docs/form-state/).
+- `FieldPath` and `PathSegment` for typed field names: [Typed field paths](https://gpui-form.freeoxide.com/docs/field-paths/).
+- `FormFieldErrors`, the trait behind generated error maps: [Validation](https://gpui-form.freeoxide.com/docs/validation/).
+- `ValidationCache`, `SubmitTracker`, `SubmitAction`, and `AsyncFieldValidation`: [Submit lifecycle](https://gpui-form.freeoxide.com/docs/submit/).
 
-The numeric helpers match the text-entry rules used by `gpui-form` number
-inputs. `FormState` is the pure, GPUI-free side of form-state persistence and
-dirty tracking. The facade re-exports it as `gpui_form::FormState`.
+## Who Should Depend on It
 
-The phone helpers wrap the `phonenumber` parser and add selected-country
-matching. This avoids repeating the same boilerplate in every UI that has a
-country select plus phone input.
+Depend on it directly when you want these helpers without the GPUI runtime. The `gpui-form` facade re-exports them.
+
+## Installation
 
 ```toml
-freeoxide-gpui-form-core = { version = "0.11", features = ["phone"] }
+[dependencies]
+freeoxide-gpui-form-core = "0.11"
 ```
 
-The slug and UUID Koruma validators need the `koruma` feature, which is `master` only:
+The library imports as `gpui_form_core`.
 
-```toml
-freeoxide-gpui-form-core = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma"] }
-```
-
-```rs
-use gpui_form_core::phone::{
-    country,
-    validate_phone_number,
-    validate_phone_number_for_country_label,
-};
-
-let general = validate_phone_number("+1 415 550 2222", Some(country::FR));
-assert!(general.is_valid());
-
-let result = validate_phone_number_for_country_label(
-    "+1 415 550 2222",
-    country::FR,
-    "France",
-);
-
-assert!(!result.is_valid());
-```
-
-Apps that want explicit empty semantics can use
-`validate_optional_phone_number` (empty input is acceptable) or
-`validate_required_phone_number` (empty input is rejected with
-`PhoneNumberValidationError::Required`). Implement `PhoneCountry` on an
-application enum to map it to a `country::Id` and label once, then validate with
-`validate_phone_number_for`:
-
-```rs
-use gpui_form_core::phone::{country, validate_phone_number_for, PhoneCountry};
-
-enum Region {
-    UnitedStates,
-}
-
-impl PhoneCountry for Region {
-    fn phone_country_id(&self) -> country::Id {
-        match self {
-            Self::UnitedStates => country::US,
-        }
-    }
-
-    fn phone_country_label(&self) -> String {
-        "United States".to_string()
-    }
-}
-
-assert!(validate_phone_number_for("415 555 2671", &Region::UnitedStates).is_valid());
-```
-
-`country::Id` itself implements `PhoneCountry` (`phone_country_id()` returns
-itself; `phone_country_label()` is the variant name), so `Id`-typed country
-fields need no adapter. Three additions support the generated
-`phone_input(region = ...)` / `phone_input(country = <field>)` wiring:
-
-- `parse_phone_country_code(code: &str) -> Option<country::Id>`: trims and
-  ASCII-uppercases, then parses; anything that is not a known two-letter code
-  returns `None`.
-- `validate_phone_number_for_optional_country::<S: AsRef<str>>(value: Option<&S>, country: Option<country::Id>, country_label: &str) -> bool`:
-  a `None` or blank value passes (presence is a required validator's job), a
-  selected country delegates to country-label validation, and a `None` country
-  falls back to global validation.
-- `is_valid_phone_input_draft(raw: &str) -> bool`: the prefix-safe per-keystroke
-  gate for `InputState::validate(...)`: empty input passes, an optional leading
-  `+` (before any digit/formatting), digits, whitespace, and `-`/`(`/`)`/`.`/`/`
-  pass anywhere, letters and everything else are rejected. Every prefix of an
-  accepted draft is itself accepted, so typing and backspacing never revert a
-  partial number. Full validity stays with the validators above.
-
-Country classification order (`validate_phone_number_for_country_label`):
-validity is checked **first**, country match second. A number that is not
-valid anywhere is `InvalidForCountry`, even for shared calling codes
-(`+1` US/CA, `+44` GB/GG/IM/JE, `+61` AU/CX, `+7` RU/KZ) where the parsed
-country id is `None` or the code's main country. For example, `"123456"` for `RU`
-or `"123 456 7890"` for `US`/`CA`/`AU` is invalid-for-country, never
-wrong-country. A valid number is accepted when it belongs to the selected
-country or is valid against that country's own metadata under the same
-calling code (e.g. a NANP toll-free number under `CA`); any other valid
-number is `WrongCountry`.
-
-## Text validation (`text`)
-
-`gpui_form_core::text` (facade: `gpui_form::text`) holds pure, dependency-free
-helpers for URL-style slugs and canonical UUIDs:
-
-- `is_valid_slug` (`[a-z0-9]+(-[a-z0-9]+)*`; rejects empty, leading/trailing
-  or double `-`, uppercase, spaces, underscores, non-ASCII),
-  `validate_optional_slug` / `validate_required_slug`
-- `is_valid_uuid` (36-byte 8-4-4-4-12 form, ASCII hex, `-` at 8/13/18/23;
-  braces/`urn:uuid:` forms are *not* accepted),
-  `validate_optional_uuid` / `validate_required_uuid`
-
-Behind this crate's `koruma` feature (facade `koruma`), both `master` only,
-the same rules ship as koruma validators:
-
-```toml
-freeoxide-gpui-form = { git = "https://github.com/freeoxide/gpui-form", features = ["koruma"] }
-```
+## Example
 
 ```rust
-#[koruma(gpui_form::text::SlugValidation::<_>::builder())]
-pub handle: String,
-
-#[koruma(gpui_form::text::UuidValidation::<_>::builder())]
-pub external_id: String,
-```
-
-The strict validators reject empty strings; pair them with a required
-validator on required fields, or use the pure `validate_optional_*` helpers
-headlessly. Email and URL validation stay canonical koruma-collection attrs
-(`EmailValidation` / `UrlValidation`, features `email` / `url`). See
-[Validation](https://gpui-form.freeoxide.com/docs/validation/).
-
-## FormState
-
-`FormState<H>` wraps any cloneable value (typically a generated
-`...FormValueHolder`) and snapshots a *baseline* copy at construction time so
-the caller can answer "did the user edit this form?" without keeping a second
-copy by hand.
-
-```rs
 use gpui_form_core::FormState;
 
-#[derive(Clone, Debug, PartialEq, Default)]
-struct Holder { name: String }
-
-let mut state = FormState::new(Holder { name: "a".into() });
+let mut state = FormState::new(String::from("ada"));
 assert!(!state.is_dirty());
 
-state.current_mut().name = "b".into();
+state.current_mut().push('!');
 assert!(state.is_dirty());
 
 state.reset_to_baseline();
 assert!(!state.is_dirty());
-
-state.current_mut().name = "c".into();
-state.sync_baseline();
-assert!(!state.is_dirty());
 ```
 
-Construction and the mutating helpers (`reset_to_baseline`, `sync_baseline`)
-require `H: Clone`. `reset_to_baseline()` discards edits, and
-`sync_baseline()` marks the state clean after a save. `is_dirty()` and
-`diff_against(&other)` require `H: PartialEq`. Dirty/diff on `FormState` itself
-is boolean-level: it reports
-*whether* the value changed, not which fields. Field-level diff, touched
-tracking and the per-form facade live in the derive's generated
-`<Name>FormState`, which composes this type. `FormState` stores holder data
-only, never component runtime UI state, and carries no GPUI dependency.
+## Feature Flags
 
-## TouchedFields
+- `phone`: parser-backed phone validation.
+- `koruma` (`master` only): the `SlugValidation` and `UuidValidation` validators. New projects cannot resolve this without an extra step, because koruma 0.9 is yanked. See [Installation](https://gpui-form.freeoxide.com/docs/installation/).
 
-`TouchedFields` is a dense bitset of touched/visited fields keyed by
-*declaration-order index*. It is form-agnostic: the generated
-`<Name>FormState` facade supplies the path-to-index mapping (via
-`<Name>FormPath::field_index`) and sizes the bitset from
-`<Name>FormPath::FIELD_COUNT`. Touched state records user engagement (a field
-was blurred or edited), not value deltas. It is independent of `FormState`'s
-baseline/current model and is never serialized.
+## Documentation
 
-```rs
-use gpui_form_core::TouchedFields;
-
-let mut touched = TouchedFields::new(3);
-touched.touch_index(1);
-assert!(touched.is_touched_index(1));
-assert_eq!(touched.touched_indices().collect::<Vec<_>>(), vec![1]);
-
-touched.touch_index(99);
-assert!(!touched.is_touched_index(99));
-```
-
-Unknown indices are a no-op and never panic.
-
-Beyond the dense bitset, `TouchedFields` tracks fully-qualified nested/list
-paths (e.g. `contacts.1.email`) that have no declaration-order index:
-
-- `touch_path(&FieldPath)` / `is_touched_path(&path)` / `clear_path(&path) -> bool`
-  / `touched_paths()` (sorted iteration)
-- `clear_paths_with_prefix(field_name)`: drop every nested path under a field
-- `on_list_insert(field, index)` / `on_list_remove(field, index)` /
-  `on_list_move(field, from, to)` (Vec remove+insert semantics) /
-  `on_list_swap(field, a, b)`: remap item indices after structural edits
-
-`is_any_touched()` and `clear_all()` cover both stores. The generated facade
-uses these so `touch(&TagsFormPath::tags(2))` works and facade list ops
-(`insert_<field>` / `move_<field>` / `swap_<field>` / `remove_<field>`)
-remap item paths automatically. Direct holder mutation cannot remap.
-
-The facade re-exports it as `gpui_form::TouchedFields`.
-
-## FormFieldErrors
-
-`FormFieldErrors` is the form-agnostic contract implemented by the derive's
-generated `<Name>FormFieldErrors` maps (one per koruma form), so GPUI glue,
-tests, and application code can be generic over any form's errors through the
-shared `FieldPath` primitive:
-
-```rs
-use gpui_form_core::FormFieldErrors;
-
-fn failing_names<E: FormFieldErrors>(errors: &E) -> Vec<String> {
-    errors
-        .failing_paths()
-        .iter()
-        .map(|path| path.to_string())
-        .collect()
-}
-```
-
-`gpui-form-derive` generates the concrete map, which re-keys koruma's typed
-per-field error structs by typed paths and offers `error_for(path)` lookup and
-per-field `issue_keys()`; see [Validation](https://gpui-form.freeoxide.com/docs/validation/).
-
-## ValidationCache
-
-`ValidationCache<H, O>` is the outcome cache behind a live `is_valid`. It
-stores the holder snapshot that was validated next to the outcome, and a
-read is fresh **iff `current == snapshot`**, so it stays correct after any
-mutation, including through `&mut`, without manual invalidation:
-
-```rs
-use gpui_form_core::ValidationCache;
-
-let mut cache: ValidationCache<MyHolder, bool> = ValidationCache::new();
-let snapshot = my_holder.clone();
-cache.store(snapshot.clone(), my_holder_is_valid(&snapshot));
-
-assert_eq!(cache.get(&snapshot), Some(&true));
-assert_eq!(cache.get(&edited), None);
-cache.invalidate();
-```
-
-In the sample, `edited` is the holder after a change, so the cached outcome is
-stale for it. `invalidate()` clears the cache by hand.
-
-The koruma-gated generated `<Name>FormState` facade composes it (the
-`validation` slot plus `validate`/`validation`/`is_valid`/
-`invalidate_validation`/`error_for`); see
-[Submit lifecycle](https://gpui-form.freeoxide.com/docs/submit/). `stored()` is the exact-read companion that skips the
-comparison (a holder containing NaN never compares equal to its own clone).
-
-## SubmitTracker and SubmitAction
-
-`SubmitTracker<E>` is the headless submit lifecycle. It tracks
-in-flight state, attempt count, last error and success verdicts, and its
-generation guard ignores completions arriving after a `reset()` or with no
-attempt in flight:
-
-```rs
-use gpui_form_core::submit::SubmitTracker;
-
-let mut tracker: SubmitTracker<MyError> = SubmitTracker::new();
-if tracker.begin() {
-    let result = do_save().await;
-    tracker.finish(result.map(|_| ()));
-}
-assert!(tracker.can_submit());
-tracker.set_error(server_error);
-```
-
-`begin()` returns `false` while a submit is in flight. `finish(Ok(()))` clears
-the error, `finish(Err(e))` records it in `last_error()`, and `set_error`
-injects a server error by hand.
-
-`SubmitAction<H>` is the matching executor-free hook contract (an async fn
-in a trait, no `Send` bound). Neither runs futures: driving them (GPUI
-`cx.spawn`, tokio) is application or glue code. The derive exposes the
-tracker per form through the opt-in `#[gpui_form(submit)]` attribute as
-`<Name>FormSubmission`; `submit::BoxError` is the default error type for
-forms without koruma validation.
-
-## AsyncFieldValidation
-
-`AsyncFieldValidation<H>` is the executor-free async per-field validation
-contract: `async fn validate_field(&self, holder: &H, field: &FieldPath) ->
-Result<(), Self::Error>`, with no `Send` bound (GPUI futures are typically
-non-Send). One impl can serve a whole form by returning `Ok(())` for fields
-it does not handle. It has no clocks, debounce timers or cancellation tokens;
-the driving layer (GPUI glue or the app) owns them.
-See [Submit lifecycle](https://gpui-form.freeoxide.com/docs/submit/).
-
-## FieldPath
-
-`FieldPath` is an ordered sequence of static string segments naming a form
-field, so validation, dirty tracking, focus and analytics code can refer to
-fields through one type instead of ad-hoc strings. The generated
-`<Name>FormState` facade uses it for field-level validation and diffing.
-
-The derive crate wraps this primitive per form as `<Name>FormPath`, reachable
-through the facade as `gpui_form::FieldPath`; the raw primitive is also
-available directly as `gpui_form_core::FieldPath`.
-
-```rs
-use gpui_form_core::FieldPath;
-use std::collections::HashSet;
-
-let city = FieldPath::new(&["address", "city"]);
-let name = FieldPath::new(&["name"]);
-
-assert_eq!(city.to_string(), "address.city");
-assert_eq!(name.to_string(), "name");
-assert_ne!(city, name);
-
-let mut seen = HashSet::new();
-seen.insert(city.clone());
-assert!(seen.contains(&FieldPath::new(&["address", "city"])));
-assert!(!seen.contains(&name));
-```
-
-`Display` joins segments with `.`, and equality and hashing compare the segment
-sequence.
-
-`FieldPath` segments are the typed `PathSegment` enum (`Name(&'static str)` /
-`Index(usize)`, ordered `Name < Index`), so list-item paths like `tags.2` and
-nested paths like `contacts.1.email` are one uniform value. Indices are
-stored typed, never formatted into strings. The derive's typed composition
-(`<field>_root()`, `<field>(index)`, `join`) builds on this primitive;
-hand-built names-only paths via `FieldPath::new(&["a", "b"])` still work.
-`FieldPath` is unconditional (no feature flag), carries no GPUI dependency,
-and has no `serde` dependency of its own.
-
-## Example
-
-```rs
-use gpui_form_core::numeric::{
-    validate_signed_numeric,
-    validate_unsigned_numeric,
-};
-
-assert!(validate_signed_numeric::<i32>("-42", true));
-assert!(validate_unsigned_numeric::<u32>("42", true));
-
-assert!(!validate_signed_numeric::<i32>("01", true));
-assert!(!validate_unsigned_numeric::<u32>("-1", true));
-```
-
-## When To Use This Crate Directly
-
-- You are building your own numeric input wrapper and want the same text-entry
-  rules as `gpui-form`
-- You want the numeric or phone validation helpers without pulling in `gpui` or
-  `gpui-kit`
-- You want `FormState` dirty/reset/diff logic without the GPUI runtime layer
-  (the facade re-exports it as `gpui_form::FormState` for convenience)
-- You want the `FieldPath` naming primitive for analytics, focus tracking, or
-  a custom validation layer (the facade re-exports it as
-  `gpui_form::FieldPath`)
-- You want the validation and submit primitives for non-derived holders:
-  `ValidationCache` for snapshot-compare outcome caching, `SubmitTracker`/
-  `SubmitAction` for the submit lifecycle, `AsyncFieldValidation` for async
-  per-field checks (all re-exported by the facade at the same names)
+- [All documentation](https://gpui-form.freeoxide.com/docs/introduction/)
+- [Architecture](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-core/docs/ARCHITECTURE.md)
 
 ## Most Users Should Use Instead
 
-- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for normal application development
-- [`gpui-form-component`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form-component/README.md) when you need the
-  GPUI runtime helpers
+- [`gpui-form`](https://github.com/freeoxide/gpui-form/blob/master/crates/gpui-form/README.md) for application development

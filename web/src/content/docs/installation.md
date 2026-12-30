@@ -8,7 +8,7 @@ order: 2
 gpui-form 0.11 is published on crates.io. Pair it with the matching `gpui` and `gpui-kit` versions. To build against master, depend on the git repository instead.
 
 > [!WARNING] New projects cannot resolve koruma 0.9
-> Both setups below depend on `koruma-derive-core` 0.9. Version 0.9.0 was yanked from crates.io, so Cargo rejects it in a new lockfile. A project whose `Cargo.lock` already pins 0.9.0 still builds. To start a new project on master, copy the repository's [Cargo.lock](https://github.com/freeoxide/gpui-form/blob/master/Cargo.lock) next to your `Cargo.toml` before the first build.
+> Both setups below depend on koruma 0.9. Every koruma 0.9 crate has one release, 0.9.0, and it is yanked from crates.io, so a new project cannot resolve it. A `Cargo.lock` that already pins it still builds. To start a new project on master, copy the repository's [Cargo.lock](https://github.com/freeoxide/gpui-form/blob/master/Cargo.lock) next to your `Cargo.toml` before the first build.
 
 ## Compatibility
 

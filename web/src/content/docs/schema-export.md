@@ -53,6 +53,8 @@ Here `address` is nested because it composes the `Address` form, and `tags` is a
 
 `FormSchema` is re-exported from the crate root as `gpui_form::FormSchema`. The field, component, and layout entry types live under `gpui_form::schema::registry`.
 
+To export a form found through the [inventory](/docs/prototyping/), convert its shape with `FormSchema::from(shape)`, where `shape` is a `&GpuiFormShape`.
+
 The top-level document records `form` (the struct name), `source_path` (the file that declares the struct), `koruma_enabled`, and `has_skipped_fields`.
 
 The `inventory` feature is not needed. It only controls the registration that prototyping reads. The export is always generated. A form with no fields needs `#[gpui_form(empty)]`, and its export has an empty field list.

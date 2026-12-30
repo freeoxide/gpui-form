@@ -630,7 +630,7 @@ When adding a component or attribute:
 1. update holder behavior in this crate if optionality or conversion changes
 1. update `gpui-form-schema` metadata emission
 1. update `gpui-form-prototyping-core` generator support
-1. update user-facing docs in the facade README and derive README
+1. update the matching page in `web/src/content/docs`
 
 If the change also affects `InfiniteSelect`, update
 `gpui-form-component-derive`, `gpui-form-component`, and their docs in the same

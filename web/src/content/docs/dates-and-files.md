@@ -49,11 +49,19 @@ The picker uses GPUI's `PathPromptOptions` and renders with `gpui-kit` buttons, 
 - `browse_label(...)` sets the browse button label.
 - `cleanable(true)` shows a clear action when paths are selected.
 
+The dialog selects one file by default. `directories()` selects directories, `files_or_directories()` selects either where the platform supports it, and `multiple(true)` allows several paths.
+
 ### Localization
 
 The placeholder, prompt, browse label, dropped-dialog error, and selected-count text resolve through `rust-i18n`. The built-in text ships for `en`, `fr-FR`, and `zh-CN` and follows the locale managed through `gpui_form::i18n`. Text passed to the builder methods is used as given. See [Localization](/docs/localization/).
 
 ## Date picker
+
+### Manual picker
+
+`DatePickerState` holds one date and `DatePicker` renders it. It emits `DatePickerEvent::Change` with an `Option<jiff::civil::Date>`. For ranges, `DateRangePickerState` and `DateRangePicker` work the same way, and `DateRangePickerEvent::Change` carries the start and the end.
+
+`gpui_form::date_picker::parse_form_date` converts a picked date into any type that implements `FromStr`. Both states take `display_style(DateDisplayStyle::Long)` to choose `Short`, `Medium` (the default), or `Long` labels.
 
 ### Converting types
 
@@ -101,7 +109,7 @@ The literal and expression forms follow these rules:
 
 The bounds are recorded in the schema as `DatePickerBehaviour { min, max }`, using canonical strings.
 
-At runtime, both states keep the `min_date` and `max_date` builder names from 0.11.0. They also have `min_date_bound()` and `max_date_bound()` getters and `set_min_date(date, cx)` and `set_max_date(date, cx)` setters. A setter updates the calendar popover, expands the year range so bound years can be reached, and invalidates a pending range start outside the new bounds.
+At runtime, both states keep the `min_date` and `max_date` builder names from 0.11.0. They also have `min_date_bound()` and `max_date_bound()` getters and `set_min_date(date, cx)` and `set_max_date(date, cx)` setters. A setter updates the calendar popover, expands the year range so bound years can be reached, and invalidates a pending range start outside the new bounds. A range that is already complete stays as it is.
 
 ```rust title="Bounds at runtime"
 use gpui_form::date_picker::{DatePickerState, DateRangePickerState};
