@@ -187,7 +187,7 @@ For per-keystroke `InputState::validate(...)` checks in your own inputs, use `gp
 ## PhoneCountry
 
 > [!NOTE] On master, not in 0.11
-> The `country::Id` implementation and the generated `country = <field>` validator ship in the next release. Track master to use it today.
+> The `country::Id` implementation and the generated `country = <field>` validator ship in the next release. Track master to use them today.
 
 `country::Id` implements `PhoneCountry`. `phone_country_id()` returns the id, and `phone_country_label()` returns the variant name, such as `"US"`. For your own country enum, implement the trait once and validate with `validate_phone_number_for`. The generated `country = <field>` validator uses the same two methods.
 
