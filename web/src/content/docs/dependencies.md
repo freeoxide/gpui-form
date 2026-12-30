@@ -46,7 +46,7 @@ assert_eq!(error.issue_keys(), vec!["validation.required"]);
 - The rule works alongside `#[koruma(...)]` validators on the same field. Each one reports its own issue key.
 
 > [!NOTE] On master, not in 0.11
-> The `required_if` and `#[koruma(nested)]` rejection ships in the next release. Track master to use it today.
+> The compile error for `required_if` together with `#[koruma(nested)]` ships in the next release.
 
 - A field with `required_if` cannot also carry `#[koruma(nested)]`. The derive rejects the combination.
 - `gpui_form::required_when(requires, present)` is the pure function behind the rule. `gpui_form::core` exposes it for code that does not use the GPUI runtime.

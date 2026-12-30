@@ -19,7 +19,7 @@ strum = { version = "0.28", features = ["derive"] }
 ```
 
 > [!WARNING]
-> A new project cannot resolve these dependencies. They need koruma 0.9, and its only release, 0.9.0, is yanked from crates.io. A `Cargo.lock` that already pins it still builds. To start a new project on master, copy the repository's [Cargo.lock](Cargo.lock), as [Installation](https://gpui-form.freeoxide.com/docs/installation/) describes.
+> A new project cannot resolve these dependencies. They need koruma 0.9, and the only 0.9 release, 0.9.0, is yanked from crates.io. A `Cargo.lock` that already pins it still builds. To start a new project on master, copy the repository's [Cargo.lock](Cargo.lock), as [Installation](https://gpui-form.freeoxide.com/docs/installation/) describes.
 
 The packages are published under `freeoxide-` names, and the library keeps the name `gpui_form`.
 

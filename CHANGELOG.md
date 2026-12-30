@@ -42,8 +42,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `radio` (optional `horizontal`), and `slider` (optional
   `min`/`max`/`step`), across schema, codegen, and prototyping generators.
 - Phone country/region value-layer enforcement (#18): with koruma enabled,
-  all three forms — bare `phone_input`, `phone_input(country = <field>)`,
-  and `phone_input(region = "US")` — emit value-layer phone validation
+  all three forms (bare `phone_input`, `phone_input(country = <field>)`,
+  and `phone_input(region = "US")`) emit value-layer phone validation
   under koruma (a `<Name>FormPhoneCountryValidation` delegating through
   `PhoneCountry::phone_country_id` / `PhoneCountry::phone_country_label`;
   `country::Id` implements `PhoneCountry`), and required `phone: String`
@@ -89,10 +89,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   line tables only (faster compiles, smaller cache entries); the
   `SCCACHE_GHA_VERSION` repository variable is now the one-knob
   full-pool purge lever; sccache-action moved to v0.0.11.
+- The derive rejects `#[koruma(nested)]` together with `required_if` or
+  `phone_input` on the same field, with an error that names the conflict.
 - CI also runs nightly on a schedule so quiet weeks cannot let the
   7-day TTL wipe the shared sccache pool (nightly runs skip the
   forms-demo artifact upload), and pull-request runs use sccache in
-  read-only mode — their writes are merge-ref scoped and unreadable by
+  read-only mode. Their writes are merge-ref scoped and unreadable by
   master, so saving them only spent quota and the cache-upload rate
   limit.
 

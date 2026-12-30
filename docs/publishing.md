@@ -88,8 +88,8 @@ that way.
 
 ## What a real run does
 
-Per crate, in order, after fmt/clippy/test gates over the set and the
-full workspace test suite:
+After fmt, clippy and the tests pass over the whole workspace, per crate and
+in order:
 
 - **Preflight** against the sparse index (cross-checked with the
   crates.io API): already at this version → **skip**; older only →
