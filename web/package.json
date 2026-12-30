@@ -13,7 +13,7 @@
     "dev": "astro dev",
     "build": "astro build && bun scripts/finish-build.ts",
     "preview": "astro preview",
-    "typecheck": "astro sync && bun check --no-script --runExternalCode --no-follow-imports $(git ls-files -co --exclude-standard '*.ts' '*.astro')",
+    "typecheck": "astro sync && bun check --no-script --runExternalCode",
     "lint": "astro sync && bun lint --no-script --type-aware --deny-warnings --report-unused-disable-directives-severity=error",
     "fmt": "bun fmt --no-script",
     "fmt:check": "bun fmt --no-script --check",
@@ -28,16 +28,16 @@
     "deploy:dry": "bun run build && cf deploy ./dist --dry-run"
   },
   "dependencies": {
-    "@hmziqrs/brand-astro": "0.7.0",
-    "@hmziqrs/brand-core": "0.7.0",
-    "@hmziqrs/brand-textures": "0.7.0",
+    "@hmziqrs/brand-astro": "0.7.1",
+    "@hmziqrs/brand-core": "0.7.1",
+    "@hmziqrs/brand-textures": "0.7.1",
     "@inlang/paraglide-js": "3.5.1",
     "@lucide/astro": "^1.96.0",
     "astro": "^7.5.3"
   },
   "devDependencies": {
     "@astrojs/ts-content-mapper": "^0.2.1",
-    "@hmziqrs/brand-check": "0.7.0",
+    "@hmziqrs/brand-check": "0.7.1",
     "@resvg/resvg-js": "2.6.2",
     "@tailwindcss/vite": "^4.3.5",
     "@types/bun": "^1.5.0",
