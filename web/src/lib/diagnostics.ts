@@ -1,6 +1,6 @@
 type Tone = "gutter" | "fault" | "reason" | "text";
 
-export interface Span {
+interface Span {
   readonly text: string;
   readonly tone: Tone;
 }

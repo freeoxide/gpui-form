@@ -1,4 +1,5 @@
-edition = "2024"                  # Keep in sync with Cargo.toml.
+# why: rustfmt run directly does not read the edition from Cargo.toml.
+edition = "2024"
 force_explicit_abi = false
 match_block_trailing_comma = true
 max_width = 100

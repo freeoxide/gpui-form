@@ -1,6 +1,6 @@
 import brand from "@hmziqrs/brand-astro/integration";
 import { defineConfig } from "astro/config";
-import site from "./src/site.ts";
+import site from "#src/site.ts";
 
 export default defineConfig({
   site: site.url,
