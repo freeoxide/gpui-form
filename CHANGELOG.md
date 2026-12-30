@@ -69,7 +69,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A project website in `web/`: landing page, docs, and this changelog, with
   `web` (checks) and `deploy-web` (Cloudflare) workflows.
-- A scheduled `cache-sweep` workflow deletes Actions caches unused for 5 days.
+- A scheduled `cache-sweep` workflow deletes Actions caches unused for 5 days,
+  then the least recently used ones above 7 GB.
 
 ### Changed
 
@@ -81,7 +82,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - macOS CI runs on Apple silicon, so the `forms-demo-macos` artifact is an
   arm64 binary. A `ci-retry` workflow reruns jobs that never got a runner.
 - CI and publish now share one sccache build cache (GitHub Actions
-  cache backend) across every compiling Linux and macOS job.
+  cache backend) across every compiling Linux and macOS job. The macOS
+  release build compiles without it.
   `Swatinem/rust-cache` was removed from the publish workflow because its
   multi-GB per-lockfile entries evicted the shared store under the
   repository's 10 GB cache cap.

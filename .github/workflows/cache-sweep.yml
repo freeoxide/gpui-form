@@ -2,7 +2,7 @@ name: cache-sweep
 
 on:
   schedule:
-    - cron: "17 3 * * *"
+    - cron: "17 */6 * * *"
   workflow_dispatch:
     inputs:
       days:
@@ -12,7 +12,11 @@ on:
       keep_bun:
         description: "Keep newest N bun-install caches"
         type: string
-        default: "3"
+        default: "1"
+      keep_gb:
+        description: "Delete the least recently used caches above this many GB"
+        type: string
+        default: "7"
 
 permissions: {}
 
@@ -30,26 +34,34 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
       DAYS: ${{ inputs.days || '5' }}
-      KEEP_BUN: ${{ inputs.keep_bun || '3' }}
+      KEEP_BUN: ${{ inputs.keep_bun || '1' }}
+      # why: GitHub evicts above 10 GB, and one new Cargo.lock writes about 3 GB of sccache entries.
+      KEEP_GB: ${{ inputs.keep_gb || '7' }}
       # why: GITHUB_TOKEN gets 1000 API requests an hour, and sccache stores thousands of entries.
       MAX_DELETES: "800"
     steps:
       - shell: bash
         run: |
           set -euo pipefail
-          for value in "$DAYS" "$KEEP_BUN"; do
+          for value in "$DAYS" "$KEEP_BUN" "$KEEP_GB"; do
             if [[ ! "$value" =~ ^[0-9]+$ ]]; then
               echo "Invalid numeric input: $value" >&2
               exit 1
             fi
           done
           selected=$(gh cache list --limit 20000 --json id,key,lastAccessedAt,sizeInBytes |
-            jq -r --argjson days "$DAYS" --argjson keep_bun "$KEEP_BUN" --argjson max "$MAX_DELETES" '
+            jq -r --argjson days "$DAYS" --argjson keep_bun "$KEEP_BUN" --argjson keep_gb "$KEEP_GB" --argjson max "$MAX_DELETES" '
               def stale: (.lastAccessedAt | sub("\\.[0-9]+Z$"; "Z") | fromdateiso8601) < (now - $days * 86400);
-              (map(select(.key | startswith("bun-install-"))) | sort_by(.lastAccessedAt) | reverse | .[$keep_bun:])
+              def bun: .key | startswith("bun-install-");
+              ((map(select(bun)) | sort_by(.lastAccessedAt) | reverse | .[$keep_bun:])
                 + map(select(stale))
-              | unique_by(.id)
-              | sort_by(.lastAccessedAt)
+                | unique_by(.id)
+                | sort_by(.lastAccessedAt)) as $dead
+              | ($dead | map({key: (.id | tostring), value: true}) | from_entries) as $gone
+              | map(select($gone[.id | tostring] | not))
+              | ((map(.sizeInBytes) | add // 0) - $keep_gb * 1000000000) as $excess
+              | (map(select(bun | not)) | sort_by([.lastAccessedAt[:13], -.sizeInBytes])) as $oldest
+              | $dead + [foreach $oldest[] as $cache (0; . + $cache.sizeInBytes; select(. - $cache.sizeInBytes < $excess) | $cache)]
               | .[:$max]
               | .[]
               | [.id, .key, .sizeInBytes]

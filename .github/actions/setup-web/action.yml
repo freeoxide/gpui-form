@@ -3,7 +3,7 @@ description: Installs Bun and the website packages, with the Bun download cache.
 
 inputs:
   save-cache:
-    description: Save the download cache; set it on one job only
+    description: Save the download cache; set it on one job, outside pull requests
     default: "false"
 
 runs:
