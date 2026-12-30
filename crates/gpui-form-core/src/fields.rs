@@ -71,7 +71,12 @@ impl TouchedFields {
     /// (and the facade's `touched_fields().len()`), so a nested-only
     /// touch reports 1, consistent with `is_any_touched()`.
     pub fn touched_count(&self) -> usize {
-        self.touched_indices().count() + self.nested_paths.len()
+        let roots: usize = self
+            .bits
+            .iter()
+            .map(|word| word.count_ones() as usize)
+            .sum();
+        roots + self.nested_paths.len()
     }
 
     pub fn is_any_touched(&self) -> bool {

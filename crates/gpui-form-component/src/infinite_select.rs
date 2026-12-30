@@ -13,7 +13,7 @@ use gpui_kit::component::{
 };
 use serde::{Deserialize, Deserializer, Serialize, Serializer, de::Error as _};
 use std::str::FromStr;
-use std::{error::Error, fmt};
+use std::{error::Error, fmt, mem};
 
 /// Nested-structure contract for infinite-select enums, derived via
 /// `#[derive(InfiniteSelect)]`. Unlike an associated-type design, each
@@ -668,16 +668,6 @@ pub fn build_from_key_path<T: InfiniteSelect>(
             ));
         }
 
-        let available_keys: Vec<String> = items
-            .iter()
-            .filter_map(|item| {
-                item.get_value()
-                    .selection_key_path()
-                    .get(depth)
-                    .map(str::to_string)
-            })
-            .collect();
-
         let Some(item) = items.iter().find(|item| {
             item.get_value()
                 .selection_key_path()
@@ -687,7 +677,15 @@ pub fn build_from_key_path<T: InfiniteSelect>(
             return Err(InfiniteSelectPathError::unknown_key(
                 depth,
                 key,
-                available_keys,
+                items
+                    .iter()
+                    .filter_map(|item| {
+                        item.get_value()
+                            .selection_key_path()
+                            .get(depth)
+                            .map(str::to_string)
+                    })
+                    .collect(),
             ));
         };
 
@@ -1099,17 +1097,14 @@ where
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let previous_value = self.value.clone();
-        let previous_path = self.path.clone();
-        let previous_key_path = self.key_path.clone();
         let new_path = path_from_value(&value);
         let new_key_path = key_path_from_value(&value);
         let changed_depth =
-            confirmed_depth.unwrap_or_else(|| first_changed_depth(&previous_path, &new_path));
+            confirmed_depth.unwrap_or_else(|| first_changed_depth(&self.path, &new_path));
 
-        self.value = value.clone();
-        self.path = new_path.clone();
-        self.key_path = new_key_path.clone();
+        let previous_value = mem::replace(&mut self.value, value);
+        let previous_path = mem::replace(&mut self.path, new_path);
+        let previous_key_path = mem::replace(&mut self.key_path, new_key_path);
         self.sync_master_select(window, cx);
         self.sync_child_selects(changed_depth, window, cx);
         if confirmed_depth.is_some() {
@@ -1117,9 +1112,9 @@ where
                 previous_value,
                 previous_path,
                 previous_key_path,
-                value,
-                path: new_path,
-                key_path: new_key_path,
+                value: self.value.clone(),
+                path: self.path.clone(),
+                key_path: self.key_path.clone(),
                 changed_depth,
             });
         }
@@ -1168,13 +1163,13 @@ where
         let searchable = self.options.searchable;
         let mut current_value = self.value.clone();
         for level in 0..start_level {
-            let items = child_items_for_level(&current_value, level);
+            let mut items = child_items_for_level(&current_value, level);
             if items.is_empty() {
                 return Vec::new();
             }
 
             let selected_row = path.get(level + 1).unwrap_or(0).min(items.len() - 1);
-            current_value = items[selected_row].get_value().clone();
+            current_value = items.swap_remove(selected_row).value;
         }
 
         let mut selects = Vec::new();
@@ -1186,16 +1181,10 @@ where
             }
 
             let selected_row = path.get(level + 1).unwrap_or(0).min(items.len() - 1);
-            let child_select = cx.new(|cx| {
-                build_select_state::<T, D>(
-                    items.clone(),
-                    Some(selected_row),
-                    searchable,
-                    window,
-                    cx,
-                )
-            });
             current_value = items[selected_row].get_value().clone();
+            let child_select = cx.new(|cx| {
+                build_select_state::<T, D>(items, Some(selected_row), searchable, window, cx)
+            });
             selects.push(child_select);
         }
 

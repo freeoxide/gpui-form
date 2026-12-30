@@ -14,7 +14,6 @@ use gpui_kit::component::{
     button::{Button, ButtonVariants as _},
     h_flex,
 };
-use icu_calendar::Date as IcuDate;
 use icu_locale_core::{Locale, locale};
 use jiff::civil::Date as JiffDate;
 
@@ -963,14 +962,13 @@ pub fn format_display_date(
         DateDisplayStyle::Long => DateFormatKind::DateLong,
     };
 
-    let icu_date = IcuDate::try_new_gregorian(
+    date_format::format_date(
+        kind,
+        locale,
         i32::from(date.year()),
         date.month().unsigned_abs(),
         date.day().unsigned_abs(),
     )
-    .ok()?;
-
-    Some(date_format::format_date(kind, locale, &icu_date)?.into())
 }
 
 fn format_display_range(

@@ -11,7 +11,6 @@ use gpui_kit::component::{
     h_flex, v_flex,
 };
 use icu_calendar::{
-    Date as IcuDate,
     types::Weekday,
     week::{WeekInformation, WeekPreferences},
 };
@@ -889,7 +888,6 @@ fn weekday_names(locale: &Locale) -> Vec<SharedString> {
         .map(|offset| {
             let weekday = add_weekdays(first_weekday, offset);
             date_format::format_weekday(locale, weekday)
-                .map(SharedString::from)
                 .unwrap_or_else(|| fallback_weekday_name(weekday))
         })
         .collect()
@@ -902,36 +900,27 @@ fn month_names(locale: &Locale) -> Vec<SharedString> {
 }
 
 fn format_month_name(year: i32, month: u32, locale: &Locale) -> SharedString {
-    let formatted = u8::try_from(month)
+    u8::try_from(month)
         .ok()
-        .and_then(|month| IcuDate::try_new_gregorian(year, month, 1).ok())
-        .and_then(|icu_date| {
-            date_format::format_date(DateFormatKind::MonthLong, locale, &icu_date)
-        });
-
-    formatted
-        .unwrap_or_else(|| fallback_month_name(month).to_string())
-        .into()
+        .and_then(|month| {
+            date_format::format_date(DateFormatKind::MonthLong, locale, year, month, 1)
+        })
+        .unwrap_or_else(|| fallback_month_name(month).into())
 }
 
 fn format_year_name(year: i32, locale: &Locale) -> SharedString {
-    let formatted = IcuDate::try_new_gregorian(year, 1, 1)
-        .ok()
-        .and_then(|icu_date| {
-            date_format::format_date(DateFormatKind::YearMedium, locale, &icu_date)
-        });
-
-    formatted.unwrap_or_else(|| year.to_string()).into()
+    date_format::format_date(DateFormatKind::YearMedium, locale, year, 1, 1)
+        .unwrap_or_else(|| year.to_string().into())
 }
 
 fn format_day_name(date: &NaiveDate, locale: &Locale) -> SharedString {
-    let formatted = u8::try_from(date.month())
+    u8::try_from(date.month())
         .ok()
         .zip(u8::try_from(date.day()).ok())
-        .and_then(|(month, day)| IcuDate::try_new_gregorian(date.year(), month, day).ok())
-        .and_then(|icu_date| date_format::format_date(DateFormatKind::DayShort, locale, &icu_date));
-
-    formatted.unwrap_or_else(|| date.day().to_string()).into()
+        .and_then(|(month, day)| {
+            date_format::format_date(DateFormatKind::DayShort, locale, date.year(), month, day)
+        })
+        .unwrap_or_else(|| date.day().to_string().into())
 }
 
 fn add_weekdays(weekday: Weekday, offset: u8) -> Weekday {

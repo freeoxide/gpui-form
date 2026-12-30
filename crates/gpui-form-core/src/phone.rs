@@ -209,7 +209,9 @@ pub fn validate_phone_number_for_country(
     raw: &str,
     selected_country: country::Id,
 ) -> PhoneNumberValidation {
-    validate_phone_number_for_country_label(raw, selected_country, format!("{selected_country:?}"))
+    validate_for_country(raw, selected_country, || {
+        selected_country.phone_country_label()
+    })
 }
 
 /// Validate a phone number against a selected country id, using `selected_label`
@@ -219,7 +221,14 @@ pub fn validate_phone_number_for_country_label(
     selected_country: country::Id,
     selected_label: impl Into<String>,
 ) -> PhoneNumberValidation {
-    let selected_label = selected_label.into();
+    validate_for_country(raw, selected_country, || selected_label.into())
+}
+
+fn validate_for_country(
+    raw: &str,
+    selected_country: country::Id,
+    selected_label: impl FnOnce() -> String,
+) -> PhoneNumberValidation {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return PhoneNumberValidation::Empty;
@@ -242,7 +251,7 @@ pub fn validate_phone_number_for_country_label(
                 None => {
                     PhoneNumberValidation::Invalid(PhoneNumberValidationError::InvalidForCountry {
                         selected_country,
-                        selected_label,
+                        selected_label: selected_label(),
                     })
                 },
             }
@@ -251,7 +260,7 @@ pub fn validate_phone_number_for_country_label(
             Some(number) => classify_parsed_number(&number, selected_country, selected_label),
             None => PhoneNumberValidation::Invalid(PhoneNumberValidationError::ParseForCountry {
                 selected_country,
-                selected_label,
+                selected_label: selected_label(),
                 message: error.to_string(),
             }),
         },
@@ -271,12 +280,12 @@ pub fn validate_phone_number_for_country_label(
 fn classify_parsed_number(
     number: &phonenumber::PhoneNumber,
     selected_country: country::Id,
-    selected_label: String,
+    selected_label: impl FnOnce() -> String,
 ) -> PhoneNumberValidation {
     if !number.is_valid() {
         return PhoneNumberValidation::Invalid(PhoneNumberValidationError::InvalidForCountry {
             selected_country,
-            selected_label,
+            selected_label: selected_label(),
         });
     }
     if number.country().id() == Some(selected_country)
@@ -289,7 +298,7 @@ fn classify_parsed_number(
     }
     PhoneNumberValidation::Invalid(PhoneNumberValidationError::WrongCountry {
         selected_country,
-        selected_label,
+        selected_label: selected_label(),
         parsed_country: number.country().id(),
     })
 }
@@ -377,11 +386,9 @@ pub fn is_valid_phone_input_draft(raw: &str) -> bool {
 /// Validate a phone number using a [`PhoneCountry`] for both the country
 /// id and the user-facing label.
 pub fn validate_phone_number_for(raw: &str, country: &impl PhoneCountry) -> PhoneNumberValidation {
-    validate_phone_number_for_country_label(
-        raw,
-        country.phone_country_id(),
-        country.phone_country_label(),
-    )
+    validate_for_country(raw, country.phone_country_id(), || {
+        country.phone_country_label()
+    })
 }
 
 /// Validate an *optional* phone number without country matching: empty

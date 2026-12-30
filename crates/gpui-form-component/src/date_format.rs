@@ -1,6 +1,8 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::collections::hash_map::Entry;
 
+use gpui::SharedString;
 use icu_calendar::{Date as IcuDate, Gregorian, types::Weekday};
 use icu_datetime::{FixedCalendarDateTimeFormatter, fieldsets};
 use icu_locale_core::Locale;
@@ -70,43 +72,79 @@ impl CachedFormatter {
     }
 }
 
-const CACHE_CAPACITY: usize = 64;
+const LOCALE_CAPACITY: usize = 16;
+const TEXT_CAPACITY: usize = 512;
 
-thread_local! {
-    static FORMATTER_CACHE: RefCell<HashMap<(DateFormatKind, Locale), CachedFormatter>> =
-        RefCell::new(HashMap::new());
+struct CachedKind {
+    formatter: CachedFormatter,
+    texts: HashMap<(i32, u8, u8), SharedString>,
 }
 
+impl CachedKind {
+    fn text(
+        &mut self,
+        key: (i32, u8, u8),
+        format: impl FnOnce(&CachedFormatter) -> Option<String>,
+    ) -> Option<SharedString> {
+        if let Some(text) = self.texts.get(&key) {
+            return Some(text.clone());
+        }
+        let text = SharedString::from(format(&self.formatter)?);
+        if self.texts.len() >= TEXT_CAPACITY {
+            self.texts.clear();
+        }
+        self.texts.insert(key, text.clone());
+        Some(text)
+    }
+}
+
+type FormatterCache = HashMap<Locale, HashMap<DateFormatKind, CachedKind>>;
+
+thread_local! {
+    static FORMATTER_CACHE: RefCell<FormatterCache> = RefCell::new(HashMap::new());
+}
+
+/// Formats a Gregorian date, or returns `None` when the date does not exist or
+/// `locale` has no formatter.
 pub(crate) fn format_date(
     kind: DateFormatKind,
     locale: &Locale,
-    date: &IcuDate<Gregorian>,
-) -> Option<String> {
-    FORMATTER_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        cached_formatter(&mut cache, kind, locale)?.format_date(date)
+    year: i32,
+    month: u8,
+    day: u8,
+) -> Option<SharedString> {
+    FORMATTER_CACHE.with_borrow_mut(|cache| {
+        cached_kind(cache, kind, locale)?.text((year, month, day), |formatter| {
+            formatter.format_date(&IcuDate::try_new_gregorian(year, month, day).ok()?)
+        })
     })
 }
 
-pub(crate) fn format_weekday(locale: &Locale, weekday: Weekday) -> Option<String> {
-    FORMATTER_CACHE.with(|cache| {
-        let mut cache = cache.borrow_mut();
-        cached_formatter(&mut cache, DateFormatKind::WeekdayShort, locale)?.format_weekday(weekday)
+pub(crate) fn format_weekday(locale: &Locale, weekday: Weekday) -> Option<SharedString> {
+    FORMATTER_CACHE.with_borrow_mut(|cache| {
+        cached_kind(cache, DateFormatKind::WeekdayShort, locale)?
+            .text((0, 0, weekday as u8), |formatter| {
+                formatter.format_weekday(weekday)
+            })
     })
 }
 
-fn cached_formatter<'a>(
-    cache: &'a mut HashMap<(DateFormatKind, Locale), CachedFormatter>,
+fn cached_kind<'a>(
+    cache: &'a mut FormatterCache,
     kind: DateFormatKind,
     locale: &Locale,
-) -> Option<&'a CachedFormatter> {
-    let key = (kind, locale.clone());
-    if !cache.contains_key(&key) {
-        let formatter = CachedFormatter::try_new(kind, locale)?;
-        if cache.len() >= CACHE_CAPACITY {
+) -> Option<&'a mut CachedKind> {
+    if !cache.contains_key(locale) {
+        if cache.len() >= LOCALE_CAPACITY {
             cache.clear();
         }
-        cache.insert(key, formatter);
+        cache.insert(locale.clone(), HashMap::new());
     }
-    cache.get(&(kind, locale.clone()))
+    match cache.get_mut(locale)?.entry(kind) {
+        Entry::Occupied(entry) => Some(entry.into_mut()),
+        Entry::Vacant(entry) => Some(entry.insert(CachedKind {
+            formatter: CachedFormatter::try_new(kind, locale)?,
+            texts: HashMap::new(),
+        })),
+    }
 }
